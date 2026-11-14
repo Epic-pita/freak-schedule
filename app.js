@@ -2850,7 +2850,8 @@ function mgrProposalCardEl(res) {
   if (Array.isArray(s.unknownNames) && s.unknownNames.length) h += line('mgr-note', '⚠️ שמות בהגשות שלא זוהו (לא שובצו): ' + names(s.unknownNames));
   if (s.historyWeeks != null && s.historyWeeks !== '') {
     var hw = Number(s.historyWeeks);
-    h += line('mgr-legend', 'סגירות ושישי נספרו על ' + esc(s.historyWeeks) + ' שבועות אחרונים' + (hw < 4 ? ' (עוד אין 4 שבועות של רישום)' : ''));
+    h += line('mgr-legend', hw > 0 ? 'סגירות ושישי נספרו גם ' + (hw === 1 ? 'מהשבוע הקודם' : 'מ-' + esc(s.historyWeeks) + ' השבועות הקודמים') + (hw < 4 ? ' (עוד אין 4 שבועות של רישום)' : '')
+                                   : 'סגירות ושישי של שבועות קודמים לא נספרו — עוד אין רישום שלהם');
   }
   (Array.isArray(s.notes) ? s.notes : []).forEach(function (t) { h += line('mgr-legend', esc(t)); });
   var card = mgrEl('div', 'mgr-prop-card', h);
