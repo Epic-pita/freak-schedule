@@ -3456,6 +3456,7 @@ function renderMgrCheck(box, r) {
   // stage 10: where the month-to-date came from (Caspit's feed / the clock / the number typed), and the new clock's line (information only)
   if (b.sourceText) sec.appendChild(mgrEl('p', 'mgr-legend mgr-budget-src', esc(b.sourceText)));
   if (b.clockLine) sec.appendChild(mgrEl('p', 'mgr-legend mgr-budget-clock', esc(b.clockLine)));
+  if (b.ruleText) sec.appendChild(mgrEl('p', 'mgr-legend mgr-budget-rule', esc(b.ruleText)));   // B-WS-3: how the month was split into this week (by the open days left) — the sentence of the sheet's dialog
   var list = function (title, items, fmt, cls) {
     sec.appendChild(mgrEl('p', 'mgr-sub', esc(title) + ' (' + items.length + ')'));
     if (!items.length) { sec.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין ✓')); return; }
