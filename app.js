@@ -1938,7 +1938,16 @@ function mgrSyncPending(res) {
   keys.forEach(function (k) {
     var p = mgrPending[k], cell = mgrFindCell(res, p.label, p.day);
     if (cell && cell.v !== p.expect) { p.expect = cell.v; p.changed = true; p.reason = ''; }
+    // B-WS-3 (second review 14/11): the proposal fills EMPTY cells only — a cell that holds a name now (another manager typed one, or
+    // the save that just came back wrote it) loses its proposal mark, so it can never be saved beside or after that name unchecked
+    if (cell && cell.v !== '' && p.ops.some(function (o) { return o.src === 'proposal'; })) {
+      p.ops = p.ops.filter(function (o) { return o.src !== 'proposal'; });
+      if (mgrProposal && mgrProposal.cells) delete mgrProposal.cells[k];
+      if (!p.ops.length) delete mgrPending[k];
+    }
   });
+  if (!Object.keys(mgrPending).length) mgrPendingWeek = '';
+  if (mgrProposal && !Object.keys(mgrProposal.cells).length) mgrProposal = null;
 }
 
 /** What a person submitted for this day and shift: {cls, text} (from the availability of the board's week). */
@@ -2857,7 +2866,7 @@ function mgrProposalCardEl(res) {
   }
   var names = function (v) { return (Array.isArray(v) ? v : []).map(function (x) { return esc(x); }).join(' · '); };
   if (Array.isArray(s.notSubmitted) && s.notSubmitted.length) h += line('mgr-legend', 'לא הגישו (' + esc(s.notSubmitted.length) + '): ' + names(s.notSubmitted));
-  if (Array.isArray(s.unknownNames) && s.unknownNames.length) h += line('mgr-note', '⚠️ שמות בהגשות שלא זוהו (לא שובצו): ' + names(s.unknownNames));
+  if (Array.isArray(s.unknownNames) && s.unknownNames.length) h += line('mgr-note', '⚠️ שמות בהגשות שלא זוהו — ההגשות האלה לא נספרו לאף אחד. לבדוק לפני ששומרים: ' + names(s.unknownNames));
   if (s.historyWeeks != null && s.historyWeeks !== '') {
     var hw = Number(s.historyWeeks);
     h += line('mgr-legend', hw > 0 ? 'סגירות ושישי נספרו גם ' + (hw === 1 ? 'מהשבוע הקודם' : 'מ-' + esc(s.historyWeeks) + ' השבועות הקודמים') + (hw < 4 ? ' (עוד אין 4 שבועות של רישום)' : '')
