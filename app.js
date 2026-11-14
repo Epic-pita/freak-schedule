@@ -1880,7 +1880,8 @@ function loadMgrBoard() {
       renderMgrFresh();
       return;
     }
-    mgrSyncPending(res);
+    var goneR = mgrSyncPending(res);
+    if (goneR) showToast('💡 ' + mgrPropGoneText(goneR), 'info');
     mgrBoardData = res; mgrBoardCached = false;
     mgrCacheSave();
     if (mgrOpened) mgrDrawBoard();
@@ -1897,7 +1898,8 @@ function mgrBoardFromAnswer(r) {
   if (!nb) return false;
   mgrBoardInvalidate();   // an older reload still in flight must not overwrite this newer board
   mgrBoardDropped = false;   // this board stands in its place
-  mgrSyncPending(nb);
+  var goneA = mgrSyncPending(nb);
+  if (goneA) showToast('💡 ' + mgrPropGoneText(goneA), 'info');
   mgrBoardData = nb; mgrBoardCached = false;
   mgrCacheSave();
   mgrDrawBoard();
@@ -1924,16 +1926,17 @@ function mgrFindCell(res, label, short) {
   return row && di >= 0 ? (row.cells || [])[di] || null : null;
 }
 
-/** After a reload: another week drops the marks; a cell that changed meanwhile is flagged and re-based (the server checks again). */
+/** After a reload: another week drops the marks; a cell that changed meanwhile is flagged and re-based (the server checks again).
+ *  Returns how many proposal marks it dropped because their cell holds a name now. */
 function mgrSyncPending(res) {
   if (mgrProposal && String(res.week || '') !== mgrProposal.week) mgrProposal = null;   // B-WS-3: another week drops the proposal (its marks go with the marks below)
-  var keys = Object.keys(mgrPending);
-  if (!keys.length) { mgrPendingWeek = ''; return; }
+  var keys = Object.keys(mgrPending), gone = 0;
+  if (!keys.length) { mgrPendingWeek = ''; return 0; }
   if (mgrPendingWeek && String(res.week || '') !== mgrPendingWeek) {
     mgrPending = {}; mgrPendingWeek = '';
     closeAppModal();   // a save confirm opened for the dropped marks is stale
     showToast('הלוח עבר לשבוע אחר — השינויים שסומנו בוטלו.', 'error');
-    return;
+    return 0;
   }
   keys.forEach(function (k) {
     var p = mgrPending[k], cell = mgrFindCell(res, p.label, p.day);
@@ -1942,12 +1945,19 @@ function mgrSyncPending(res) {
     // the save that just came back wrote it) loses its proposal mark, so it can never be saved beside or after that name unchecked
     if (cell && cell.v !== '' && p.ops.some(function (o) { return o.src === 'proposal'; })) {
       p.ops = p.ops.filter(function (o) { return o.src !== 'proposal'; });
+      gone++;
       if (mgrProposal && mgrProposal.cells) delete mgrProposal.cells[k];
       if (!p.ops.length) delete mgrPending[k];
     }
   });
   if (!Object.keys(mgrPending).length) mgrPendingWeek = '';
   if (mgrProposal && !Object.keys(mgrProposal.cells).length) mgrProposal = null;
+  return gone;   // how many proposed names left because their cell is no longer empty — the caller says it (third review 15/11: it was silent)
+}
+
+/** The words for proposed names that left with their cell (mgrSyncPending). */
+function mgrPropGoneText(n) {
+  return n === 1 ? 'שם אחד מההצעה ירד כי התא שלו כבר לא ריק' : n + ' שמות מההצעה ירדו כי התא שלהם כבר לא ריק';
 }
 
 /** What a person submitted for this day and shift: {cls, text} (from the availability of the board's week). */
@@ -2691,6 +2701,7 @@ function mgrSavePending() {
     api('mgrAssignBatch', body, { post: true, ms: 60000 }).then(function (r) {
       if (gen !== loginGen) return;
       mgrSaving = false;
+      var saveText = null;
       if (r && r.success) {
         var bad = 0;
         (r.results || []).forEach(function (it) {
@@ -2708,7 +2719,13 @@ function mgrSavePending() {
         var w = r.written != null ? r.written : items.length - bad;
         // the cells were written but the fixed person ("every week") was not saved: the server says so in recurNote — said, never hidden
         var recurNote = r.recurNote ? String(r.recurNote) : '';
-        showToast('נשמרו ' + w + (bad ? ' · ' + bad + ' לא נשמרו — הסיבה בשורה למטה' : '') + (recurNote ? ' · ' + recurNote : ''), bad || recurNote ? 'error' : 'success');
+        // gone = the proposed names that left because their cell filled up meanwhile (mgrSyncPending): then "the reason is in the line
+        // below" is said only when a refused cell is still marked
+        saveText = function (gone) {
+          var shown = (r.results || []).filter(function (it) { return it && !it.ok && mgrPending[mgrKey(it.label, it.day)]; }).length;
+          return 'נשמרו ' + w + (bad ? ' · ' + bad + ' לא נשמרו' + (shown || !gone ? ' — הסיבה בשורה למטה' : '') : '') + (gone ? ' · ' + mgrPropGoneText(gone) : '') + (recurNote ? ' · ' + recurNote : '');
+        };
+        showToast(saveText(0), bad || recurNote ? 'error' : 'success');
       } else if (r && r.transport) {
         showToast('לא התקבלה תשובה מהשרת. ייתכן שנשמר — לרענן ולבדוק לפני ששומרים שוב.', 'error');
       } else {
@@ -2719,7 +2736,8 @@ function mgrSavePending() {
       if (nb) {
         mgrBoardInvalidate();   // an older reload still in flight must not overwrite this newer board
         mgrBoardDropped = false;   // this board stands in its place
-        mgrSyncPending(nb);
+        var goneS = mgrSyncPending(nb);
+        if (goneS && saveText) showToast(saveText(goneS), bad || recurNote ? 'error' : 'info');
         mgrBoardData = nb; mgrBoardCached = false;   // a live board now, not the stored copy
         if (Array.isArray(r.recurring)) mgrBoardData.recurring = r.recurring;   // stage 6: the fixed people after this batch
         if (r.recurNote) mgrBoardData.recurNote = String(r.recurNote);   // stays above the table until the board is read again
