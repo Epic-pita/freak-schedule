@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p18';
+const BUILD = 'p19';
 
 /* ==================================================================
    The key (personal link)
@@ -1057,6 +1057,10 @@ var mgrBsN = 0;            // numbers the plan's new items
 var mgrBsScroll = 0;       // the sheet's scroll position, kept over a redraw
 var mgrBsFocus = false;    // an inline form was just opened: its first field comes into view and gets the cursor (the keyboard opens where the typing is)
 var mgrBsFocusEl = null;   // that field, once the redraw has made it
+// B-WS-3 (14/11): "💡 הצע שבוע" — the server proposes a name for the empty shift cells; each becomes an ordinary pending mark (nothing is written until "save")
+var mgrProposal = null;    // {week, at, cells: {'label|dd/MM': empId}, summary, empty, skipped} — cells = only the marks the proposal made; dropped on logout, "cancel all", another week
+var mgrProposing = false;  // the mgrProposeWeek request is on its way (one at a time)
+var mgrProposeSeq = 0;     // only the latest answer is used
 
 function mgrTypeDraftNew() { return { name: '', from: '', to: '', days: MGR_DAYS6.slice(), location: 'חנות' }; }
 
@@ -1075,6 +1079,7 @@ function mgrResetState() {
   mgrDayCtx = null; mgrDayDraft = { text: '', title: '', from: '', to: '', staff: true }; mgrDayBusy = false; mgrEvWait = { week: '', items: [] };
   mgrTool = null; mgrToolBusy = false; mgrToolErr = ''; mgrRowDraft = { name: '', from: '', to: '' };
   mgrTypes = null; mgrTypesState = ''; mgrTypesChanged = false; mgrTypeFormOpen = false; mgrTypeDraft = null;
+  mgrProposal = null; mgrProposing = false; mgrProposeSeq++;   // B-WS-3: the proposal and its request belong to the previous user
   mgrChugBusy = ''; mgrChugResult = null;
   renderMgrDay();
   renderMgrTool();
@@ -1921,6 +1926,7 @@ function mgrFindCell(res, label, short) {
 
 /** After a reload: another week drops the marks; a cell that changed meanwhile is flagged and re-based (the server checks again). */
 function mgrSyncPending(res) {
+  if (mgrProposal && String(res.week || '') !== mgrProposal.week) mgrProposal = null;   // B-WS-3: another week drops the proposal (its marks go with the marks below)
   var keys = Object.keys(mgrPending);
   if (!keys.length) { mgrPendingWeek = ''; return; }
   if (mgrPendingWeek && String(res.week || '') !== mgrPendingWeek) {
@@ -2048,7 +2054,7 @@ function mgrCellEl(res, row, day, cell) {
       h += '<span class="mgr-chp' + (pt.id && gone[pt.id] ? ' rm' : '') + '">' + esc(pt.text) + (ini ? '<i>' + esc(ini) + '</i>' : '') + '</span>';
     });
   }
-  adds.forEach(function (o) { h += '<span class="mgr-chp add">+ ' + esc(o.name) + (o.time ? ' ' + esc(o.time) : '') + (o.repeat ? ' 📅' : '') + '</span>'; });
+  adds.forEach(function (o) { h += o.src === 'proposal' ? mgrPropChipHtml(o) : '<span class="mgr-chp add">+ ' + esc(o.name) + (o.time ? ' ' + esc(o.time) : '') + (o.repeat ? ' 📅' : '') + '</span>'; });
   if (row.kind === 'custom' && !day.closed && mgrRecurringOf(res, row.label, mgrDowOf(day)).length) h += '<span class="mgr-rec">📅</span>';   // a person is fixed here every week
   if (tap && !adds.length) {
     h += '<span class="mgr-plus">+</span>';
@@ -2078,6 +2084,8 @@ function renderMgrAssign() {
   if (res.byNote) box.appendChild(mgrEl('p', 'mgr-note', '⚠️ מי שיבץ לא נקרא: ' + esc(res.byNote)));
   if (res.suggestNote) box.appendChild(mgrEl('p', 'mgr-legend', '💡 ' + esc(res.suggestNote)));
   if (res.recurNote) box.appendChild(mgrEl('p', 'mgr-note mgr-recur-note', '⚠️ ' + esc(res.recurNote)));   // the last save: cells written, the fixed person not
+  var propCard = mgrProposalCardEl(res);   // B-WS-3: the summary of "💡 הצע שבוע", while its proposal is on this week
+  if (propCard) box.appendChild(propCard);
   box.appendChild(mgrToolbarEl(res));   // stage 6: a note or an event, a new row, the shift types — in plain sight above the table
   var wrap = mgrEl('div', 'mgr-scroll');
   var tbl = mgrEl('table', 'mgr-grid');
@@ -2611,6 +2619,7 @@ function renderMgrSaveBar() {
   var cn = mgrEl('button', 'btn btn-secondary btn-sm mgr-cancel'); cn.type = 'button'; cn.textContent = 'בטל הכל';
   cn.onclick = function () {
     openAppModal('ביטול השינויים', 'לבטל את כל מה שסימנת ועוד לא נשמר?', false, 'בטל הכל', function () {
+      mgrProposal = null;   // B-WS-3: the proposal goes with its marks
       mgrPending = {}; mgrPendingWeek = '';
       mgrPendRefresh();
     });
@@ -2631,6 +2640,7 @@ function mgrSavePending() {
   var more = keys.length > 60 ? keys.length - 60 : 0;
   keys = keys.slice(0, 60);   // the server takes up to 60 cells in one request; the rest stay marked for the next save
   var lines = [], nOps = 0;
+  var propOn = !!(mgrProposal && mgrProposal.week === mgrPendingWeek);   // B-WS-3: the proposal of this week marks its cells (src) and the body (proposal)
   keys.forEach(function (k) {
     var p = mgrPending[k];
     p.ops.forEach(function (o) {
@@ -2638,6 +2648,8 @@ function mgrSavePending() {
       lines.push(p.title + ': ' + (o.op === 'add' ? '+ ' : '− ') + o.name + (o.op === 'add' && o.time ? ' ' + o.time : '') +
         (o.op === 'add' && o.repeat ? ' (📅 כל שבוע ב' + mgrDowName(p.dow) + ')' : '') + (p.changed ? ' (התא השתנה מאז שסימנת)' : ''));
     });
+    var ps = propOn ? mgrPropSrc(k, p) : '';
+    if (ps) for (var li = lines.length - p.ops.length; li < lines.length; li++) lines[li] += ps === 'proposal' ? ' (💡 מההצעה)' : ' (שינית את ההצעה)';
   });
   if (more) lines.push('עוד ' + more + ' תאים יישארו מסומנים לשמירה הבאה.');
   var published = mgrBoardData && mgrBoardData.state !== 'draft';
@@ -2654,7 +2666,11 @@ function mgrSavePending() {
                    if (o.repeat) it.repeat = true;   // only a marked "every week" on a row the manager added (mgrPendAdd)
                    return it;
                  }) });
+    var src = propOn ? mgrPropSrc(k, p) : '';
+    if (src) items[items.length - 1].src = src;   // B-WS-3: 'proposal' = exactly the proposed name (the server checks it again), 'changed' = the manager changed it
   });
+  var body = { week: wk, items: items };
+  if (propOn) body.proposal = { at: mgrProposal.at, removed: mgrProposalRemoved() };
   openAppModal(nOps === 1 ? 'שמירת שינוי' : 'שמירת ' + nOps + ' שינויים', lines.join('\n'), false, 'שמור', function () {
     if (mgrSaving) return;
     if (gen0 !== loginGen || wk !== mgrPendingWeek) return;   // logged out / another week since the confirm opened
@@ -2662,7 +2678,7 @@ function mgrSavePending() {
     renderMgrSaveBar();
     showToast('שומר...', 'info');
     var gen = loginGen;
-    api('mgrAssignBatch', { week: wk, items: items }, { post: true, ms: 60000 }).then(function (r) {
+    api('mgrAssignBatch', body, { post: true, ms: 60000 }).then(function (r) {
       if (gen !== loginGen) return;
       mgrSaving = false;
       if (r && r.success) {
@@ -2678,6 +2694,7 @@ function mgrSavePending() {
           } else { p.reason = String(it.error || 'לא נשמר'); bad++; }
         });
         if (!Object.keys(mgrPending).length) mgrPendingWeek = '';
+        mgrProposalSaved(wk, r.results);
         var w = r.written != null ? r.written : items.length - bad;
         // the cells were written but the fixed person ("every week") was not saved: the server says so in recurNote — said, never hidden
         var recurNote = r.recurNote ? String(r.recurNote) : '';
@@ -2709,6 +2726,141 @@ function mgrSavePending() {
 }
 
 /* ==================================================================
+   B-WS-3 (14/11): "💡 הצע שבוע" — ONE GET (mgrProposeWeek) on a draft week. Each proposed name becomes an ordinary pending mark
+   (op add, src 'proposal', why) in an EMPTY shift cell the manager has not marked; nothing is written until "💾 שמור" and its
+   confirm, and the server checks every proposed cell again at the save. The proposal itself is only mgrProposal (cells it marked,
+   its summary card); a logout, "בטל הכל" and a board of another week drop it. Every server text goes through esc().
+   ================================================================== */
+
+/** One request at a time; a late answer after a logout, a newer ask, or for another week than the board now shows is dropped. */
+function mgrProposeWeek() {
+  var res = mgrBoardData;
+  if (mgrProposing || !res || res.state !== 'draft') return;
+  var week = String(res.week || ''), gen = loginGen, seq = ++mgrProposeSeq;
+  mgrProposing = true;
+  renderMgrAssign();
+  api('mgrProposeWeek', { week: week }, { ms: 60000 }).then(function (r) {
+    if (gen !== loginGen || seq !== mgrProposeSeq) return;   // logged out meanwhile (shared phone), or a newer ask
+    mgrProposing = false;
+    var now = mgrBoardData;
+    if (!now || String(now.week || '') !== week) { renderMgrAssign(); return; }   // the board moved to another week meanwhile
+    if (!r || !r.success) {
+      var err = String((r && r.error) || '');
+      showToast(err.indexOf('פעולה לא מוכרת') !== -1 ? 'ההצעה לשבוע עוד לא זמינה בשרת' : (err || 'ההצעה לא חושבה'), 'error');
+      renderMgrAssign();
+      return;
+    }
+    if (String(r.week || '') !== week) { showToast('ההצעה הגיעה לשבוע אחר — לא סומנה. לנסות שוב.', 'error'); renderMgrAssign(); return; }
+    mgrProposalApply(now, r);
+    mgrPendRefresh();
+    var P = mgrProposal, n = Object.keys(P.cells).length;
+    showToast(n ? '💡 סומנו ' + n + ' שמות — שום דבר לא נכתב עד 💾 שמור' : '💡 אין שם להציע למשמרות הריקות', n ? 'success' : 'error');
+  });
+}
+
+/** The answer → pending marks. Only an existing, empty, addable cell of an open day with no mark of its own gets one; the rest are skipped (said on the card). */
+function mgrProposalApply(res, r) {
+  mgrProposalDrop();   // the untouched marks of an earlier proposal go first; the manager's own marks stay
+  var cells = {}, skipped = 0, mine = 0;
+  (Array.isArray(r.items) ? r.items : []).forEach(function (it) {
+    if (!it || typeof it !== 'object') return;
+    var label = String(it.label || ''), short = String(it.day || ''), key = mgrKey(label, short), empId = String(it.empId || '');
+    var row = null, day = null;
+    (res.rows || []).forEach(function (x) { if (x.label === label) row = x; });
+    (res.days || []).forEach(function (d) { if (d.short === short) day = d; });
+    var cell = mgrFindCell(res, label, short);
+    if (mgrPending[key]) { skipped++; mine++; return; }   // the manager already marked this cell: it keeps the manager's mark
+    if (!row || !day || !cell || !empId || day.closed || !mgrAssignableRow(row) || cell.v !== '' || cell.can !== 'add' || Object.prototype.hasOwnProperty.call(cells, key)) { skipped++; return; }
+    var pe = mgrPendEntry(row, day, cell);
+    pe.ops.push({ op: 'add', empId: empId, name: String(it.name || (res.people || {})[empId] || empId), time: '', repeat: false, src: 'proposal', why: String(it.why == null ? '' : it.why) });
+    cells[key] = empId;
+  });
+  mgrProposal = { week: String(res.week || ''), at: String(r.proposedAt || ''), cells: cells,
+                  summary: r.summary && typeof r.summary === 'object' ? r.summary : {}, empty: Array.isArray(r.empty) ? r.empty : [], skipped: skipped, mine: mine };
+}
+
+/** Removes the proposal's marks that are still untouched (ops with src 'proposal') and forgets the proposal; the manager's own marks stay. */
+function mgrProposalDrop() {
+  Object.keys(mgrPending).forEach(function (k) {
+    mgrPending[k].ops = mgrPending[k].ops.filter(function (o) { return o.src !== 'proposal'; });
+    mgrPendPrune(k);
+  });
+  mgrProposal = null;
+}
+
+/** The source of a cell at save time: 'proposal' = exactly the proposed add (one op, that person, no time, no "every week"); 'changed' = a proposed cell the manager changed; '' = not a proposed cell. */
+function mgrPropSrc(key, pend) {
+  var P = mgrProposal;
+  if (!P || !P.cells || !Object.prototype.hasOwnProperty.call(P.cells, key)) return '';
+  var ops = (pend && pend.ops) || [];
+  if (!ops.length) return '';
+  var o = ops[0];
+  return ops.length === 1 && o.op === 'add' && o.empId === P.cells[key] && !o.time && !o.repeat ? 'proposal' : 'changed';
+}
+
+/** How many proposed cells the manager cleared (no pending ops there now). */
+function mgrProposalRemoved() {
+  var P = mgrProposal;
+  if (!P) return 0;
+  return Object.keys(P.cells).filter(function (k) { return !(mgrPending[k] && mgrPending[k].ops.length); }).length;
+}
+
+/** After a save: the cells written are no longer the proposal's; when none of its cells is still marked, the proposal (and its card) goes. */
+function mgrProposalSaved(wk, results) {
+  var P = mgrProposal;
+  if (!P || P.week !== wk) return;
+  (results || []).forEach(function (it) { if (it && it.ok) delete P.cells[mgrKey(it.label, it.day)]; });
+  if (!Object.keys(P.cells).some(function (k) { return mgrPending[k] && mgrPending[k].ops.length; })) mgrProposal = null;
+}
+
+/** The chip of a proposed name in its cell, the reason under it in small letters (escaped). */
+function mgrPropChipHtml(o) {
+  return '<span class="mgr-chp add mgr-prop">💡 ' + esc(o.name) + '</span>' + (o.why ? '<span class="mgr-why">' + esc(o.why) + '</span>' : '');
+}
+
+/** The summary card above the table while the proposal is on the board's week. */
+function mgrProposalCardEl(res) {
+  var P = mgrProposal;
+  if (!P || P.week !== String(res.week || '')) return null;
+  var s = P.summary || {}, b = s.budget && typeof s.budget === 'object' ? s.budget : null;
+  var line = function (cls, t) { return '<div class="' + cls + '">' + t + '</div>'; };
+  var h = line('mgr-prop-h', '<b>💡 הצעה לשבוע · ' + esc(s.filled) + ' מתוך ' + esc(s.slots) + ' משמרות ריקות קיבלו שם</b>' +
+    (P.mine ? ' · ' + esc(P.mine) + ' לא סומנו כי כבר סימנת אותן' : '') + (P.skipped > P.mine ? ' · ' + esc(P.skipped - P.mine) + ' לא סומנו כי התא כבר לא ריק — לרענן' : ''));
+  if (b) {
+    h += line('mgr-prop-l', 'מתוכנן ' + esc(b.plan) + ' שעות · הקצאה ' + esc(b.allowance) + ' · תקרה ' + esc(b.cap));
+    if (Number(b.overBy) > 0) h += line('mgr-note', '⚠️ השבוע מעל התקרה ב-' + esc(b.overBy) + ' שעות — אפשר להוריד משמרת, למשל משרד');
+    if (Number(b.overByTotal) > 0) h += line('mgr-note', '⚠️ עם המנהל השעתי: מעל התקרה ב-' + esc(b.overByTotal) + ' שעות');
+    if (b.mtdText) h += line('mgr-legend', esc(b.mtdText));
+    if (b.ruleText) h += line('mgr-legend', esc(b.ruleText));
+    if (b.big12 && Number(b.big12.pairs) > 0) h += line('mgr-note', '⚠️ בכספית יש ' + esc(b.big12.pairs) + ' משמרות של 12 שעות ומעלה (' + esc(b.big12.hours) + ' שעות) — כנראה יציאה שנשכחה. מתקנים בכספית.');
+  } else if (s.budgetNote) h += line('mgr-legend', esc(s.budgetNote));
+  var empty = P.empty || [];
+  if (empty.length) {
+    h += line('mgr-prop-l', '<b>נשארו ריקות (' + esc(empty.length) + '):</b>');
+    empty.slice(0, 8).forEach(function (e) {
+      var row = null;
+      (res.rows || []).forEach(function (x) { if (e && x.label === e.label) row = x; });
+      var title = row ? mgrRowTitle(row).name : String((e && e.label) || '');
+      h += line('mgr-legend', esc((e && e.dayName) || '') + ' ' + esc((e && e.day) || '') + ' · ' + esc(title) + ' — ' + esc((e && e.why) || ''));
+    });
+    if (empty.length > 8) h += line('mgr-legend', 'ועוד ' + esc(empty.length - 8));
+  }
+  var names = function (v) { return (Array.isArray(v) ? v : []).map(function (x) { return esc(x); }).join(' · '); };
+  if (Array.isArray(s.notSubmitted) && s.notSubmitted.length) h += line('mgr-legend', 'לא הגישו (' + esc(s.notSubmitted.length) + '): ' + names(s.notSubmitted));
+  if (Array.isArray(s.unknownNames) && s.unknownNames.length) h += line('mgr-note', '⚠️ שמות בהגשות שלא זוהו (לא שובצו): ' + names(s.unknownNames));
+  if (s.historyWeeks != null && s.historyWeeks !== '') {
+    var hw = Number(s.historyWeeks);
+    h += line('mgr-legend', 'סגירות ושישי נספרו על ' + esc(s.historyWeeks) + ' שבועות אחרונים' + (hw < 4 ? ' (עוד אין 4 שבועות של רישום)' : ''));
+  }
+  (Array.isArray(s.notes) ? s.notes : []).forEach(function (t) { h += line('mgr-legend', esc(t)); });
+  var card = mgrEl('div', 'mgr-prop-card', h);
+  var x = mgrEl('button', 'btn btn-secondary btn-sm mgr-prop-x'); x.type = 'button'; x.textContent = '✕ בטל את ההצעה';
+  x.onclick = function () { mgrProposalDrop(); mgrPendRefresh(); };
+  card.appendChild(x);
+  return card;
+}
+
+/* ==================================================================
    Stage 6 (17/10): the tools above the week table — a note or an event (which day first), a new row, the shift types, and the
    actions of one row the manager added (its fixed people, removing it). One sheet (#mgrToolSheet) and one request at a time
    (mgrToolBusy); no automatic retry — a write that got no answer may have landed, so the board / list is read again to show the
@@ -2726,6 +2878,11 @@ function mgrToolbarEl(res) {
   if (mgrHasInfo(res)) mk('mgr-tool-note', '📌 הערה או אירוע', function () { mgrOpenTool('day'); });
   mk('mgr-tool-row', '➕ שורה חדשה', function () { mgrOpenTool('newrow'); });
   mk('mgr-tool-types', '⚙️ סוגי משמרות', function () { mgrOpenTool('types'); });
+  if (res.state === 'draft') {   // B-WS-3: a name for every empty shift cell — only on a week that is not published yet
+    var pb = mgrEl('button', 'btn btn-secondary mgr-tool mgr-tool-propose'); pb.type = 'button';
+    pb.textContent = mgrProposing ? MGR_BUSY : '💡 הצע שבוע'; pb.disabled = mgrProposing; pb.onclick = mgrProposeWeek;
+    bar.appendChild(pb);
+  }
   return bar;
 }
 

@@ -351,6 +351,13 @@
     .mgr-chp.rm { text-decoration: line-through; opacity: .55; }
     .mgr-plus { display: block; color: var(--info); font-weight: 700; font-size: 15px; line-height: 1.2; }
     .mgr-hint { display: block; color: var(--text-muted); opacity: .6; font-size: 10.5px; }
+    /* B-WS-3 (14/11): a proposed name and its reason — the reason wraps inside the cell and never widens the column */
+    .mgr-chp.mgr-prop { border-style: dotted; }
+    .mgr-why { display: block; max-width: 9em; margin: 1px auto 0; color: var(--text-muted); font-size: 10.5px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+    .mgr-prop-card { background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; overflow-wrap: anywhere; }
+    .mgr-prop-card .mgr-prop-h { margin-bottom: 4px; }
+    .mgr-prop-card .mgr-prop-l { margin-top: 6px; }
+    .mgr-prop-card .mgr-prop-x { width: auto; min-height: 40px; margin-top: 8px; padding: 6px 12px; }
     .mgr-evt { display: block; color: var(--text-muted); font-size: 11px; }
     .mgr-txt { font-size: 11px; }
     .mgr-mark { font-size: 11px; }
@@ -917,8 +924,8 @@
     </nav>
   </section>
 
-  <script src="./app.js?v=p18"></script>
-  <script src="./tasks.js?v=p18"></script>
+  <script src="./app.js?v=p19"></script>
+  <script src="./tasks.js?v=p19"></script>
   <script>
     // Service worker: the shell is cached so the portal opens with no signal; index.html itself
     // is network-first (see sw.js). Registration failure is silent — the page works without it.
