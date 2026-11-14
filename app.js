@@ -1895,10 +1895,12 @@ function loadMgrBoard() {
  */
 function mgrBoardFromAnswer(r) {
   var nb = r && r.success && r.board && typeof r.board === 'object' && r.board.success !== false && Array.isArray(r.board.days) ? r.board : null;
+  mgrGoneLast = 0;   // nothing left yet for this answer
   if (!nb) return false;
   mgrBoardInvalidate();   // an older reload still in flight must not overwrite this newer board
   mgrBoardDropped = false;   // this board stands in its place
   var goneA = mgrSyncPending(nb);
+  mgrGoneLast = goneA || 0;
   if (goneA) showToast('💡 ' + mgrPropGoneText(goneA), 'info');
   mgrBoardData = nb; mgrBoardCached = false;
   mgrCacheSave();
@@ -1954,6 +1956,11 @@ function mgrSyncPending(res) {
   if (mgrProposal && !Object.keys(mgrProposal.cells).length) mgrProposal = null;
   return gone;   // how many proposed names left because their cell is no longer empty — the caller says it (third review 15/11: it was silent)
 }
+
+var mgrGoneLast = 0;   // how many proposed names left with the board of the last write answer (mgrBoardFromAnswer) — for the toast of the caller that speaks after it
+
+/** For a success toast shown right after mgrBoardFromAnswer: the names that left with that board, so the toast does not hide it. */
+function mgrGoneTail() { return mgrGoneLast ? ' · ' + mgrPropGoneText(mgrGoneLast) : ''; }
 
 /** The words for proposed names that left with their cell (mgrSyncPending). */
 function mgrPropGoneText(n) {
@@ -2289,7 +2296,7 @@ function mgrDayNoteRun() {
     if (r && r.success) {
       mgrDayReset();
       if (!mgrBoardFromAnswer(r)) mgrDaySetInfo(week, short, r.value);   // the board of the answer, else the cell text it gave
-      showToast('ההערה נוספה ✓', 'success');
+      showToast('ההערה נוספה ✓' + mgrGoneTail(), 'success');
     } else {
       mgrDayCtx = { short: short, mode: 'note' };   // the dialog is back with the text, and the reason in red
       mgrDayCheck = r && r.transport ? { ctx: mgrDayCtx, short: short, expect: expectSent, text: text } : null;
@@ -2339,7 +2346,7 @@ function mgrDayEventRun(sure) {
     if (r && r.success) {
       if (r.note) {   // not a calendar event: written as a day note
         if (!mgrBoardFromAnswer(r)) mgrDaySetInfo(week, short, r.value);
-        showToast('נרשם כהערה ליום ✓', 'success');
+        showToast('נרשם כהערה ליום ✓' + mgrGoneTail(), 'success');
       } else {
         if (mgrEvWait.week !== week) mgrEvWait = { week: week, items: [] };
         mgrEvWait.items.push({ day: short, title: title, n: ++mgrEvSeq });
