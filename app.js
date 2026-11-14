@@ -2565,6 +2565,7 @@ function mgrPendAdd(row, day, cell, p, time, repeat) {
   time = String(time == null ? '' : time).trim();
   if (time && !MGR_TIME_RE.test(time)) { showToast('שעה לא תקינה — למשל 09:30 או 16:00-22:00.', 'error'); return; }
   var pe = mgrPendEntry(row, day, cell);
+  pe.ops = pe.ops.filter(function (o) { return o.src !== 'proposal'; });   // B-WS-3: a pick in a proposed cell REPLACES the proposed name; a second person is the pick after it
   if (!mgrMulti(row)) pe.ops = pe.ops.filter(function (o) { return o.op !== 'add'; });   // an event takes one person: the new pick replaces the mark
   else if (pe.ops.length >= 8) { showToast('אפשר לסמן עד 8 שינויים בתא אחד.', 'error'); mgrPendPrune(mgrKey(row.label, day.short)); return; }
   // "every week" only on a row the manager added, and only on a weekday the store knows (the server refuses it anywhere else)
@@ -2648,7 +2649,7 @@ function mgrSavePending() {
       lines.push(p.title + ': ' + (o.op === 'add' ? '+ ' : '− ') + o.name + (o.op === 'add' && o.time ? ' ' + o.time : '') +
         (o.op === 'add' && o.repeat ? ' (📅 כל שבוע ב' + mgrDowName(p.dow) + ')' : '') + (p.changed ? ' (התא השתנה מאז שסימנת)' : ''));
     });
-    var ps = propOn ? mgrPropSrc(k, p) : '';
+    var ps = mgrPropSrc(k, p);
     if (ps) for (var li = lines.length - p.ops.length; li < lines.length; li++) lines[li] += ps === 'proposal' ? ' (💡 מההצעה)' : ' (שינית את ההצעה)';
   });
   if (more) lines.push('עוד ' + more + ' תאים יישארו מסומנים לשמירה הבאה.');
@@ -2666,7 +2667,7 @@ function mgrSavePending() {
                    if (o.repeat) it.repeat = true;   // only a marked "every week" on a row the manager added (mgrPendAdd)
                    return it;
                  }) });
-    var src = propOn ? mgrPropSrc(k, p) : '';
+    var src = mgrPropSrc(k, p);
     if (src) items[items.length - 1].src = src;   // B-WS-3: 'proposal' = exactly the proposed name (the server checks it again), 'changed' = the manager changed it
   });
   var body = { week: wk, items: items };
@@ -2735,7 +2736,7 @@ function mgrSavePending() {
 /** One request at a time; a late answer after a logout, a newer ask, or for another week than the board now shows is dropped. */
 function mgrProposeWeek() {
   var res = mgrBoardData;
-  if (mgrProposing || !res || res.state !== 'draft') return;
+  if (mgrProposing || mgrSaving || !res || res.state !== 'draft') return;   // never while a save is on its way: its cells would be proposed again (review 14/11)
   var week = String(res.week || ''), gen = loginGen, seq = ++mgrProposeSeq;
   mgrProposing = true;
   renderMgrAssign();
@@ -2744,6 +2745,11 @@ function mgrProposeWeek() {
     mgrProposing = false;
     var now = mgrBoardData;
     if (!now || String(now.week || '') !== week) { renderMgrAssign(); return; }   // the board moved to another week meanwhile
+    if (mgrSaving) {   // a save started while the proposal was on its way: the board under it is changing — nothing is marked
+      showToast('ההצעה הגיעה בזמן שמירה ולא סומנה — ללחוץ שוב אחרי שהשמירה מסתיימת.', 'error');
+      renderMgrAssign();
+      return;
+    }
     if (!r || !r.success) {
       var err = String((r && r.error) || '');
       showToast(err.indexOf('פעולה לא מוכרת') !== -1 ? 'ההצעה לשבוע עוד לא זמינה בשרת' : (err || 'ההצעה לא חושבה'), 'error');
@@ -2790,12 +2796,14 @@ function mgrProposalDrop() {
 
 /** The source of a cell at save time: 'proposal' = exactly the proposed add (one op, that person, no time, no "every week"); 'changed' = a proposed cell the manager changed; '' = not a proposed cell. */
 function mgrPropSrc(key, pend) {
-  var P = mgrProposal;
-  if (!P || !P.cells || !Object.prototype.hasOwnProperty.call(P.cells, key)) return '';
   var ops = (pend && pend.ops) || [];
   if (!ops.length) return '';
   var o = ops[0];
-  return ops.length === 1 && o.op === 'add' && o.empId === P.cells[key] && !o.time && !o.repeat ? 'proposal' : 'changed';
+  // the mark the proposal made, untouched — judged by the mark itself, so it is 'proposal' (and checked again by the server) also when
+  // the proposal is no longer on the screen (review 14/11)
+  if (ops.length === 1 && o.op === 'add' && o.src === 'proposal' && !o.time && !o.repeat) return 'proposal';
+  var P = mgrProposal;
+  return ops.some(function (x) { return x.src === 'proposal'; }) || (P && P.cells && Object.prototype.hasOwnProperty.call(P.cells, key)) ? 'changed' : '';
 }
 
 /** How many proposed cells the manager cleared (no pending ops there now). */
@@ -2810,7 +2818,9 @@ function mgrProposalSaved(wk, results) {
   var P = mgrProposal;
   if (!P || P.week !== wk) return;
   (results || []).forEach(function (it) { if (it && it.ok) delete P.cells[mgrKey(it.label, it.day)]; });
-  if (!Object.keys(P.cells).some(function (k) { return mgrPending[k] && mgrPending[k].ops.length; })) mgrProposal = null;
+  // the cells the manager cleared were counted in the save that just went ("removed"): they leave the proposal, so the next save does not count them again
+  Object.keys(P.cells).forEach(function (k) { if (!(mgrPending[k] && mgrPending[k].ops.length)) delete P.cells[k]; });
+  if (!Object.keys(P.cells).length) mgrProposal = null;
 }
 
 /** The chip of a proposed name in its cell, the reason under it in small letters (escaped). */
