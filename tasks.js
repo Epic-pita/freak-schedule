@@ -616,7 +616,7 @@ function tasksRender() {
   tskPut('tskAdd', tskAddHtml(d));
   tskPut('tskReport', tskReportHtml(d));
   tskPut('tskTeam', tskTeamHtml(d) + tskGivenHtml(d));
-  tskPut('tskMgr', d.isManager ? tskMgrHtml() : '');
+  tskPut('tskMgr', (d.isManager || (typeof AppState !== 'undefined' && AppState.isViewer)) ? tskMgrHtml() : '');   // 23/11/2026: a viewer sees the managers' table too (read only)
 }
 function tskQueueHtml() {
   var h = '';

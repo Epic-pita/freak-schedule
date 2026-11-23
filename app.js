@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p23';
+const BUILD = 'p24';
 
 /* ==================================================================
    The key (personal link)
@@ -143,6 +143,8 @@ var AppState = {
   currentUser: null,
   currentUserId: null,
   isManager: false,
+  isViewer: false,   // 23/11/2026 (view only): may open the managers' tab (an approver, or a person the app marks as a manager / owner)
+  canEdit: true,     // false = the managers' tab is for looking only: no control that calls a CHANGE endpoint
   openSwapsCount: INITIAL_DATA.openSwapsCount || 0,
   nextSundayStr: INITIAL_DATA.nextSundayStr || ''
 };
@@ -266,8 +268,11 @@ function performLogin(empId, me) {
   AppState.isManager = (me && typeof me.isManager === 'boolean') ? me.isManager
     : !!(INITIAL_DATA.managers && INITIAL_DATA.managers.indexOf(userName) !== -1);
   // לשונית הניהול (13/10) — רק למנהל. זו תצוגה בלבד: כל קריאה של המסך נבדקת בשרת מול המפתח (mgrRequireManager_)
+  // 23/11/2026 (view only): the server also says isViewer / canEdit; an older server says neither — then the tab is the manager's, as before
+  AppState.isViewer = (me && typeof me.isViewer === 'boolean') ? me.isViewer : AppState.isManager;
+  AppState.canEdit = (me && typeof me.canEdit === 'boolean') ? me.canEdit : AppState.isManager;
   var navMgr = document.getElementById('navManager');
-  if (navMgr) navMgr.style.display = AppState.isManager ? '' : 'none';
+  if (navMgr) navMgr.style.display = AppState.isViewer ? '' : 'none';
 
   var pill = document.getElementById('userHeaderPill');
   pill.textContent = (AppState.isManager ? '👑 ' : '') + userName;
@@ -327,7 +332,7 @@ function performLogin(empId, me) {
   if (typeof tasksReset === 'function') { tasksReset(); tskQLoad(); tasksPrefetch(); }
   loadMyShifts();
   loadOpenSwaps();
-  if (AppState.isManager) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
+  if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
 }
 
 function doLogout(sure) {
@@ -364,7 +369,7 @@ function doLogout(sure) {
   fixedCarry = [];
   AppState.currentUser = null;
   AppState.currentUserId = null;
-  AppState.isManager = false;
+  AppState.isManager = false; AppState.isViewer = false; AppState.canEdit = true;
   clockReset();   // stage 10: the card, the timers and the queue in memory leave with the person — their stored taps stay theirs (FIX_ROUND2)
   if (typeof tasksReset === 'function') tasksReset();   // S-TSK: the same for the tasks — their stored presses stay theirs
   var navMgrOut = document.getElementById('navManager');
@@ -784,6 +789,10 @@ function renderMgrFresh() {
   }
 }
 
+/** View only (23/11/2026): false = the managers' tab shows and reads, and has no control that changes anything (the server refuses it too). */
+function mgrCanEdit() { return AppState.canEdit !== false; }
+var MGR_VIEW_ONLY_LINE = 'המסך הזה לצפייה בלבד. שינויים עושים כריס או מנהל מאשר.';
+
 function mgrEl(tag, cls, html) {
   var e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -821,7 +830,7 @@ function renderManager(box, res) {
         mgrDecide('mgrRejectSwap', { swapId: s.id, reason: typeof reason === 'string' ? reason : '' }, no);
       });
     };
-    acts.appendChild(ok); acts.appendChild(no); card.appendChild(acts);
+    if (mgrCanEdit()) { acts.appendChild(ok); acts.appendChild(no); card.appendChild(acts); }
     sec.appendChild(card);
   });
   if (open.length) {
@@ -1146,6 +1155,7 @@ function renderMgrBuild(res) {
   var box = document.getElementById('mgrBuild');
   if (!box) return;
   box.innerHTML = '';
+  if (!mgrCanEdit()) return;   // view only: no build card, no chugim switch
   if (mgrBuilding) {
     box.innerHTML = '<div class="card mgr-status"><div class="loader">בונה את שבוע ' + esc(isoShort(mgrBuilding)) +
       ' — יומנים, חוגים ותבניות. זה לוקח עד כמה דקות, לא לסגור את האפליקציה…</div></div>';
@@ -1788,7 +1798,7 @@ function renderMgrStatus(board) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(String(board.week || ''))) {
     var b = mgrEl('button', 'btn btn-sm mgr-publish'); b.type = 'button'; mgrDecideSet(b, 'publish:' + board.week, 'mgrPublish', '📣 פרסם לצוות');
     b.onclick = function () { mgrAskPublish(board, b); };
-    card.appendChild(b);
+    if (mgrCanEdit()) card.appendChild(b);
   }
   box.appendChild(card);
 }
@@ -1807,6 +1817,7 @@ function renderMgrStrip() {
   var box = document.getElementById('mgrStrip');
   if (!box) return;
   box.innerHTML = '';
+  if (!mgrCanEdit()) box.appendChild(mgrEl('p', 'mgr-note mgr-viewonly', MGR_VIEW_ONLY_LINE));   // 23/11/2026: said once, at the top of the tab
   var res = mgrOvData;
   if (!res) return;
   var bs = res.board || {};
@@ -1834,7 +1845,7 @@ function renderMgrStrip() {
     go = mgrEl('button', 'btn btn-sm mgr-go'); go.type = 'button'; go.textContent = '🔨 בנה את שבוע ' + pl.T;
     go.onclick = function () { mgrAskBuild(pl); };
   }
-  if (go) strip.appendChild(go);
+  if (go && mgrCanEdit()) strip.appendChild(go);
   if (wk && bs.state !== 'draft') strip.appendChild(mgrPubActs());   // 17/10: the WhatsApp image and the hours, in sight once published
   box.appendChild(strip);
 }
@@ -2034,7 +2045,7 @@ function mgrCellParts(res, row, text) {
 function mgrCellEl(res, row, day, cell) {
   var key = mgrKey(row.label, day.short), pend = mgrPending[key];
   var by = (res.by && res.by[key]) || {};
-  var tap = !day.closed && mgrAssignableRow(row) && (cell.can === 'add' || cell.can === 'fill');
+  var tap = mgrCanEdit() && !day.closed && mgrAssignableRow(row) && (cell.can === 'add' || cell.can === 'fill');
   var gone = {}, adds = [];
   if (pend) pend.ops.forEach(function (o) { if (o.op === 'remove') gone[o.empId] = true; else adds.push(o); });
   var h = '';
@@ -2078,7 +2089,7 @@ function renderMgrAssign() {
   if (res.byNote) box.appendChild(mgrEl('p', 'mgr-note', '⚠️ מי שיבץ לא נקרא: ' + esc(res.byNote)));
   if (res.suggestNote) box.appendChild(mgrEl('p', 'mgr-legend', '💡 ' + esc(res.suggestNote)));
   if (res.recurNote) box.appendChild(mgrEl('p', 'mgr-note mgr-recur-note', '⚠️ ' + esc(res.recurNote)));   // the last save: cells written, the fixed person not
-  box.appendChild(mgrToolbarEl(res));   // stage 6: a note or an event, a new row, the shift types — in plain sight above the table
+  if (mgrCanEdit()) box.appendChild(mgrToolbarEl(res));   // stage 6: a note or an event, a new row, the shift types — in plain sight above the table
   var wrap = mgrEl('div', 'mgr-scroll');
   var tbl = mgrEl('table', 'mgr-grid');
   var head = mgrEl('tr');
@@ -2091,7 +2102,7 @@ function renderMgrAssign() {
   (res.rows || []).forEach(function (row) {
     if (mgrRowHidden(row)) return;   // an event row with nothing in it all week: nothing to do there
     var tr = mgrEl('tr');
-    var rt = mgrRowTitle(row), custom = row.kind === 'custom';
+    var rt = mgrRowTitle(row), custom = row.kind === 'custom' && mgrCanEdit();
     var th = mgrEl('th', 'mgr-rowh' + (custom ? ' tap' : ''), '<b>' + esc(rt.name) + (custom ? ' ✎' : '') + '</b>' + (rt.hours ? '<small>' + esc(rt.hours) + '</small>' : '') + (rt.note ? '<small class="mgr-off-note">' + esc(rt.note) + '</small>' : ''));
     if (custom) th.onclick = function () { mgrOpenTool('row', row.label); };   // its fixed people and removing it
     tr.appendChild(th);
@@ -2140,9 +2151,9 @@ function mgrInfoRowEl(res) {
     var h = lines.map(function (l) { return '<span class="mgr-info-line">' + esc(l) + '</span>'; }).join('');
     var sv = mgrInfoSaving && mgrInfoSaving.short === day.short && String(res.week || '') === mgrInfoSaving.week ? mgrInfoSaving : null;
     if (sv) h += '<span class="mgr-info-line saving">' + esc(sv.text) + ' · שומר…</span>';   // stage 7: at once, in grey; normal when the server has it
-    if (!lines.length && !sv && !day.closed) h = '<span class="mgr-addnote">＋ הוסף</span>';
-    var td = mgrEl('td', 'mgr-cell mgr-info ' + (day.closed ? 'off closed' : 'tap'), h);
-    if (!day.closed) td.onclick = function () { mgrOpenDay(day.short); };
+    if (!lines.length && !sv && !day.closed && mgrCanEdit()) h = '<span class="mgr-addnote">＋ הוסף</span>';
+    var td = mgrEl('td', 'mgr-cell mgr-info ' + (day.closed ? 'off closed' : (mgrCanEdit() ? 'tap' : 'off')), h);
+    if (!day.closed && mgrCanEdit()) td.onclick = function () { mgrOpenDay(day.short); };
     tr.appendChild(td);
   });
   return tr;
@@ -2151,6 +2162,7 @@ function mgrInfoRowEl(res) {
 function mgrDayReset() { mgrDayDraft = { text: '', title: '', from: '', to: '', staff: true }; mgrDayErr = ''; }
 
 function mgrOpenDay(short) {
+  if (!mgrCanEdit()) return;
   if (mgrDayBusy) { showToast('עוד שומרים את מה שנשלח — לחכות רגע.', 'error'); return; }   // the answer of the earlier request is still on its way
   mgrDayCtx = { short: short, mode: 'menu' };
   mgrDayReset();
@@ -2338,6 +2350,7 @@ function mgrDayEventRun(sure) {
 function mgrAddDraftReset() { mgrAddDraft = { name: '', kind: 'trainee' }; }
 
 function mgrOpenPicker(label, short) {
+  if (!mgrCanEdit()) return;
   mgrPickCtx = { label: label, day: short }; mgrPickTime = ''; mgrAddOpen = false; mgrPickRepeat = false; mgrAddDraftReset();
   renderMgrPicker();
 }
@@ -2730,6 +2743,7 @@ function mgrToolbarEl(res) {
 }
 
 function mgrOpenTool(mode, label) {
+  if (!mgrCanEdit()) return;
   if (mgrToolBusy) { showToast('עוד שומרים את מה שנשלח — לחכות רגע.', 'error'); return; }
   mgrTool = { mode: mode, label: label || '' };
   mgrToolErr = '';
@@ -3444,6 +3458,7 @@ function mgrStaffBidi(s) { return esc(s).replace(/\d{1,2}:\d{2}(?:[-–]\d{1,2}:
 
 /** A write button: its own class (tests find it), disabled while any write runs, the hourglass while ITS write runs. */
 function mgrStaffBtn(cls, text, tag, fn) {
+  if (!mgrCanEdit()) return mgrEl('span', 'mgr-none');   // view only: every button here changes something — an empty mark in its place
   var b = mgrEl('button', cls); b.type = 'button';
   b.disabled = !!mgrStaffBusy;
   b.textContent = tag && mgrStaffBusy === tag ? MGR_BUSY : text;
@@ -5072,6 +5087,7 @@ function loadMgrClockPerson() {
 /* ---- small helpers ---- */
 /** A write button: its own class (tests find it), disabled while any write runs, the hourglass while ITS write runs. */
 function mgrClkBtn(cls, text, tag, fn) {
+  if (!mgrCanEdit()) return mgrEl('span', 'mgr-none');   // view only: every button here changes something — an empty mark in its place
   var b = mgrEl('button', cls); b.type = 'button';
   b.disabled = !!mgrClkBusy;
   b.textContent = tag && mgrClkBusy === tag ? MGR_BUSY : text;
