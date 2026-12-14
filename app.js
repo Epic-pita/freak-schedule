@@ -5365,7 +5365,7 @@ function renderMgrClock() {
 
   if (d.month && typeof d.month === 'object') box.appendChild(mgrClkMonthEl(d.month, '📊 החודש'));
   if (d.prevMonth && typeof d.prevMonth === 'object') box.appendChild(mgrClkMonthEl(d.prevMonth, '📊 החודש הקודם'));
-  if (clockList(d.people).length) {
+  if (mgrCanEdit() && clockList(d.people).length) {   // view only: "act in a person's name" would be refused, so it is not drawn
     var pb = mgrEl('button', 'btn btn-secondary mgr-clk-for'); pb.type = 'button'; pb.textContent = '👤 פעולה בשם עובד…';
     pb.onclick = function () { mgrClockOpen({ mode: 'people' }); };
     box.appendChild(pb);
@@ -5518,6 +5518,7 @@ function mgrClkNumCells(tr, total, caspit, dnd) {
 
 /* ---- the sheet: a person (or the list of people, for one with no hours yet) ---- */
 function mgrClockOpen(ctx) {
+  if (ctx && ctx.mode === 'people' && !mgrCanEdit()) return;   // view only: the picker of "act in a person's name" never opens
   mgrClkCtx = ctx; mgrClkWriteErr = ''; mgrClkForm = null; mgrClkP = null; mgrClkPState = ''; mgrClkPErr = ''; mgrClkPSeq++;
   mgrClkSheetScroll = 0;
   renderMgrClockSheet();
