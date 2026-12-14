@@ -1059,7 +1059,7 @@ var mgrInfoSaving = null;  // a day note on its way: {week, short, text} - shown
 var mgrDayErr = '';        // the server's refusal of the open day dialog, printed in red inside it
 var mgrToolBusyOn = '';    // which control of the tools sheet was pressed (it shows the hourglass)
 var mgrBs = null;          // the open "week's events" sheet: {pl, week, state: 'loading'|'ready'|'error', data, err, form: null|{day, kind}}
-var mgrBsPlan = null;      // the plan of the next build: {week, overrides: {key: bool}, events: [{n, day, title, from, to, staff}], notes: [{n, day, text}]}
+var mgrBsPlan = null;      // the plan of the next build: {week, overrides: {key: bool}, hides: {key: bool}, events: [{n, day, title, from, to, staff}], notes: [{n, day, text}]}
 var mgrBsDraft = { title: '', from: '', to: '', staff: true, text: '' };   // what is typed in the sheet's inline form (survives a redraw)
 var mgrBsSeq = 0;          // only the latest mgrWeekEvents answer is drawn
 var mgrBsN = 0;            // numbers the plan's new items
@@ -1236,6 +1236,8 @@ function mgrBuildRun(week, expect, plan) {
       var pr = r.planResult && typeof r.planResult === 'object' ? r.planResult : null;
       if (pr) {
         var took = mgrCountsText(Number(pr.events) || 0, Number(pr.notes) || 0, Number(pr.overrides) || 0);
+        var nHid = Number(pr.hidden) || 0;   // 14/12: hide / bring-back changes the server saved
+        if (nHid) took += (took ? ' · ' : '') + (nHid === 1 ? '1 שינוי הסתרה' : nHid + ' שינויי הסתרה');
         if (took) out.appendChild(mgrEl('div', 'mgr-legend mgr-plan-res', '📅 מהרשימה נכנסו: ' + esc(took)));
         (Array.isArray(pr.failed) ? pr.failed : []).forEach(function (f) {
           failedN++;
@@ -1266,13 +1268,19 @@ function mgrBuildRun(week, expect, plan) {
    before it writes anything. The plan lives in memory and in localStorage, per week, so nothing typed is lost if the app closes.
    Every value from the server goes through esc(); the plan is checked here with the same rules as the server (one wrong item
    would refuse the whole build).
+   14/12: a third decision per event, "hide" - the event is taken off the week (no row and no line on the board) and stays off across
+   rebuilds until "bring back". It rides the same plan: hides = {key: true (hide) | false (bring back)}, sent inside `overrides` as
+   {key, hidden}. Offered only when the server's answer says canHide (an older server would not know it); the hidden events of each
+   day are listed under the day (`hidden`), each with its way back. Nothing is deleted and the calendar is not touched.
    ================================================================== */
 var MGR_PLAN_MAX_OV = 60, MGR_PLAN_MAX_EV = 30, MGR_PLAN_MAX_NOTE = 30;
 var MGR_KIND_LABEL = { oneshot: 'וואן-שוט', community: 'ערב קהילה' };
 var MGR_OV_KEY_RE = /^\d{4}-\d{2}-\d{2}\|/;
 
-function mgrPlanNew(week) { return { week: week, overrides: {}, events: [], notes: [] }; }
-function mgrPlanEmpty(p) { return !p || (!Object.keys(p.overrides).length && !p.events.length && !p.notes.length); }
+function mgrPlanNew(week) { return { week: week, overrides: {}, hides: {}, events: [], notes: [] }; }
+function mgrPlanEmpty(p) { return !p || (!Object.keys(p.overrides).length && !Object.keys(p.hides).length && !p.events.length && !p.notes.length); }
+/** How many items the plan sends in `overrides` (staff changes and hide changes share the server's limit). */
+function mgrPlanOvCount(p) { return Object.keys(p.overrides).length + Object.keys(p.hides).length; }
 
 /** Why an event cannot go in (the server's own rules, so that a wrong item is stopped here and not by a refusal of the whole build), or "". */
 function mgrEventProblem(title, from, to) {
@@ -1310,6 +1318,10 @@ function mgrPlanClean(raw, week) {
   Object.keys(ov).forEach(function (k) {
     if (typeof ov[k] === 'boolean' && k.length <= 200 && MGR_OV_KEY_RE.test(k) && Object.keys(p.overrides).length < MGR_PLAN_MAX_OV) p.overrides[k] = ov[k];
   });
+  var hd = raw.hides && typeof raw.hides === 'object' && !Array.isArray(raw.hides) ? raw.hides : {};
+  Object.keys(hd).forEach(function (k) {
+    if (MGR_OV_KEY_RE.test(k) && k.length <= 200 && typeof hd[k] === 'boolean' && mgrPlanOvCount(p) < MGR_PLAN_MAX_OV) { delete p.overrides[k]; p.hides[k] = hd[k]; }
+  });
   (Array.isArray(raw.events) ? raw.events : []).forEach(function (e) {
     if (!e || typeof e !== 'object' || p.events.length >= MGR_PLAN_MAX_EV) return;
     var day = String(e.day == null ? '' : e.day), title = mgrFold(e.title), from = String(e.from == null ? '' : e.from).trim(), to = String(e.to == null ? '' : e.to).trim();
@@ -1335,6 +1347,7 @@ function mgrPlanSave() {
   var all = SafeStorage.get(MGR_PLAN_KEY + id);
   if (!all || typeof all !== 'object' || Array.isArray(all)) all = {};
   if (mgrPlanEmpty(p)) delete all[p.week]; else all[p.week] = { overrides: p.overrides, events: p.events, notes: p.notes };
+  if (all[p.week] && Object.keys(p.hides).length) all[p.week].hides = p.hides;
   var weeks = Object.keys(all).sort();
   while (weeks.length > 4) delete all[weeks.shift()];
   if (weeks.length) SafeStorage.set(MGR_PLAN_KEY + id, all); else SafeStorage.remove(MGR_PLAN_KEY + id);
@@ -1355,7 +1368,8 @@ function mgrPlanClear(week) {
 function mgrPlanPayload(p) {
   if (mgrPlanEmpty(p)) return null;
   return {
-    overrides: Object.keys(p.overrides).map(function (k) { return { key: k, staff: p.overrides[k] }; }),
+    overrides: Object.keys(p.overrides).map(function (k) { return { key: k, staff: p.overrides[k] }; })
+      .concat(Object.keys(p.hides).map(function (k) { return { key: k, hidden: p.hides[k] }; })),
     events: p.events.map(function (e) { return { day: e.day, title: e.title, from: e.from, to: e.to, staff: !!e.staff }; }),
     notes: p.notes.map(function (n) { return { day: n.day, text: n.text }; })
   };
@@ -1368,7 +1382,19 @@ function mgrCountsText(ne, nn, no) {
   if (no) parts.push(no === 1 ? '1 שינוי צוות' : no + ' שינויי צוות');
   return parts.join(' · ');
 }
-function mgrPlanSummary(p) { return p ? mgrCountsText(p.events.length, p.notes.length, Object.keys(p.overrides).length) : ''; }
+/** The hide part of a summary: how many events go off the week and how many come back. */
+function mgrHideCountsText(nOff, nBack) {
+  var parts = [];
+  if (nOff) parts.push(nOff === 1 ? '1 אירוע יוסתר' : nOff + ' אירועים יוסתרו');
+  if (nBack) parts.push(nBack === 1 ? '1 אירוע יחזור ללוח' : nBack + ' אירועים יחזרו ללוח');
+  return parts.join(' · ');
+}
+function mgrPlanSummary(p) {
+  if (!p) return '';
+  var off = Object.keys(p.hides).filter(function (k) { return p.hides[k]; }).length;
+  return [mgrCountsText(p.events.length, p.notes.length, Object.keys(p.overrides).length), mgrHideCountsText(off, Object.keys(p.hides).length - off)]
+    .filter(function (t) { return t; }).join(' · ');
+}
 
 function mgrBsDraftReset() { mgrBsDraft = { title: '', from: '', to: '', staff: true, text: '' }; }
 
@@ -1431,13 +1457,41 @@ function mgrBsPrune(r) {
   Object.keys(p.overrides).forEach(function (k) {
     if (!(k in seen) || seen[k] === p.overrides[k]) { delete p.overrides[k]; changed = true; }
   });
+  // 14/12: a stored "hide" is kept only for an event that is in the list and not hidden yet; a stored "bring back" only for one the server
+  // holds as hidden (in the day's hidden list, or still on the board because a name is on it). A server that does not know "hide": none.
+  var canHide = r.canHide === true, shown = Object.create(null), gone = Object.create(null);
+  (r.days || []).forEach(function (d) {
+    (d && d.events || []).forEach(function (e) { if (e && e.key != null) (e.hideHeld ? gone : shown)[String(e.key)] = true; });
+    (d && Array.isArray(d.hidden) ? d.hidden : []).forEach(function (h) { if (h && h.key != null) gone[String(h.key)] = true; });
+  });
+  Object.keys(p.hides).forEach(function (k) {
+    if (!canHide || !(p.hides[k] ? k in shown : k in gone)) { delete p.hides[k]; changed = true; }
+  });
   if (changed) mgrPlanSave();
 }
+
+/** The third decision (14/12): v = true hides the event on the next build, false brings a hidden one back, null takes the mark off the plan. */
+function mgrBsSetHide(key, v) {
+  var p = mgrBsPlan, has = Object.prototype.hasOwnProperty.call(p.hides, key);
+  if (v === null) delete p.hides[key];
+  else if (!has && !Object.prototype.hasOwnProperty.call(p.overrides, key) && mgrPlanOvCount(p) >= MGR_PLAN_MAX_OV) { showToast('יותר מדי שינויים בבנייה אחת (עד ' + MGR_PLAN_MAX_OV + ').', 'error'); return; }
+  else { delete p.overrides[key]; p.hides[key] = v; }   // a hidden event carries no staff change
+  mgrPlanSave();
+  renderMgrBuildSheet();
+}
+
+/** A line of the day about a hidden event (or one about to be): the text, and one button on its side. */
+function mgrBsHideLine(cls, text, btn) {
+  var line = mgrEl('div', 'mgr-bs-new ' + cls, '<span>' + text + '</span>');
+  line.appendChild(btn);
+  return line;
+}
+function mgrBsEvName(h) { return '<b>' + esc(h.title) + '</b>' + (h.time ? ' <bdi class="mgr-bs-time">' + esc(h.time) + '</bdi>' : ''); }
 
 function mgrBsSetStaff(ev, v) {
   var p = mgrBsPlan, key = String(ev.key == null ? '' : ev.key), has = Object.prototype.hasOwnProperty.call(p.overrides, key);
   if (v === !!ev.staff) delete p.overrides[key];   // back to what the calendar said: no change to send
-  else if (!has && Object.keys(p.overrides).length >= MGR_PLAN_MAX_OV) { showToast('יותר מדי שינויי צוות בבנייה אחת (עד ' + MGR_PLAN_MAX_OV + ').', 'error'); return; }
+  else if (!has && mgrPlanOvCount(p) >= MGR_PLAN_MAX_OV) { showToast('יותר מדי שינויי צוות בבנייה אחת (עד ' + MGR_PLAN_MAX_OV + ').', 'error'); return; }
   else p.overrides[key] = v;
   mgrPlanSave();
   renderMgrBuildSheet();
@@ -1450,6 +1504,8 @@ function mgrBsAddEvent(day) {
   if (!bad && d.staff) bad = mgrWorkerKindProblem(title);   // a worker row for a one-shot / release: the server would refuse the whole build
   if (!bad && p.events.length >= MGR_PLAN_MAX_EV) bad = 'יותר מדי אירועים חדשים בבנייה אחת (עד ' + MGR_PLAN_MAX_EV + ').';
   if (!bad && p.events.some(function (e) { return e.day === day && e.title === title && e.from === from && e.to === to; })) bad = 'האירוע הזה כבר ברשימה.';
+  // 14/12: the hide is kept by day and title - a new event with the title of a hidden one on that day would be hidden with it
+  if (!bad && d.staff && mgrBsHiddenOf(day).some(function (h) { return h && String(h.title) === title && mgrBsPlan.hides[String(h.key)] !== false; })) bad = 'אירוע בשם הזה מוסתר ביום הזה — ללחוץ "להחזיר" ליד האירוע המוסתר.';
   if (bad) { showToast(bad, 'error'); return; }
   p.events.push({ n: ++mgrBsN, day: day, title: title, from: from, to: to, staff: !!d.staff });
   mgrBsDraftReset();
@@ -1469,6 +1525,13 @@ function mgrBsAddNote(day) {
   if (mgrBs) mgrBs.form = null;
   mgrPlanSave();
   renderMgrBuildSheet();
+}
+
+/** The hidden events the server lists for a day ("dd/MM") of the open sheet. */
+function mgrBsHiddenOf(short) {
+  var days = mgrBs && mgrBs.data && Array.isArray(mgrBs.data.days) ? mgrBs.data.days : [], out = [];
+  days.forEach(function (d) { if (d && String(d.short) === String(short) && Array.isArray(d.hidden)) out = d.hidden.filter(function (h) { return h && h.key != null; }); });
+  return out;
 }
 
 /** The sheet's build button: text still waiting in the open form is not left behind - then the same confirm as always, with the plan. */
@@ -1535,6 +1598,10 @@ function mgrBsFormEl(day) {
 /** One calendar event of the list: title, time, who leads it (one-shot), and the big two-state switch. */
 function mgrBsEventEl(ev) {
   var p = mgrBsPlan, key = String(ev.key == null ? '' : ev.key);
+  var canHide = !!(mgrBs && mgrBs.data && mgrBs.data.canHide === true);
+  if (canHide && p.hides[key] === true && !ev.hideHeld) {   // marked "hide": one line with its undo, no staff switch (a hidden event needs none)
+    return mgrBsHideLine('mgr-bs-willhide', '🚫 יוסתר מהשבוע בבנייה: ' + mgrBsEvName(ev), mgrBsUndoBtn(function () { mgrBsSetHide(key, null); }));
+  }
   var over = Object.prototype.hasOwnProperty.call(p.overrides, key);
   var eff = over ? p.overrides[key] : !!ev.staff;
   var kind = MGR_KIND_LABEL[ev.kind] || '';
@@ -1549,7 +1616,20 @@ function mgrBsEventEl(ev) {
     b.onclick = function () { mgrBsSetStaff(ev, o[0]); };
     tg.appendChild(b);
   });
+  if (canHide && !ev.hideHeld) {   // the third decision: off the week altogether
+    var hb = mgrEl('button', 'mgr-bs-tgb mgr-ev-hide'); hb.type = 'button'; hb.textContent = '🚫 להסתיר';
+    hb.setAttribute('aria-label', 'להסתיר את האירוע מהשבוע');
+    hb.onclick = function () { mgrBsSetHide(key, true); };
+    tg.appendChild(hb);
+  }
   el.appendChild(tg);
+  if (canHide && ev.hideHeld) {   // hidden by a manager, but a name is on its shift: the server keeps it on the board until the name is off
+    var back = p.hides[key] === false;
+    el.appendChild(mgrEl('div', 'mgr-note mgr-bs-held', back ? '↩️ ההסתרה תבוטל בבנייה.' : '🚫 האירוע סומן להסתרה, אבל במשמרת שלו רשום שם — הוא נשאר בלוח. קודם להוריד את השם, ואז לבנות מחדש.'));
+    var hb2 = mgrEl('button', 'btn btn-secondary mgr-bs-back'); hb2.type = 'button'; hb2.textContent = back ? 'להשאיר מוסתר' : 'לבטל את ההסתרה';
+    hb2.onclick = function () { mgrBsSetHide(key, back ? null : false); };
+    el.appendChild(hb2);
+  }
   return el;
 }
 
@@ -1585,8 +1665,20 @@ function mgrBsDayEl(d) {
   });
   var evs = Array.isArray(d.events) ? d.events : [];
   // while the server says something was not read, an empty day is not "no events": it may be a calendar that was not read (a manual copy of it would be doubled later)
-  if (!evs.length) card.appendChild(mgrEl('div', 'mgr-legend mgr-bs-none', mgrBsWarnings(bs).length ? 'לא ידוע אם יש אירועים ביום הזה — ראו את האזהרה למעלה.' : 'אין אירועים ביומנים ביום הזה.'));
+  var gone = bs.data && bs.data.canHide === true ? mgrBsHiddenOf(short) : [];   // 14/12: the events a manager took off this day
+  if (!evs.length && !gone.length) card.appendChild(mgrEl('div', 'mgr-legend mgr-bs-none', mgrBsWarnings(bs).length ? 'לא ידוע אם יש אירועים ביום הזה — ראו את האזהרה למעלה.' : 'אין אירועים ביומנים ביום הזה.'));
   evs.forEach(function (ev) { if (ev) card.appendChild(mgrBsEventEl(ev)); });
+  gone.forEach(function (h) {   // hidden events stay listed, each with its way back: nothing is deleted
+    var hk = String(h.key);
+    if (p.hides[hk] === false) {
+      card.appendChild(mgrBsHideLine('mgr-bs-willback', '↩️ יחזור ללוח בבנייה: ' + mgrBsEvName(h), mgrBsUndoBtn(function () { mgrBsSetHide(hk, null); })));
+      return;
+    }
+    var bb = mgrEl('button', 'mgr-bs-undo mgr-bs-back'); bb.type = 'button'; bb.textContent = 'להחזיר';
+    bb.setAttribute('aria-label', 'להחזיר את האירוע ללוח');
+    bb.onclick = function () { mgrBsSetHide(hk, false); };
+    card.appendChild(mgrBsHideLine('mgr-bs-gone', '🚫 מוסתר מהשבוע: ' + mgrBsEvName(h), bb));
+  });
   var chs = (Array.isArray(d.chugs) ? d.chugs : []).filter(function (c) { return c && typeof c === 'object'; });
   if (chs.length) {   // stage 8: the chugim file's classes of this day (the same read the build uses), small, under the events
     var cbox = mgrEl('div', 'mgr-bs-chugs');
