@@ -1070,9 +1070,8 @@ var mgrBsFocusEl = null;   // that field, once the redraw has made it
 var mgrProposal = null;    // {week, at, cells: {'label|dd/MM': empId}, summary, empty, skipped} — cells = only the marks the proposal made; dropped on logout, "cancel all", another week
 var mgrProposing = false;  // the mgrProposeWeek request is on its way (one at a time)
 var mgrProposeSeq = 0;     // only the latest answer is used
-// the running week's fix (14/12): "🔁 תיקון בשבוע הרץ" — its own sheet and its own data (mgrRunningWeek); nothing of the board screen is read or changed
-var mgrRunFix = null;      // the open fix: {state: 'loading'|'ready'|'none'|'error', data, msg, day, label, outId, inId, done}
-var mgrRunFixSeq = 0;      // only the latest mgrRunningWeek answer is drawn
+// the running week's fix (14/12): "🛠️ תיקון בשבוע הרץ" — its own sheet and its own data (mgrRunningWeek); it reads nothing of the board screen
+var mgrRunFix = null;      // the open fix: {state: 'loading'|'ready'|'none'|'error', data, msg, day, label, outId, inId, done}; an answer for another object is dropped
 
 function mgrTypeDraftNew() { return { name: '', from: '', to: '', days: MGR_DAYS6.slice(), location: 'חנות' }; }
 
@@ -1092,7 +1091,7 @@ function mgrResetState() {
   mgrTool = null; mgrToolBusy = false; mgrToolErr = ''; mgrRowDraft = { name: '', from: '', to: '' };
   mgrTypes = null; mgrTypesState = ''; mgrTypesChanged = false; mgrTypeFormOpen = false; mgrTypeDraft = null;
   mgrProposal = null; mgrProposing = false; mgrProposeSeq++;   // B-WS-3: the proposal and its request belong to the previous user
-  mgrRunFix = null; mgrRunFixSeq++;   // the running week's fix belongs to the previous user
+  mgrRunFix = null;   // the running week's fix belongs to the previous user (a late answer of theirs finds another object and is dropped)
   mgrChugBusy = ''; mgrChugResult = null;
   renderMgrDay();
   renderMgrTool();
@@ -2946,7 +2945,7 @@ function mgrToolbarEl(res) {
     bar.appendChild(pb);
   }
   // 14/12: put right a shift of the week the TEAM reads now (also while the table below shows next week's draft) — it changes that week, so only for who may edit
-  if (mgrCanEdit()) mk('mgr-tool-runfix', '🔁 תיקון בשבוע הרץ', function () { mgrOpenTool('runfix'); });
+  if (mgrCanEdit()) mk('mgr-tool-runfix', '🛠️ תיקון בשבוע הרץ', function () { mgrOpenTool('runfix'); });
   return bar;
 }
 
@@ -2992,7 +2991,7 @@ function renderMgrTool() {
   box.style.display = 'flex';
   box.onclick = function (e) { if (e && e.target === box) closeMgrTool(); };
   var sheet = mgrEl('div', 'mgr-sheet mgr-toolsheet');
-  var title = ctx.mode === 'day' ? '📌 איזה יום?' : ctx.mode === 'newrow' ? '➕ שורה חדשה' : ctx.mode === 'types' ? '⚙️ סוגי משמרות' : ctx.mode === 'runfix' ? '🔁 תיקון בשבוע הרץ' : '🧩 ' + mgrRowTitle(row).name;
+  var title = ctx.mode === 'day' ? '📌 איזה יום?' : ctx.mode === 'newrow' ? '➕ שורה חדשה' : ctx.mode === 'types' ? '⚙️ סוגי משמרות' : ctx.mode === 'runfix' ? '🛠️ תיקון בשבוע הרץ' : '🧩 ' + mgrRowTitle(row).name;
   var head = mgrEl('div', 'mgr-sheet-h', '<b>' + esc(title) + '</b>');
   var xb = mgrEl('button', 'mgr-x'); xb.type = 'button'; xb.textContent = '✕'; xb.onclick = closeMgrTool;
   head.appendChild(xb);
@@ -3177,17 +3176,23 @@ function mgrRowRemoveRun(label) {
 /* ---- the running week's fix (14/12): one person out, one person in, in one shift of the week the team reads now ----
    Two workers swapped a shift outside the app; the manager puts it right afterwards. The sheet has its own data (GET mgrRunningWeek: the
    board tab when the week is published, the copy the team reads while next week is a draft) and one write (POST mgrRunningFix). It reads
-   and changes nothing of the board screen: not mgrBoardData, not mgrPending. */
+   nothing of the board screen (not mgrBoardData, not mgrPending); after a fix that was written to the board tab itself it asks for
+   the board again (loadMgrBoard), so the table under the sheet is not left stale. */
 function loadMgrRunFix() {
   var f = mgrRunFix;
   if (!f) return;
-  var gen = loginGen, seq = ++mgrRunFixSeq;
   f.state = 'loading';
   api('mgrRunningWeek').then(function (r) {
-    if (gen !== loginGen || seq !== mgrRunFixSeq || mgrRunFix !== f) return;
+    if (mgrRunFix !== f) return;   // the sheet was opened again, or the user logged out (the fix is then another object, or none)
     if (r && r.success && r.none) { f.state = 'none'; f.data = null; f.msg = String(r.message || 'אין כרגע שבוע מפורסם לתקן.'); }
     else if (r && r.success && Array.isArray(r.rows) && Array.isArray(r.days)) { f.state = 'ready'; f.data = r; }
-    else { f.state = 'error'; f.data = null; mgrToolErr = r && r.transport ? 'כשל בתקשורת מול השרת' : 'שגיאה: ' + String(r && r.error ? r.error : ''); }
+    else {
+      f.state = 'error'; f.data = null;
+      var errText = r && r.transport ? 'כשל בתקשורת מול השרת'
+        : /^פעולה לא מוכרת/.test(String(r && r.error || '')) ? 'הכלי עוד לא זמין בשרת. לנסות שוב בעוד כמה דקות.'   // the page was released before the server
+        : 'שגיאה: ' + String(r && r.error ? r.error : '');
+      if (mgrTool && mgrTool.mode === 'runfix') mgrToolErr = errText;   // the sheet's error line belongs to the tool that is open now
+    }
     if (mgrTool && mgrTool.mode === 'runfix') renderMgrTool();
   });
 }
@@ -3208,7 +3213,8 @@ function mgrRunFixTidy(f) {
   var cell = f.label ? mgrRunFixCell(d, f.label, f.day) : null;
   if (!cell || cell.no || !(cell.people || []).length) { f.label = ''; cell = null; }
   var inCell = cell ? cell.people.map(function (p) { return p.id; }) : [];
-  if (inCell.indexOf(f.outId) === -1) f.outId = '';
+  var outOk = cell ? cell.people.some(function (p) { return p.id === f.outId && !p.no; }) : false;
+  if (!outOk) f.outId = '';   // the person is no longer in the cell, or cannot go out from here
   if (!cell || inCell.indexOf(f.inId) !== -1 || ((d.candidates || {})[f.label] || []).indexOf(f.inId) === -1) f.inId = '';
   return cell;
 }
@@ -3260,16 +3266,20 @@ function mgrToolRunFix(sheet) {
   sheet.appendChild(rows);
   if (!shown) sheet.appendChild(mgrEl('div', 'mgr-empty mgr-runfix-norows', 'ביום הזה אין משמרת עם אנשים.'));
   why.forEach(function (t) { sheet.appendChild(mgrEl('div', 'mgr-legend mgr-runfix-why', esc(t))); });
+  if (d.skipped && d.skipped.length) sheet.appendChild(mgrEl('div', 'mgr-legend mgr-runfix-skipped', 'שורות שמופיעות בלוח פעמיים — תיקון בהן בגיליון: ' + esc(d.skipped.join(' · '))));
   if (!f.label || !cell) return;
   // 3. who goes out (the people in the cell) and who comes in (the row's list, without the people already in the cell)
   sheet.appendChild(mgrEl('div', 'mgr-sub', '3. מי יוצא?'));
   var outs = mgrEl('div', 'mgr-days'), inCell = cell.people.map(function (p) { return p.id; });
   cell.people.forEach(function (p) {
-    var b = mgrEl('button', 'mgr-chip mgr-tool-chip mgr-runfix-out' + (p.id === f.outId ? ' on' : '')); b.type = 'button'; b.textContent = p.name;
-    b.onclick = pick(function () { f.outId = p.id; });
+    var b = mgrEl('button', 'mgr-chip mgr-tool-chip mgr-runfix-out' + (p.no ? ' closed' : '') + (p.id === f.outId ? ' on' : '')); b.type = 'button'; b.textContent = p.name;
+    b.disabled = !!p.no;
+    b.onclick = pick(function () { f.outId = p.id; });   // a person who cannot go out from here does not stay picked (mgrRunFixTidy)
     outs.appendChild(b);
   });
   sheet.appendChild(outs);
+  // a note or an hour the tool cannot carry beside a name: that person is replaced in the sheet, so nothing typed is erased
+  cell.people.forEach(function (p) { if (p.no) sheet.appendChild(mgrEl('div', 'mgr-legend mgr-runfix-outwhy', esc(p.name + ': ' + p.no))); });
   sheet.appendChild(mgrEl('div', 'mgr-sub', 'מי נכנס במקומו?'));
   var ins = mgrEl('div', 'mgr-days'), names = d.people || {};
   var cands = ((d.candidates || {})[f.label] || []).filter(function (id) { return inCell.indexOf(id) === -1; });
@@ -3281,11 +3291,12 @@ function mgrToolRunFix(sheet) {
   });
   sheet.appendChild(ins);
   if (!cands.length) sheet.appendChild(mgrEl('div', 'mgr-empty mgr-runfix-nocand', 'אין מי שאפשר להכניס לשורה הזו מכאן.'));
-  var outName = '', dayText = '';
-  cell.people.forEach(function (p) { if (p.id === f.outId) outName = p.name; });
+  var outName = '', outTime = '', dayText = '';
+  cell.people.forEach(function (p) { if (p.id === f.outId) { outName = p.name; outTime = String(p.time || ''); } });
   (d.days || []).forEach(function (x) { if (x.short === f.day) dayText = x.name + ' ' + x.short; });
   if (f.outId && f.inId) {
-    sheet.appendChild(mgrEl('div', 'mgr-note mgr-runfix-sum', 'במקום ' + esc(outName) + ' — ' + esc(names[f.inId] || f.inId) + ', יום ' + esc(dayText) + ', ' + esc(f.label)));
+    sheet.appendChild(mgrEl('div', 'mgr-note mgr-runfix-sum', 'במקום ' + esc(outName) + ' — ' + esc(names[f.inId] || f.inId) + ', יום ' + esc(dayText) + ', ' + esc(f.label) +
+      (outTime ? ' · השעה <bdi>' + esc(outTime) + '</bdi> עוברת אל ' + esc(names[f.inId] || f.inId) : '')));
   }
   var go = mgrEl('button', 'btn btn-sm mgr-day-go mgr-runfix-save'); go.type = 'button'; go.textContent = mgrToolBusy ? MGR_BUSY : '💾 שמור';
   go.disabled = mgrToolBusy || !f.outId || !f.inId;
@@ -3308,7 +3319,6 @@ function mgrRunFixSave() {
   api('mgrRunningFix', body, { post: true, ms: 60000 }).then(function (r) {
     if (gen !== loginGen) return;
     mgrToolBusy = false; mgrToolBusyOn = '';
-    if (mgrRunFix !== f) return;
     if (r && r.success) {
       f.done = String(r.message || 'התיקון נשמר.') + (r.recordNote ? ' · ' + String(r.recordNote) : '');
       f.outId = ''; f.inId = '';
@@ -3316,11 +3326,15 @@ function mgrRunFixSave() {
       // the answer carries the fresh week: the cell is redrawn with its new people, with no second request (an older answer: ONE reload)
       if (r.running && r.running.success && Array.isArray(r.running.rows) && Array.isArray(r.running.days)) { f.data = r.running; renderMgrTool(); }
       else { loadMgrRunFix(); renderMgrTool(); }
+      // the fix was written to the board tab itself (a published week): the table under the sheet is asked for again, so it is not left
+      // stale (the manager's unsaved marks of that week stay: mgrSyncPending)
+      if (r.source === 'board') loadMgrBoard();
     } else if (r && r.transport) {
       mgrToolFail('לא התקבלה תשובה מהשרת. ייתכן שהתיקון נשמר — לבדוק את התא לפני שמנסים שוב.');
       loadMgrRunFix(); renderMgrTool();
     } else {
       mgrToolFail('לא תוקן: ' + (r ? r.error : ''));
+      loadMgrRunFix(); renderMgrTool();   // the cell may have changed: the week is read again, so the text the screen showed is not sent a second time
     }
   });
 }
