@@ -1236,8 +1236,8 @@ function mgrBuildRun(week, expect, plan) {
       var pr = r.planResult && typeof r.planResult === 'object' ? r.planResult : null;
       if (pr) {
         var took = mgrCountsText(Number(pr.events) || 0, Number(pr.notes) || 0, Number(pr.overrides) || 0);
-        var nHid = Number(pr.hidden) || 0;   // 14/12: hide / bring-back changes the server saved
-        if (nHid) took += (took ? ' · ' : '') + (nHid === 1 ? '1 שינוי הסתרה' : nHid + ' שינויי הסתרה');
+        var hidDone = mgrHideDoneText(Number(pr.hidden) || 0, Number(pr.back) || 0);   // 14/12: what the server hid, and what it brought back
+        if (hidDone) took += (took ? ' · ' : '') + hidDone;
         if (took) out.appendChild(mgrEl('div', 'mgr-legend mgr-plan-res', '📅 מהרשימה נכנסו: ' + esc(took)));
         (Array.isArray(pr.failed) ? pr.failed : []).forEach(function (f) {
           failedN++;
@@ -1280,7 +1280,9 @@ var MGR_OV_KEY_RE = /^\d{4}-\d{2}-\d{2}\|/;
 function mgrPlanNew(week) { return { week: week, overrides: {}, hides: {}, events: [], notes: [] }; }
 function mgrPlanEmpty(p) { return !p || (!Object.keys(p.overrides).length && !Object.keys(p.hides).length && !p.events.length && !p.notes.length); }
 /** How many items the plan sends in `overrides` (staff changes and hide changes share the server's limit). */
-function mgrPlanOvCount(p) { return Object.keys(p.overrides).length + Object.keys(p.hides).length; }
+function mgrPlanOvCount(p) { return mgrPlanStaffKeys(p).length + Object.keys(p.hides).length; }
+/** The staff changes the plan sends: a staff choice of an event that is marked hide / bring back waits aside (it returns with the event when the mark is taken off). */
+function mgrPlanStaffKeys(p) { return Object.keys(p.overrides).filter(function (k) { return !Object.prototype.hasOwnProperty.call(p.hides, k); }); }
 
 /** Why an event cannot go in (the server's own rules, so that a wrong item is stopped here and not by a refusal of the whole build), or "". */
 function mgrEventProblem(title, from, to) {
@@ -1320,7 +1322,7 @@ function mgrPlanClean(raw, week) {
   });
   var hd = raw.hides && typeof raw.hides === 'object' && !Array.isArray(raw.hides) ? raw.hides : {};
   Object.keys(hd).forEach(function (k) {
-    if (MGR_OV_KEY_RE.test(k) && k.length <= 200 && typeof hd[k] === 'boolean' && mgrPlanOvCount(p) < MGR_PLAN_MAX_OV) { delete p.overrides[k]; p.hides[k] = hd[k]; }
+    if (MGR_OV_KEY_RE.test(k) && k.length <= 200 && typeof hd[k] === 'boolean' && mgrPlanOvCount(p) < MGR_PLAN_MAX_OV) p.hides[k] = hd[k];
   });
   (Array.isArray(raw.events) ? raw.events : []).forEach(function (e) {
     if (!e || typeof e !== 'object' || p.events.length >= MGR_PLAN_MAX_EV) return;
@@ -1368,7 +1370,7 @@ function mgrPlanClear(week) {
 function mgrPlanPayload(p) {
   if (mgrPlanEmpty(p)) return null;
   return {
-    overrides: Object.keys(p.overrides).map(function (k) { return { key: k, staff: p.overrides[k] }; })
+    overrides: mgrPlanStaffKeys(p).map(function (k) { return { key: k, staff: p.overrides[k] }; })
       .concat(Object.keys(p.hides).map(function (k) { return { key: k, hidden: p.hides[k] }; })),
     events: p.events.map(function (e) { return { day: e.day, title: e.title, from: e.from, to: e.to, staff: !!e.staff }; }),
     notes: p.notes.map(function (n) { return { day: n.day, text: n.text }; })
@@ -1392,7 +1394,7 @@ function mgrHideCountsText(nOff, nBack) {
 function mgrPlanSummary(p) {
   if (!p) return '';
   var off = Object.keys(p.hides).filter(function (k) { return p.hides[k]; }).length;
-  return [mgrCountsText(p.events.length, p.notes.length, Object.keys(p.overrides).length), mgrHideCountsText(off, Object.keys(p.hides).length - off)]
+  return [mgrCountsText(p.events.length, p.notes.length, mgrPlanStaffKeys(p).length), mgrHideCountsText(off, Object.keys(p.hides).length - off)]
     .filter(function (t) { return t; }).join(' · ');
 }
 
@@ -1475,7 +1477,7 @@ function mgrBsSetHide(key, v) {
   var p = mgrBsPlan, has = Object.prototype.hasOwnProperty.call(p.hides, key);
   if (v === null) delete p.hides[key];
   else if (!has && !Object.prototype.hasOwnProperty.call(p.overrides, key) && mgrPlanOvCount(p) >= MGR_PLAN_MAX_OV) { showToast('יותר מדי שינויים בבנייה אחת (עד ' + MGR_PLAN_MAX_OV + ').', 'error'); return; }
-  else { delete p.overrides[key]; p.hides[key] = v; }   // a hidden event carries no staff change
+  else p.hides[key] = v;   // the event's staff choice stays in the plan, aside (not sent): the undo brings it back as it was
   mgrPlanSave();
   renderMgrBuildSheet();
 }
@@ -1506,6 +1508,8 @@ function mgrBsAddEvent(day) {
   if (!bad && p.events.some(function (e) { return e.day === day && e.title === title && e.from === from && e.to === to; })) bad = 'האירוע הזה כבר ברשימה.';
   // 14/12: the hide is kept by day and title - a new event with the title of a hidden one on that day would be hidden with it
   if (!bad && d.staff && mgrBsHiddenOf(day).some(function (h) { return h && String(h.title) === title && mgrBsPlan.hides[String(h.key)] !== false; })) bad = 'אירוע בשם הזה מוסתר ביום הזה — ללחוץ "להחזיר" ליד האירוע המוסתר.';
+  // ... and so would one with the title of an event this plan hides, or of a hidden event the board still keeps (the server refuses both)
+  if (!bad && d.staff && mgrBsEventsOf(day).some(function (e) { var k = String(e.key); return String(e.title) === title && (p.hides[k] === true || (!!e.hideHeld && p.hides[k] !== false)); })) bad = 'אירוע בשם הזה מסומן להסתרה ביום הזה — קודם לבטל את ההסתרה שלו.';
   if (bad) { showToast(bad, 'error'); return; }
   p.events.push({ n: ++mgrBsN, day: day, title: title, from: from, to: to, staff: !!d.staff });
   mgrBsDraftReset();
@@ -1532,6 +1536,26 @@ function mgrBsHiddenOf(short) {
   var days = mgrBs && mgrBs.data && Array.isArray(mgrBs.data.days) ? mgrBs.data.days : [], out = [];
   days.forEach(function (d) { if (d && String(d.short) === String(short) && Array.isArray(d.hidden)) out = d.hidden.filter(function (h) { return h && h.key != null; }); });
   return out;
+}
+
+/** The calendar events the server listed for a day (dd/MM). */
+function mgrBsEventsOf(short) {
+  var days = mgrBs && mgrBs.data && Array.isArray(mgrBs.data.days) ? mgrBs.data.days : [], out = [];
+  days.forEach(function (d) { if (d && String(d.short) === String(short) && Array.isArray(d.events)) out = d.events.filter(function (e) { return e && e.key != null; }); });
+  return out;
+}
+/** How many listed events share a decision key (same day, same title): one hide takes them all. */
+function mgrBsKeyCount(key) {
+  var days = mgrBs && mgrBs.data && Array.isArray(mgrBs.data.days) ? mgrBs.data.days : [], n = 0;
+  days.forEach(function (d) { (d && Array.isArray(d.events) ? d.events : []).forEach(function (e) { if (e && String(e.key) === key) n++; }); });
+  return n;
+}
+/** "N events were hidden · N were brought back" of a finished build. */
+function mgrHideDoneText(nOff, nBack) {
+  var parts = [];
+  if (nOff) parts.push(nOff === 1 ? '1 אירוע הוסתר' : nOff + ' אירועים הוסתרו');
+  if (nBack) parts.push(nBack === 1 ? '1 אירוע הוחזר' : nBack + ' אירועים הוחזרו');
+  return parts.join(' · ');
 }
 
 /** The sheet's build button: text still waiting in the open form is not left behind - then the same confirm as always, with the plan. */
@@ -1600,7 +1624,10 @@ function mgrBsEventEl(ev) {
   var p = mgrBsPlan, key = String(ev.key == null ? '' : ev.key);
   var canHide = !!(mgrBs && mgrBs.data && mgrBs.data.canHide === true);
   if (canHide && p.hides[key] === true && !ev.hideHeld) {   // marked "hide": one line with its undo, no staff switch (a hidden event needs none)
-    return mgrBsHideLine('mgr-bs-willhide', '🚫 יוסתר מהשבוע בבנייה: ' + mgrBsEvName(ev), mgrBsUndoBtn(function () { mgrBsSetHide(key, null); }));
+    var twins = mgrBsKeyCount(key);   // the decision is kept by day and title: two events with one title go together, and the line says so
+    return mgrBsHideLine('mgr-bs-willhide', '🚫 יוסתר מהשבוע בבנייה: ' + mgrBsEvName(ev) +
+      (twins > 1 ? ' <span class="mgr-bs-twin">— ' + (twins === 2 ? 'יוסתרו שני האירועים בשם הזה ביום הזה' : 'יוסתרו כל ' + twins + ' האירועים בשם הזה ביום הזה') + '</span>' : ''),
+      mgrBsUndoBtn(function () { mgrBsSetHide(key, null); }));
   }
   var over = Object.prototype.hasOwnProperty.call(p.overrides, key);
   var eff = over ? p.overrides[key] : !!ev.staff;
@@ -1625,7 +1652,9 @@ function mgrBsEventEl(ev) {
   el.appendChild(tg);
   if (canHide && ev.hideHeld) {   // hidden by a manager, but a name is on its shift: the server keeps it on the board until the name is off
     var back = p.hides[key] === false;
-    el.appendChild(mgrEl('div', 'mgr-note mgr-bs-held', back ? '↩️ ההסתרה תבוטל בבנייה.' : '🚫 האירוע סומן להסתרה, אבל במשמרת שלו רשום שם — הוא נשאר בלוח. קודם להוריד את השם, ואז לבנות מחדש.'));
+    el.appendChild(mgrEl('div', 'mgr-note mgr-bs-held', back ? '↩️ ההסתרה תבוטל בבנייה.' :
+      (typeof ev.heldWhy === 'string' && ev.heldWhy ? '🚫 סומן להסתרה, ונשאר בלוח. ' + esc(ev.heldWhy)   // the server's own reason (a name, a note, a name that would move)
+        : '🚫 האירוע סומן להסתרה, אבל במשמרת שלו רשום שם — הוא נשאר בלוח. קודם להוריד את השם, ואז לבנות מחדש.')));
     var hb2 = mgrEl('button', 'btn btn-secondary mgr-bs-back'); hb2.type = 'button'; hb2.textContent = back ? 'להשאיר מוסתר' : 'לבטל את ההסתרה';
     hb2.onclick = function () { mgrBsSetHide(key, back ? null : false); };
     el.appendChild(hb2);
@@ -1726,7 +1755,11 @@ function renderMgrBuildSheet() {
   head.appendChild(xb);
   box.appendChild(head);
   var body = mgrEl('div', 'mgr-bs-body');
-  body.appendChild(mgrEl('div', 'mgr-legend mgr-bs-intro', 'אלה האירועים שהבנייה תראה בכל יום. לכל אחד — צריך עובד חנות או לא. מוסיפים מה שחסר, ורק אחר כך בונים.'));
+  body.appendChild(mgrEl('div', 'mgr-legend mgr-bs-intro', 'אלה האירועים שהבנייה תראה בכל יום. לכל אחד בוחרים:' +
+    '<br>👥 צריך צוות' +
+    '<br>בלי צוות (שורת מידע לצוות)' +
+    (bs.data && bs.data.canHide === true ? '<br>🚫 להסתיר (לא מופיע בלוח בכלל)' : '') +
+    '<br>מוסיפים מה שחסר, ורק אחר כך בונים.'));
   if (bs.state === 'loading') {
     for (var i = 0; i < 6; i++) body.appendChild(mgrEl('div', 'mgr-skel'));
   } else if (bs.state === 'error') {
