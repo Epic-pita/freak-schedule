@@ -1531,10 +1531,14 @@ function mgrBsAddNote(day) {
   renderMgrBuildSheet();
 }
 
-/** The hidden events the server lists for a day ("dd/MM") of the open sheet. */
+/** The hidden events the server lists for a day ("dd/MM") of the open sheet. A key whose hide is held (its card is on the day) is not listed here too. */
 function mgrBsHiddenOf(short) {
   var days = mgrBs && mgrBs.data && Array.isArray(mgrBs.data.days) ? mgrBs.data.days : [], out = [];
-  days.forEach(function (d) { if (d && String(d.short) === String(short) && Array.isArray(d.hidden)) out = d.hidden.filter(function (h) { return h && h.key != null; }); });
+  days.forEach(function (d) {
+    if (d && String(d.short) === String(short) && Array.isArray(d.hidden)) out = d.hidden.filter(function (h) {
+      return h && h.key != null && !(Array.isArray(d.events) ? d.events : []).some(function (e) { return e && e.hideHeld && String(e.key) === String(h.key); });
+    });
+  });
   return out;
 }
 
@@ -1653,7 +1657,7 @@ function mgrBsEventEl(ev) {
   if (canHide && ev.hideHeld) {   // hidden by a manager, but a worker is written on it: the server keeps it on the board until the worker is moved
     var back = p.hides[key] === false;
     el.appendChild(mgrEl('div', 'mgr-note mgr-bs-held', back ? '↩️ ההסתרה תבוטל בבנייה.' :
-      '🚫 האירוע סומן להסתרה, אבל רשום עליו עובד — הוא נשאר בלוח. קודם להעביר את העובד בגיליון לתא אחר, ואז לבנות מחדש.'));
+      '🚫 האירוע סומן להסתרה, אבל בתא שלו רשום עובד, טקסט או הערה — הוא נשאר בלוח. קודם למחוק או להעביר את מה שכתוב בתא בגיליון, ואז לבנות מחדש.'));
     var hb2 = mgrEl('button', 'btn btn-secondary mgr-bs-back'); hb2.type = 'button'; hb2.textContent = back ? 'להשאיר מוסתר' : 'לבטל את ההסתרה';
     hb2.onclick = function () { mgrBsSetHide(key, back ? null : false); };
     el.appendChild(hb2);
