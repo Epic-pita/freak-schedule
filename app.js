@@ -51,10 +51,16 @@ var KEY = '';
 const MSG_TIMEOUT = 'לא התקבלה תשובה מהשרת. אם שלחת בקשה, לבדוק בעוד רגע אם היא נרשמה לפני שליחה חוזרת.';
 const MSG_OFFLINE = 'אין חיבור לשרת: ';
 
-function fetchT(url, opts, ms) {
+// 15/12 (Codex): the fuse stays lit until the BODY is here. A connection that answered with headers and then went silent used to hang for good.
+async function fetchT(url, opts, ms) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
-  return fetch(url, { ...opts, signal: ctl.signal }).finally(() => clearTimeout(t));
+  try {
+    const res = await fetch(url, { ...opts, signal: ctl.signal });
+    if (!res.ok) return { ok: false, status: res.status };
+    const body = await res.json();
+    return { ok: true, status: res.status, json: () => Promise.resolve(body) };
+  } finally { clearTimeout(t); }
 }
 
 // The identity sent as k: the personal key, or — when someone entered from the
@@ -172,6 +178,7 @@ var matrixPills = {};
 var fixedPills = {};
 var weeklyTouched = {};   // יום|משמרת שהעובד נגע בהם בטופס השבועי — הקבוע לא ממלא אותם שוב, גם אחרי ביטול (13/10)
 var fixedLoaded = false;   // מה ששמור אצל השרת הגיע לטופס. לפני זה לא שומרים: שמירה מחליפה את הכול, וטופס שלא נטען היה מוחק (15/12)
+var fixedSaving = null;   // {who, done}: שמירה של הקבועים שיצאה ועוד לא נענתה
 var fixedCarry = [];   // אילוצים קבועים שהשרת החזיר והטופס לא מציג (יום או משמרת שאינם בו) — חוזרים בשמירה כמו שהם
 var loginGen = 0;      // עולה בכל כניסה ויציאה: תשובה מאוחרת של השרת אחרי "התנתק" לא נכתבת לטופס (ביקורת 10/10)
 
@@ -6320,12 +6327,13 @@ function statusIndexOf(statusKey) {
   for (var i = 0; i < STATUS_STATES.length; i++) if (STATUS_STATES[i].key === statusKey) return i;
   return -1;
 }
-// הקבוע ממלא רק משבצת שהעובד עוד לא נגע בה השבוע — מה שסומן ידנית נשאר
-function applyFixedToWeekly() {
+// הקבוע ממלא רק משבצת שהעובד עוד לא נגע בה השבוע — מה שסומן ידנית נשאר. ורק מה ששמור: סימון קבוע שעוד לא נשמר לא נכנס לשבוע
+function applyFixedToWeekly(saved) {
   DAYS.forEach(function (day) {
     if (!fixedData[day] || !matrixData[day]) return;
     Object.keys(fixedData[day]).forEach(function (key) {
-      var idx = fixedData[day][key];
+      var idx = saved[day + '|' + key];
+      if (idx === undefined) return;
       // ביקורת 13/10 (R6): משבצת שהעובד ביטל בטבלה היא UNSET — אבל הוא נגע בה, ולכן הקבוע לא ממלא אותה שוב
       if (idx === UNSET || !(key in matrixData[day]) || matrixData[day][key] !== UNSET || weeklyTouched[day + '|' + key]) return;
       matrixData[day][key] = idx;
@@ -6339,33 +6347,37 @@ function setFixedStatusText(text) {
 }
 function loadMyFixed() {
   renderFixedMatrix();
-  var noteEl = document.getElementById('fixedNote');
+  var noteEl = document.getElementById('fixedNote'), btn = document.getElementById('btnSaveFixed');
   if (noteEl) noteEl.value = '';
+  if (btn) btn.disabled = false;   // שמירה של הקודם שעוד לא נענתה לא נועלת את הכפתור לבא
   readMyFixed();
 }
 // הקריאה לבד, בלי לנקות: מה שהעובד כבר סימן או כתב לפני שהתשובה הגיעה נשאר, והשאר מתמלא ממה ששמור
 function readMyFixed() {
   fixedLoaded = false;
   fixedCarry = [];
-  var noteEl = document.getElementById('fixedNote');
   setFixedStatusText('טוען אילוצים קבועים...');
   var gen = loginGen;
-  api('myFixed')
+  // שמירה של אותו עובד שעוד בדרך: קוראים אחריה, אחרת הטופס מתמלא במה שהיה לפניה והשמירה הבאה מוחקת אותה
+  var wait = fixedSaving && fixedSaving.who === identityKey() ? fixedSaving.done : null;
+  (wait ? wait.then(function () { return gen === loginGen ? api('myFixed') : null; }) : api('myFixed'))
     .then(function (res) {
       if (gen !== loginGen) return;   // בינתיים יצאו (טלפון משותף) — לא כותבים את ההערה של הקודם לטופס
       if (fixedLoaded) return;   // שתי קריאות יצאו, והראשונה כבר מילאה: השנייה לא דורסת מה שתוקן אחריה
       if (!res || !res.success) { setFixedStatusText('האילוצים הקבועים לא נטענו: ' + (res && res.error ? res.error : '') + ' · לחיצה על "שמור" תנסה לטעון שוב'); return; }
       fixedLoaded = true;
+      var saved = {};
       (res.entries || []).forEach(function (e) {
         var key = templateKeyForLabel(e.shiftName), idx = statusIndexOf(e.status);
         if (!fixedData[e.day] || !(key in fixedData[e.day]) || idx < 0) { fixedCarry.push(e); return; }
+        saved[e.day + '|' + key] = idx;
         if (fixedData[e.day][key] !== UNSET) return;   // סומן בינתיים
         fixedData[e.day][key] = idx;
         setPillState(fixedPills[e.day] && fixedPills[e.day][key], idx);
       });
-      var typed = noteEl ? noteEl.value.trim() : '', saved = res.note || '';
-      if (noteEl) noteEl.value = typed && saved && typed !== saved ? saved + ' · ' + typed : typed || saved;
-      applyFixedToWeekly();
+      var noteEl = document.getElementById('fixedNote'), typed = noteEl ? noteEl.value.trim() : '', was = res.note || '';
+      if (noteEl) noteEl.value = typed && was && typed !== was ? was + ' · ' + typed : typed || was;
+      applyFixedToWeekly(saved);
       var n = (res.entries || []).length, hidden = fixedCarry.length + (res.unreadable || 0);
       setFixedStatusText((n ? 'יש לך ' + n + ' אילוצים קבועים — הם מולאו מראש בטופס למעלה.' : 'אין אילוצים קבועים שמורים.') +
         (hidden ? ' ' + hidden + ' שורות שאינן בטופס נשמרות כמו שהן.' : ''));
@@ -6377,11 +6389,12 @@ function doSaveFixed() {
     readMyFixed();
     return;
   }
-  var entries = [];
+  var entries = [], sent = {};
   DAYS.forEach(function (day) {
     shiftsForDay(day).forEach(function (tpl) {
       var idx = fixedData[day] ? fixedData[day][tpl.key] : UNSET;
       if (idx === UNSET || idx === undefined) return;
+      sent[day + '|' + tpl.key] = idx;
       entries.push({ day: day, shiftName: tpl.label, status: STATUS_STATES[idx].key });
     });
   });
@@ -6389,13 +6402,17 @@ function doSaveFixed() {
   var noteEl = document.getElementById('fixedNote');
   var btn = document.getElementById('btnSaveFixed');
   if (btn) btn.disabled = true;
-  api('fixedConstraints', { entries: entries, note: noteEl ? noteEl.value : '' }, { post: true })
+  var gen = loginGen, mine = { who: identityKey() };
+  fixedSaving = mine;
+  mine.done = api('fixedConstraints', { entries: entries, note: noteEl ? noteEl.value : '' }, { post: true })
     .then(function (res) {
+      if (fixedSaving === mine) fixedSaving = null;
+      if (gen !== loginGen) return;   // יצאו בינתיים (טלפון משותף): הכפתור והשורה כבר של הבא, והשמירה עצמה נרשמה אצל מי ששלח אותה
       if (btn) btn.disabled = false;
       if (res && res.success) {
         showToast('האילוצים הקבועים נשמרו (' + res.count + ') ✓', 'success');
         setFixedStatusText(res.count ? 'יש לך ' + res.count + ' אילוצים קבועים.' : 'אין אילוצים קבועים שמורים.');
-        applyFixedToWeekly();
+        applyFixedToWeekly(sent);
       } else {
         showToast('האילוצים הקבועים לא נשמרו: ' + (res ? res.error : ''), 'error');
       }
