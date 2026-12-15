@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p27';
+const BUILD = 'p28';
 
 /* ==================================================================
    The key (personal link)
@@ -171,6 +171,7 @@ var fixedData = {};
 var matrixPills = {};
 var fixedPills = {};
 var weeklyTouched = {};   // יום|משמרת שהעובד נגע בהם בטופס השבועי — הקבוע לא ממלא אותם שוב, גם אחרי ביטול (13/10)
+var fixedLoaded = false;   // מה ששמור אצל השרת הגיע לטופס. לפני זה לא שומרים: שמירה מחליפה את הכול, וטופס שלא נטען היה מוחק (15/12)
 var fixedCarry = [];   // אילוצים קבועים שהשרת החזיר והטופס לא מציג (יום או משמרת שאינם בו) — חוזרים בשמירה כמו שהם
 var loginGen = 0;      // עולה בכל כניסה ויציאה: תשובה מאוחרת של השרת אחרי "התנתק" לא נכתבת לטופס (ביקורת 10/10)
 
@@ -389,6 +390,7 @@ function doLogout(sure) {
   var cOut = document.getElementById('constraintComments');
   if (cOut) cOut.value = '';
   var fOut = document.getElementById('fixedNote');
+  fixedLoaded = false;   // הבא על אותו טלפון לא שומר לפני ששלו נטען
   if (fOut) fOut.value = '';
   setFixedStatusText('');
 
@@ -6337,22 +6339,31 @@ function setFixedStatusText(text) {
 }
 function loadMyFixed() {
   renderFixedMatrix();
-  fixedCarry = [];
   var noteEl = document.getElementById('fixedNote');
   if (noteEl) noteEl.value = '';
+  readMyFixed();
+}
+// הקריאה לבד, בלי לנקות: מה שהעובד כבר סימן או כתב לפני שהתשובה הגיעה נשאר, והשאר מתמלא ממה ששמור
+function readMyFixed() {
+  fixedLoaded = false;
+  fixedCarry = [];
+  var noteEl = document.getElementById('fixedNote');
   setFixedStatusText('טוען אילוצים קבועים...');
   var gen = loginGen;
   api('myFixed')
     .then(function (res) {
       if (gen !== loginGen) return;   // בינתיים יצאו (טלפון משותף) — לא כותבים את ההערה של הקודם לטופס
-      if (!res || !res.success) { setFixedStatusText('האילוצים הקבועים לא נטענו: ' + (res && res.error ? res.error : '')); return; }
+      if (!res || !res.success) { setFixedStatusText('האילוצים הקבועים לא נטענו: ' + (res && res.error ? res.error : '') + ' · לחיצה על "שמור" תנסה לטעון שוב'); return; }
+      fixedLoaded = true;
       (res.entries || []).forEach(function (e) {
         var key = templateKeyForLabel(e.shiftName), idx = statusIndexOf(e.status);
         if (!fixedData[e.day] || !(key in fixedData[e.day]) || idx < 0) { fixedCarry.push(e); return; }
+        if (fixedData[e.day][key] !== UNSET) return;   // סומן בינתיים
         fixedData[e.day][key] = idx;
         setPillState(fixedPills[e.day] && fixedPills[e.day][key], idx);
       });
-      if (noteEl) noteEl.value = res.note || '';
+      var typed = noteEl ? noteEl.value.trim() : '', saved = res.note || '';
+      if (noteEl) noteEl.value = typed && saved && typed !== saved ? saved + ' · ' + typed : typed || saved;
       applyFixedToWeekly();
       var n = (res.entries || []).length, hidden = fixedCarry.length + (res.unreadable || 0);
       setFixedStatusText((n ? 'יש לך ' + n + ' אילוצים קבועים — הם מולאו מראש בטופס למעלה.' : 'אין אילוצים קבועים שמורים.') +
@@ -6360,6 +6371,11 @@ function loadMyFixed() {
     });
 }
 function doSaveFixed() {
+  if (!fixedLoaded) {
+    showToast('עוד לא נשמר: קודם טוענים את מה ששמור אצלך. לבדוק את הטופס וללחוץ שוב.', 'error');
+    readMyFixed();
+    return;
+  }
   var entries = [];
   DAYS.forEach(function (day) {
     shiftsForDay(day).forEach(function (tpl) {
