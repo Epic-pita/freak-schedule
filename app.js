@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p28';
+const BUILD = 'p29';
 
 /* ==================================================================
    The key (personal link)
@@ -40,6 +40,76 @@ var KEY = '';
     }
   } catch (e) {}
 })();
+
+/* ==================================================================
+   The one sign-in (p29, 15/12/2026): someone signed in to the staff app (FREAK צוות, the same site, so its session sits in this browser's
+   storage) enters here with no personal link. The page asks the app's service for a pass (five minutes, one use), sends it once to the
+   schedule, and gets the person's own key back; from then on it is exactly as if the link had been opened. A key that is already here always
+   wins. Nothing of the app is written, changed or shown here, and any failure leaves the login card as it always was.
+   ================================================================== */
+const APP_API = 'https://script.google.com/macros/s/AKfycbyFl51NOb7BCmngZGamwe4Hn7xkoJjQBn9dvkBPswMOZa3yrPazmSYye3BDLEV5Xa7icA/exec';
+const APP_PAGE = 'https://epic-pita.github.io/freak-app/';
+const APP_SID_STORE = 'freak_app_session';      // the app's, read only
+const APP_OUT_STORE = 'freak_schedule_app_out'; // "signed out here": the end of the session id that must not enter by itself again
+const APP_PASS_MS = 15000;
+var appEntryTried = false;
+
+function appSid() {
+  try {
+    var s = JSON.parse(window.localStorage.getItem(APP_SID_STORE) || 'null');
+    return typeof s === 'string' && /^[A-Za-z0-9_-]{40,64}$/.test(s) ? s : '';
+  } catch (e) { return ''; }
+}
+/** After "התנתק מהמכשיר הזה" (or a cancelled link) the same app session enters only by a press; a new sign-in to the app enters by itself again. */
+function appOutMark() {
+  var s = appSid();
+  try { if (s) window.localStorage.setItem(APP_OUT_STORE, s.slice(-6)); } catch (e) {}
+}
+function appMayEnterAlone() {
+  var s = appSid();
+  if (!s) return false;
+  try { return window.localStorage.getItem(APP_OUT_STORE) !== s.slice(-6); } catch (e) { return false; }
+}
+
+/** The app's session → a pass → the person's own key, stored as a link's key is. Always resolves: { ok } or { ok:false, code }. */
+async function enterFromApp() {
+  var sid = appSid();
+  if (!sid) return { ok: false, code: 'signed_out' };
+  var ans = null;
+  for (var i = 0; i < 3; i++) {                  // Google sometimes hands a POST over as a GET: the same question again
+    try {
+      var res = await fetchT(APP_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ a: 'pass', sid: sid, aud: 'freak-schedule' }) }, APP_PASS_MS);
+      ans = await res.json();
+    } catch (e) { return { ok: false, code: 'retry' }; }
+    if (!(ans && (ans.error === 'GET_NOT_POST' || ans.code === 'GET_NOT_POST'))) break;
+  }
+  if (!ans || ans.ok !== true || typeof ans.pass !== 'string') return { ok: false, code: (ans && typeof ans.code === 'string' && ans.code) || 'retry' };
+  var r = await api('appEnter', { p: ans.pass }, { post: true });
+  if (!r || r.success !== true || !/^[0-9a-fA-F]{32}$/.test(String(r.key || ''))) return { ok: false, code: (r && r.code) || 'retry' };
+  if (KEY) return { ok: false, code: 'has_key' };   // a link was opened meanwhile: it wins
+  KEY = r.key;
+  try { window.localStorage.setItem(KEY_STORE, KEY); window.localStorage.removeItem(APP_OUT_STORE); } catch (e) {}
+  return { ok: true };
+}
+
+/** The button on the login card. */
+function appEnterTap() {
+  if (!appSid()) { window.location.href = APP_PAGE; return; }
+  var btn = document.getElementById('btnAppEnter'), msg = document.getElementById('loginValidationMsg');
+  if (btn) { btn.disabled = true; btn.textContent = 'נכנסים…'; }
+  enterFromApp().then(function (r) {
+    if (btn) { btn.disabled = false; btn.textContent = APP_ENTER_TEXT; }
+    if (r.ok || r.code === 'has_key') { hideLinksOnlyNotice(); boot(); return; }
+    if (r.code === 'signed_out') { window.location.href = APP_PAGE; return; }
+    if (msg) {
+      msg.textContent = (r.code === 'not_active' || r.code === 'NOT_ACTIVE') ? '⚠️ אין לך שורה פעילה בסידור. לפנות למנהל.'
+                                                                             : '⚠️ לא הצלחנו להיכנס כרגע. לנסות שוב בעוד דקה, או להדביק את הקישור האישי.';
+      msg.style.display = 'block';
+    }
+  });
+}
+const APP_ENTER_TEXT = 'כניסה דרך FREAK צוות';
 
 /* ==================================================================
    Transport (same shape as the POS)
@@ -364,6 +434,7 @@ function doLogout(sure) {
   var hadKey = !!KEY;
   try { window.localStorage.removeItem(KEY_STORE); } catch (e) {}
   KEY = '';
+  appOutMark();        // p29: whoever signed out here is not signed in again by the app's session at the next opening
   SafeStorage.remove('freak_emp_id');
   SafeStorage.remove('freak_user');
   loginGen++;        // תשובה מאוחרת של השרת מהכניסה הקודמת לא נכתבת לטופס (ביקורת 10/10)
@@ -6720,6 +6791,16 @@ function showLinksOnlyNotice(invalid) {
   // שומרת אותו גם שם (ביקורת ה-PWA, 09/10).
   var box = document.getElementById('pasteBox');
   if (box) box.style.display = 'block';
+  // p29: the server says the app's sign-in is connected to the schedule (an older server, or one not connected, says nothing: no button)
+  var app = document.getElementById('btnAppEnter');
+  if (app) { app.textContent = APP_ENTER_TEXT; app.style.display = INITIAL_DATA && INITIAL_DATA.appEntry === true ? '' : 'none'; }
+}
+
+/** Before a second start in the same page (the app's sign-in gave a key): the card goes back to "connecting". */
+function hideLinksOnlyNotice() {
+  ['pasteBox', 'btnAppEnter', 'loginValidationMsg'].forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = 'none'; });
+  var loader = document.getElementById('initLoader');
+  if (loader) loader.style.display = '';
 }
 
 /** המפתח מתוך קישור שהודבק, או המפתח לבד (32 תווים הקסדצימליים). ריק = לא נמצא. **טהורה.** */
@@ -6749,6 +6830,7 @@ function autoLoginCheck() {
     // מפתח שבוטל לא נשאר במכשיר: בפתיחה הבאה בלי ?k= מוצגת ההודעה הרגילה, לא "אינו תקף" לנצח
     try { window.localStorage.removeItem(KEY_STORE); } catch (e) {}
     KEY = '';
+    appOutMark();      // p29: a cancelled link is not replaced silently; the button is there
   }
   if (INITIAL_DATA.linksOnly || (me && me.invalid)) { showLinksOnlyNotice(!!(me && me.invalid)); return; }
   var savedId = SafeStorage.get('freak_emp_id');
@@ -6815,6 +6897,18 @@ function boot() {
   if (btn) btn.disabled = true;
   // עם מפתח, רשימת השמות לא רלוונטית — לא מהבהבת עד שהתשובה מגיעה (ביקורת ה-PWA 14)
   if (KEY) hideNameLogin();
+  // p29: no key here, and the staff app is signed in on this phone: its sign-in is tried once, and whatever happens the start goes on
+  if (!KEY && !appEntryTried && appMayEnterAlone()) {
+    appEntryTried = true;
+    enterFromApp().then(bootInit, bootInit);
+    return;
+  }
+  bootInit();
+}
+
+function bootInit() {
+  var loader = document.getElementById('initLoader');
+  var btn = document.getElementById('btnLogin');
   api('init').then(function(data) {
     if (!data || data.success === false) { showInitFailure(data); return; }
     INITIAL_DATA = data;

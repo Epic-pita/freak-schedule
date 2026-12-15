@@ -742,6 +742,9 @@
           <button id="btnPasteLogin" class="btn" type="button" onclick="loginFromPastedLink()" style="margin-top:10px">כניסה</button>
         </div>
 
+        <!-- p29: הכניסה האחת — מי שנכנס ל-FREAK צוות נכנס לסידור בלי קישור אישי. מוצג רק כשהשרת אומר שהחיבור פעיל -->
+        <button id="btnAppEnter" class="btn btn-secondary" type="button" style="display:none;margin-top:10px" onclick="appEnterTap()">כניסה דרך FREAK צוות</button>
+
         <button id="btnLogin" class="btn" type="button" onclick="doLogin()">
           <span>כניסה למערכת</span>
         </button>
@@ -934,8 +937,8 @@
     </nav>
   </section>
 
-  <script src="./app.js?v=p28"></script>
-  <script src="./tasks.js?v=p28"></script>
+  <script src="./app.js?v=p29"></script>
+  <script src="./tasks.js?v=p29"></script>
   <script>
     // Service worker: the shell is cached so the portal opens with no signal; index.html itself
     // is network-first (see sw.js). Registration failure is silent — the page works without it.
