@@ -6353,6 +6353,7 @@ function readMyFixed() {
   api('myFixed')
     .then(function (res) {
       if (gen !== loginGen) return;   // בינתיים יצאו (טלפון משותף) — לא כותבים את ההערה של הקודם לטופס
+      if (fixedLoaded) return;   // שתי קריאות יצאו, והראשונה כבר מילאה: השנייה לא דורסת מה שתוקן אחריה
       if (!res || !res.success) { setFixedStatusText('האילוצים הקבועים לא נטענו: ' + (res && res.error ? res.error : '') + ' · לחיצה על "שמור" תנסה לטעון שוב'); return; }
       fixedLoaded = true;
       (res.entries || []).forEach(function (e) {
