@@ -6335,7 +6335,7 @@ function applyFixedToWeekly(saved) {
       var idx = saved[day + '|' + key];
       if (idx === undefined) return;
       // ביקורת 13/10 (R6): משבצת שהעובד ביטל בטבלה היא UNSET — אבל הוא נגע בה, ולכן הקבוע לא ממלא אותה שוב
-      if (idx === UNSET || !(key in matrixData[day]) || matrixData[day][key] !== UNSET || weeklyTouched[day + '|' + key]) return;
+      if (idx === UNSET || !(key in matrixData[day]) || weeklyTouched[day + '|' + key]) return;   // 16/12: משבצת שמולאה מהקבוע מתעדכנת כשהקבוע השתנה; רק יד של העובד עוצרת
       matrixData[day][key] = idx;
       setPillState(matrixPills[day] && matrixPills[day][key], idx);
     });
