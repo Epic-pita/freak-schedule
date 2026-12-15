@@ -1236,7 +1236,7 @@ function mgrBuildRun(week, expect, plan) {
       var pr = r.planResult && typeof r.planResult === 'object' ? r.planResult : null;
       if (pr) {
         var took = mgrCountsText(Number(pr.events) || 0, Number(pr.notes) || 0, Number(pr.overrides) || 0);
-        var hidDone = mgrHideDoneText(Number(pr.hidden) || 0, Number(pr.back) || 0, Number(pr.waiting) || 0);   // what the BUILD hid and brought back, and what it left waiting
+        var hidDone = mgrHideDoneText(Number(pr.hidden) || 0, Number(pr.back) || 0);   // 14/12: what the server hid, and what it brought back
         if (hidDone) took += (took ? ' · ' : '') + hidDone;
         if (took) out.appendChild(mgrEl('div', 'mgr-legend mgr-plan-res', '📅 מהרשימה נכנסו: ' + esc(took)));
         (Array.isArray(pr.failed) ? pr.failed : []).forEach(function (f) {
@@ -1454,7 +1454,7 @@ function mgrBsLoad() {
 function mgrBsPrune(r) {
   var p = mgrBsPlan, seen = Object.create(null), changed = false;
   (r.days || []).forEach(function (d) {
-    (d && d.events || []).forEach(function (e) { if (e && e.key != null) seen[String(e.key)] = mgrBsStaffBase(e); });
+    (d && d.events || []).forEach(function (e) { if (e && e.key != null) seen[String(e.key)] = !!e.staff; });
   });
   Object.keys(p.overrides).forEach(function (k) {
     if (!(k in seen) || seen[k] === p.overrides[k]) { delete p.overrides[k]; changed = true; }
@@ -1464,11 +1464,7 @@ function mgrBsPrune(r) {
   var canHide = r.canHide === true, shown = Object.create(null), gone = Object.create(null);
   (r.days || []).forEach(function (d) {
     (d && d.events || []).forEach(function (e) { if (e && e.key != null) (e.hideHeld ? gone : shown)[String(e.key)] = true; });
-    (d && Array.isArray(d.hidden) ? d.hidden : []).forEach(function (h) {
-      if (!h || h.key == null) return;
-      gone[String(h.key)] = true;
-      if (h.heldWhy) shown[String(h.key)] = true;   // a way back that waits can be withdrawn: "hide" is a change to send
-    });
+    (d && Array.isArray(d.hidden) ? d.hidden : []).forEach(function (h) { if (h && h.key != null) gone[String(h.key)] = true; });
   });
   Object.keys(p.hides).forEach(function (k) {
     if (!canHide || !(p.hides[k] ? k in shown : k in gone)) { delete p.hides[k]; changed = true; }
@@ -1494,19 +1490,9 @@ function mgrBsHideLine(cls, text, btn) {
 }
 function mgrBsEvName(h) { return '<b>' + esc(h.title) + '</b>' + (h.time ? ' <bdi class="mgr-bs-time">' + esc(h.time) + '</bdi>' : ''); }
 
-/**
- * What the event's staff switch starts from. A staff change that waits for a frozen day is stored already (ev.override) while the event
- * is still drawn as the board has it (ev.staff): the stored decision is the start, so pressing the other side sends the opposite
- * decision and withdraws the change (15/12; before, the press equalled ev.staff and nothing was sent).
- */
-function mgrBsStaffBase(ev) {
-  var waits = typeof ev.heldWhy === 'string' && !!ev.heldWhy && !ev.hideHeld && typeof ev.override === 'boolean';
-  return waits ? ev.override : !!ev.staff;
-}
-
 function mgrBsSetStaff(ev, v) {
   var p = mgrBsPlan, key = String(ev.key == null ? '' : ev.key), has = Object.prototype.hasOwnProperty.call(p.overrides, key);
-  if (v === mgrBsStaffBase(ev)) delete p.overrides[key];   // back to what is stored: no change to send
+  if (v === !!ev.staff) delete p.overrides[key];   // back to what the calendar said: no change to send
   else if (!has && mgrPlanOvCount(p) >= MGR_PLAN_MAX_OV) { showToast('יותר מדי שינויי צוות בבנייה אחת (עד ' + MGR_PLAN_MAX_OV + ').', 'error'); return; }
   else p.overrides[key] = v;
   mgrPlanSave();
@@ -1564,12 +1550,11 @@ function mgrBsKeyCount(key) {
   days.forEach(function (d) { (d && Array.isArray(d.events) ? d.events : []).forEach(function (e) { if (e && String(e.key) === key) n++; }); });
   return n;
 }
-/** "N events were hidden · N were brought back · N wait" of a finished build (the reason a change waits is in the build's own message). */
-function mgrHideDoneText(nOff, nBack, nWait) {
+/** "N events were hidden · N were brought back" of a finished build. */
+function mgrHideDoneText(nOff, nBack) {
   var parts = [];
   if (nOff) parts.push(nOff === 1 ? '1 אירוע הוסתר' : nOff + ' אירועים הוסתרו');
   if (nBack) parts.push(nBack === 1 ? '1 אירוע הוחזר' : nBack + ' אירועים הוחזרו');
-  if (nWait) parts.push(nWait === 1 ? 'שינוי אחד מחכה (ההסבר למעלה)' : nWait + ' שינויים מחכים (ההסבר למעלה)');
   return parts.join(' · ');
 }
 
@@ -1645,7 +1630,7 @@ function mgrBsEventEl(ev) {
       mgrBsUndoBtn(function () { mgrBsSetHide(key, null); }));
   }
   var over = Object.prototype.hasOwnProperty.call(p.overrides, key);
-  var eff = over ? p.overrides[key] : mgrBsStaffBase(ev);
+  var eff = over ? p.overrides[key] : !!ev.staff;
   var kind = MGR_KIND_LABEL[ev.kind] || '';
   var el = mgrEl('div', 'mgr-bs-ev' + (over ? ' changed' : ''));
   el.appendChild(mgrEl('div', 'mgr-bs-evt', '<b>' + esc(ev.title) + '</b>' + (ev.time ? ' <bdi class="mgr-bs-time">' + esc(ev.time) + '</bdi>' : '') +
@@ -1665,16 +1650,13 @@ function mgrBsEventEl(ev) {
     tg.appendChild(hb);
   }
   el.appendChild(tg);
-  var why = typeof ev.heldWhy === 'string' ? ev.heldWhy : '';   // the server's line about the day's waiting changes (what waits, and what to do)
-  if (canHide && ev.hideHeld) {   // hidden by a manager, but the day is frozen: the server keeps it on the board until the reason is gone
+  if (canHide && ev.hideHeld) {   // hidden by a manager, but a worker is written on it: the server keeps it on the board until the worker is moved
     var back = p.hides[key] === false;
     el.appendChild(mgrEl('div', 'mgr-note mgr-bs-held', back ? '↩️ ההסתרה תבוטל בבנייה.' :
-      '🚫 סומן להסתרה, ונשאר בלוח. ' + (why ? esc(why) : 'לבנות את השבוע שוב.')));
+      '🚫 האירוע סומן להסתרה, אבל רשום עליו עובד — הוא נשאר בלוח. קודם להעביר את העובד בגיליון לתא אחר, ואז לבנות מחדש.'));
     var hb2 = mgrEl('button', 'btn btn-secondary mgr-bs-back'); hb2.type = 'button'; hb2.textContent = back ? 'להשאיר מוסתר' : 'לבטל את ההסתרה';
     hb2.onclick = function () { mgrBsSetHide(key, back ? null : false); };
     el.appendChild(hb2);
-  } else if (why) {   // a staff change that waits: the event is drawn as the board still has it
-    el.appendChild(mgrEl('div', 'mgr-note mgr-bs-held', '⏳ ' + esc(why)));
   }
   return el;
 }
@@ -1718,18 +1700,6 @@ function mgrBsDayEl(d) {
     var hk = String(h.key);
     if (p.hides[hk] === false) {
       card.appendChild(mgrBsHideLine('mgr-bs-willback', '↩️ יחזור ללוח בבנייה: ' + mgrBsEvName(h), mgrBsUndoBtn(function () { mgrBsSetHide(hk, null); })));
-      return;
-    }
-    if (typeof h.heldWhy === 'string' && h.heldWhy) {   // brought back by a manager, but the day is frozen: still hidden, and the server says why
-      if (p.hides[hk] === true) {   // the manager withdrew the way back: one line with its undo
-        card.appendChild(mgrBsHideLine('mgr-bs-willhide', '🚫 יישאר מוסתר (ההחזרה תבוטל בבנייה): ' + mgrBsEvName(h), mgrBsUndoBtn(function () { mgrBsSetHide(hk, null); })));
-        return;
-      }
-      var kb = mgrEl('button', 'mgr-bs-undo mgr-bs-keep'); kb.type = 'button'; kb.textContent = 'להשאיר מוסתר';
-      kb.setAttribute('aria-label', 'לבטל את ההחזרה ולהשאיר את האירוע מוסתר');
-      kb.onclick = function () { mgrBsSetHide(hk, true); };
-      card.appendChild(mgrBsHideLine('mgr-bs-gone', '↩️ סומן להחזרה, ועדיין מוסתר: ' + mgrBsEvName(h), kb));
-      card.appendChild(mgrEl('div', 'mgr-note mgr-bs-held', '⏳ ' + esc(h.heldWhy)));
       return;
     }
     var bb = mgrEl('button', 'mgr-bs-undo mgr-bs-back'); bb.type = 'button'; bb.textContent = 'להחזיר';
