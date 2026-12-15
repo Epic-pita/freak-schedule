@@ -60,6 +60,7 @@ function appSid() {
     return typeof s === 'string' && /^[A-Za-z0-9_-]{40,64}$/.test(s) ? s : '';
   } catch (e) { return ''; }
 }
+function appOutNow() { try { return window.localStorage.getItem(APP_OUT_STORE) || ''; } catch (e) { return ''; } }
 /** After "התנתק מהמכשיר הזה" (or a cancelled link) the same app session enters only by a press; a new sign-in to the app enters by itself again. */
 function appOutMark() {
   var s = appSid();
@@ -68,14 +69,27 @@ function appOutMark() {
 function appMayEnterAlone() {
   var s = appSid();
   if (!s) return false;
-  try { return window.localStorage.getItem(APP_OUT_STORE) !== s.slice(-6); } catch (e) { return false; }
+  try {                                          // a phone that cannot write the mark could not remember a sign-out: never alone there
+    window.localStorage.setItem(APP_OUT_STORE + '_t', '1');
+    window.localStorage.removeItem(APP_OUT_STORE + '_t');
+    return window.localStorage.getItem(APP_OUT_STORE) !== s.slice(-6);
+  } catch (e) { return false; }
 }
 
 /** The app's session → a pass → the person's own key, stored as a link's key is. Always resolves: { ok } or { ok:false, code }. */
 async function enterFromApp() {
   var sid = appSid();
   if (!sid) return { ok: false, code: 'signed_out' };
-  var ans = null;
+  var ans = null, out = appOutNow(), gen = loginGen;
+  // Asked after every answer: a link that was opened, someone who signed out (here or in another tab), another session in the app: the answer is
+  // about a moment that passed, and nothing is stored from it.
+  function moved() {
+    if (KEY) return 'has_key';
+    var kept = '';
+    try { kept = window.localStorage.getItem(KEY_STORE) || ''; } catch (e) {}
+    if (/^[0-9a-fA-F]{32}$/.test(kept)) { KEY = kept; return 'has_key'; }      // another tab signed in meanwhile
+    return gen !== loginGen || appSid() !== sid || appOutNow() !== out ? 'moved' : '';
+  }
   for (var i = 0; i < 3; i++) {                  // Google sometimes hands a POST over as a GET: the same question again
     try {
       var res = await fetchT(APP_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -84,10 +98,11 @@ async function enterFromApp() {
     } catch (e) { return { ok: false, code: 'retry' }; }
     if (!(ans && (ans.error === 'GET_NOT_POST' || ans.code === 'GET_NOT_POST'))) break;
   }
+  if (moved()) return { ok: false, code: moved() };
   if (!ans || ans.ok !== true || typeof ans.pass !== 'string') return { ok: false, code: (ans && typeof ans.code === 'string' && ans.code) || 'retry' };
   var r = await api('appEnter', { p: ans.pass }, { post: true });
+  if (moved()) return { ok: false, code: moved() };
   if (!r || r.success !== true || !/^[0-9a-fA-F]{32}$/.test(String(r.key || ''))) return { ok: false, code: (r && r.code) || 'retry' };
-  if (KEY) return { ok: false, code: 'has_key' };   // a link was opened meanwhile: it wins
   KEY = r.key;
   try { window.localStorage.setItem(KEY_STORE, KEY); window.localStorage.removeItem(APP_OUT_STORE); } catch (e) {}
   return { ok: true };
@@ -6923,10 +6938,13 @@ function boot() {
   bootInit();
 }
 
+var bootSeq = 0;
 function bootInit() {
+  var seq = ++bootSeq, asked = KEY;
   var loader = document.getElementById('initLoader');
   var btn = document.getElementById('btnLogin');
   api('init').then(function(data) {
+    if (seq !== bootSeq || KEY !== asked) return;   // a later start, or another key since: this answer is not about who is here now
     if (!data || data.success === false) { showInitFailure(data); return; }
     INITIAL_DATA = data;
     AppState.openSwapsCount = INITIAL_DATA.openSwapsCount || 0;
