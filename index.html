@@ -671,6 +671,31 @@
     .mgr-clk-hist { margin-top: 4px; }
     .mgr-clk-h { line-height: 1.5; word-break: break-word; }
     #mgrClock button:disabled, .mgr-clksheet button:disabled { opacity: .55; }
+
+    /* A computer (21/12/2026): the page uses the width. Below 1000 px nothing here applies, so the phone is as it was. */
+    @media (min-width: 1000px) {
+      #loginScreen .container { max-width: 480px; }
+      #mainScreen .container { max-width: 1240px; padding: 20px 24px; }
+      .nav-tabs { justify-content: center; gap: 4px; }
+      .nav-item { flex: 0 1 150px; font-size: 14px; }
+      .btn { width: auto; min-width: 220px; padding: 12px 20px; }
+      .btn-sm, .mgr-acts .btn, .tsk-acts .btn, .tsk-num .btn, .modal-actions .btn, .mgr-pick .btn, .mgr-fold .btn { min-width: 0; }
+      .login-card .btn, .mgr-sheet .btn, .mgr-full .btn { width: 100%; min-width: 0; }
+      #btnSettings, #btnLogout { display: inline-flex; margin: 12px 0 0 8px; }
+      .seg { max-width: 440px; }
+      /* the week as a table: the whole week in one look */
+      .wk-paper table { width: 100%; font-size: 13.5px; }
+      .wk-paper th { font-size: 13px; }
+      .wk-paper .td-name { max-width: 190px; }
+      .mgr-scroll { margin-inline: 0; }
+      .mgr-grid { font-size: 13.5px; }
+      /* lists of days and cards: side by side. A line that is not a day or a card (a note, a message) takes the whole row */
+      #weekBoardContainer:has(> .day-group), #myShiftsContainer:has(> .day-group) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; align-items: start; }
+      #constraintsMatrixContainer, #fixedMatrixContainer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+      #weekBoardContainer > :not(.day-group), #myShiftsContainer > :not(.day-group), #constraintsMatrixContainer > :not(.day-block), #fixedMatrixContainer > :not(.day-block) { grid-column: 1 / -1; }
+      /* what is read or typed line by line stays at a comfortable width */
+      #tabTasks, #tabSkills, #tabSwaps, #clockCard, #clockDetHours, #tabConstraints .field-group { max-width: 760px; }
+    }
   </style>
 </head>
 <body>
