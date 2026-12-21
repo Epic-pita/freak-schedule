@@ -28,6 +28,8 @@ const BUILD = 'p29';
    ================================================================== */
 const KEY_STORE = 'freak_schedule_key';
 var KEY = '';
+var keySeen = '';   // what the phone's storage held when this page last read or wrote it: anything else there later was put (or taken) by another tab
+function storedKey() { try { return window.localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
 (function readKey() {
   try {
     var fromUrl = new URLSearchParams(window.location.search).get('k');
@@ -36,20 +38,29 @@ var KEY = '';
       try { window.localStorage.setItem(KEY_STORE, fromUrl); } catch (e) {}
       try { window.history.replaceState(null, '', './'); } catch (e) {}
     } else {
-      try { KEY = window.localStorage.getItem(KEY_STORE) || ''; } catch (e) {}
+      KEY = storedKey();
     }
   } catch (e) {}
+  keySeen = storedKey();
 })();
+/** This page's key leaves the phone (signing out, a cancelled link). A newer key that another tab put there meanwhile is not this page's to take. */
+function forgetKey() {
+  var kept = storedKey();
+  if (kept === KEY || kept === keySeen) { try { window.localStorage.removeItem(KEY_STORE); } catch (e) {} }
+  KEY = '';
+  keySeen = storedKey();
+}
 
 /* ==================================================================
    The one sign-in (p29, 15/12/2026): someone signed in to the staff app (FREAK צוות, the same site, so its session sits in this browser's
    storage) enters here with no personal link. The page asks the app's service for a pass (five minutes, one use), sends it once to the
    schedule, and gets the person's own key back; from then on it is exactly as if the link had been opened. A key that is already here always
-   wins. Nothing of the app is written, changed or shown here, and any failure leaves the login card as it always was.
+   wins. Any failure leaves the login card as it always was. Nothing of the app is written or shown here, with one exception (appOutMark): on a
+   phone that cannot write down "signed out here", the app's session leaves this phone too, or the next opening would sign the person in again.
    ================================================================== */
 const APP_API = 'https://script.google.com/macros/s/AKfycbyFl51NOb7BCmngZGamwe4Hn7xkoJjQBn9dvkBPswMOZa3yrPazmSYye3BDLEV5Xa7icA/exec';
 const APP_PAGE = 'https://epic-pita.github.io/freak-app/';
-const APP_SID_STORE = 'freak_app_session';      // the app's, read only
+const APP_SID_STORE = 'freak_app_session';      // the app's
 const APP_OUT_STORE = 'freak_schedule_app_out'; // "signed out here": the end of the session id that must not enter by itself again
 const APP_PASS_MS = 15000;
 var appEntryTried = false;
@@ -61,10 +72,13 @@ function appSid() {
   } catch (e) { return ''; }
 }
 function appOutNow() { try { return window.localStorage.getItem(APP_OUT_STORE) || ''; } catch (e) { return ''; } }
-/** After "התנתק מהמכשיר הזה" (or a cancelled link) the same app session enters only by a press; a new sign-in to the app enters by itself again. */
+/** After "התנתק מהמכשיר הזה" (or a cancelled link) the same app session enters only by a press; a new sign-in to the app enters by itself again.
+ *  Called after the key left: a phone whose storage is full has just that much room again. */
 function appOutMark() {
   var s = appSid();
-  try { if (s) window.localStorage.setItem(APP_OUT_STORE, s.slice(-6)); } catch (e) {}
+  if (!s) return;
+  try { window.localStorage.setItem(APP_OUT_STORE, s.slice(-6)); } catch (e) {}
+  if (appOutNow() !== s.slice(-6)) { try { window.localStorage.removeItem(APP_SID_STORE); } catch (e) {} }
 }
 function appMayEnterAlone() {
   var s = appSid();
@@ -80,15 +94,17 @@ function appMayEnterAlone() {
 async function enterFromApp() {
   var sid = appSid();
   if (!sid) return { ok: false, code: 'signed_out' };
-  var ans = null, out = appOutNow(), gen = loginGen;
+  // A press on the button lifts the mark before anything is asked. So a mark that is there when an answer comes back is always a sign-out that
+  // happened meanwhile, also one of the same session, whose mark looks the same.
+  try { window.localStorage.removeItem(APP_OUT_STORE); } catch (e) {}
+  var ans = null, gen = loginGen;
   // Asked after every answer: a link that was opened, someone who signed out (here or in another tab), another session in the app: the answer is
   // about a moment that passed, and nothing is stored from it.
   function moved() {
     if (KEY) return 'has_key';
-    var kept = '';
-    try { kept = window.localStorage.getItem(KEY_STORE) || ''; } catch (e) {}
-    if (/^[0-9a-fA-F]{32}$/.test(kept)) { KEY = kept; return 'has_key'; }      // another tab signed in meanwhile
-    return gen !== loginGen || appSid() !== sid || appOutNow() !== out ? 'moved' : '';
+    var kept = storedKey();
+    if (/^[0-9a-fA-F]{32}$/.test(kept)) { KEY = keySeen = kept; return 'has_key'; }      // another tab signed in meanwhile
+    return gen !== loginGen || appSid() !== sid || appOutNow() ? 'moved' : '';
   }
   for (var i = 0; i < 3; i++) {                  // Google sometimes hands a POST over as a GET: the same question again
     try {
@@ -104,7 +120,8 @@ async function enterFromApp() {
   if (moved()) return { ok: false, code: moved() };
   if (!r || r.success !== true || !/^[0-9a-fA-F]{32}$/.test(String(r.key || ''))) return { ok: false, code: (r && r.code) || 'retry' };
   KEY = r.key;
-  try { window.localStorage.setItem(KEY_STORE, KEY); window.localStorage.removeItem(APP_OUT_STORE); } catch (e) {}
+  try { window.localStorage.setItem(KEY_STORE, KEY); } catch (e) {}
+  keySeen = storedKey();
   return { ok: true };
 }
 
@@ -454,8 +471,7 @@ function doLogout(sure) {
   mgrForgetStored();   // stage 7: the stored screen and the unsent build plan carry the key in their names - they go before the key does
   // בקישור אישי: המפתח יורד מהמכשיר, והמסך חוזר להודעת הקישור עם הדבקה (טלפון משותף)
   var hadKey = !!KEY;
-  try { window.localStorage.removeItem(KEY_STORE); } catch (e) {}
-  KEY = '';
+  forgetKey();
   appOutMark();        // p29: whoever signed out here is not signed in again by the app's session at the next opening
   SafeStorage.remove('freak_emp_id');
   SafeStorage.remove('freak_user');
@@ -6860,8 +6876,7 @@ function autoLoginCheck() {
   if (me && me.key) { performLogin(null, me); return; }
   if (me && me.invalid) {
     // מפתח שבוטל לא נשאר במכשיר: בפתיחה הבאה בלי ?k= מוצגת ההודעה הרגילה, לא "אינו תקף" לנצח
-    try { window.localStorage.removeItem(KEY_STORE); } catch (e) {}
-    KEY = '';
+    forgetKey();
     appOutMark();      // p29: a cancelled link is not replaced silently; the button is there
   }
   if (INITIAL_DATA.linksOnly || (me && me.invalid)) { showLinksOnlyNotice(!!(me && me.invalid)); return; }
@@ -6945,6 +6960,12 @@ function bootInit() {
   var btn = document.getElementById('btnLogin');
   api('init').then(function(data) {
     if (seq !== bootSeq || KEY !== asked) return;   // a later start, or another key since: this answer is not about who is here now
+    if (storedKey() !== keySeen) {                  // another tab signed out, or opened a newer link, while this answer was on its way:
+      KEY = keySeen = storedKey();                  // the start goes again with what the phone holds now
+      hideLinksOnlyNotice();
+      boot();
+      return;
+    }
     if (!data || data.success === false) { showInitFailure(data); return; }
     INITIAL_DATA = data;
     AppState.openSwapsCount = INITIAL_DATA.openSwapsCount || 0;
