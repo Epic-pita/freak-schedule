@@ -28,6 +28,8 @@ const SHELL = [
   './index.html',
   './app.js?v=p29',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
   './tasks.js?v=p29', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
+  './guides.js?v=p29', // 21/12: the guides' tab — the same ?v= as app.js
+  './guides.css?v=p29',
   './quickstart.html',
   './guide.html',
   './manifest.webmanifest',

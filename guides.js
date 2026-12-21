@@ -1,0 +1,648 @@
+/**
+ * FREAK TLV — the schedule app · the guides' screen (21/12/2026, APP-13, GOL-21)
+ *
+ * One more tab of the schedule app: a guide's groups, attendance, hours, gigs and links. The server is 12_GuideApi.gs of the groups system;
+ * it calls the same functions as the guides' app that Google serves, so what is ticked here lands in the same cells.
+ *
+ * How the app mounts it (nothing runs before mount is called):
+ *   FreakGuides.mount(element, { getPass, owner, onWaiting })
+ *     getPass()     → a promise of the schedule server's answer to `guidePass`: {success, pass, exp, api} or {success, none: true}
+ *     owner         a text that stands for the person on this phone (not the key): whose unsent reports these are
+ *     onWaiting(n)  how many reports have not reached the server yet (for a badge); optional
+ *   FreakGuides.prepare()  asks for the pass in the background, so the first screen waits for one server and not for two
+ *   FreakGuides.open()     the tab was opened          FreakGuides.reset()    log-out: the screen and the memory are emptied
+ *   FreakGuides.waiting()  reports not sent yet        FreakGuides.unsaved()  marks on an open group that were not saved
+ *
+ * Rules kept here:
+ * - This file is public: no address, no code, no name. The address of the server comes with the pass.
+ * - A child's name is in memory only while the group is open; never in the phone's storage, an address or a log. What is stored until it is
+ *   sent: the group's id, the player's number (P…), the tick, and a note if one was typed. It leaves the phone when the server says "saved".
+ * - A report is written to the phone BEFORE it is sent, with an id of its own. The same id sent again is done once. "Not saved yet" stays on
+ *   the screen until the server answers.
+ * - A report carries the month and the session that were on the screen, so one that waited lands in its own session.
+ * - Everything from the server goes through esc(). No inline handlers, no alert / confirm / prompt.
+ */
+(function (root) {
+  'use strict';
+  var Q_KEY = 'freak_guides_queue', D_KEY = 'freak_guides_draft';
+  var DRAFT_MS = 8 * 86400000, PASS_MS = 270000, OLD_MS = 5 * 60000, FAR_MS = 6 * 3600000, READ_MS = 20000, WRITE_MS = 45000;
+  var WAITS = [15000, 30000, 60000, 120000, 300000];
+  var STATUSES = ['התקיים', 'בוטל - פיצוי בשעות', 'חופשה'];
+  var CLOCK_TYPES = ['אירוע', 'וואן-שוט', 'אחר'];
+  var LETTERS = { 'א': 'ראשון', 'ב': 'שני', 'ג': 'שלישי', 'ד': 'רביעי', 'ה': 'חמישי', 'ו': 'שישי', 'ש': 'שבת' };
+  var STAY = { BUSY: 1, ERROR: 1, NET: 1, BAD_PASS: 1 };      // not saved, and worth trying again by itself
+  var FREE = /^(cPhone|cMail|ckType|ckDesc|lk[TUNC])$/;       // typed fields that live only in the page: a redraw puts them back
+  var TEXTS = {
+    NET: 'אין חיבור לשרת.',
+    BUSY: 'המערכת עסוקה כרגע.',
+    ERROR: 'השרת לא הצליח לבצע את הפעולה.',
+    BAD_PASS: 'הכניסה לא אושרה. לסגור את האפליקציה ולפתוח שוב.',
+    NOT_GUIDE: 'המסך הזה פתוח למנחים ולמנהלים.',
+    NOT_LINKED: 'השם שלך עוד לא מחובר לרשימת המדריכים. לבקש ממנהל החוגים להוסיף את קוד העובד שלך.',
+    NO_ACCESS: 'אין לך הרשאה לפעולה הזאת.',
+    NO_GROUP: 'הקבוצה לא נמצאה.',
+    BAD_REQUEST: 'הפעולה לא התקבלה. לרענן את האפליקציה ולנסות שוב.'
+  };
+
+  var el = null, host = {}, gen = 0, S = fresh();
+  var pass = null, passing = null;
+  var mem = null, noStore = false;      // the queue, when the phone refuses to store it
+  var sending = false, timer = 0, tries = 0, armed = null, deafTill = 0;
+
+  function fresh() {
+    return { tab: 'groups', boot: null, bootState: '', bootErr: '', alerts: [], gid: '', g: null, gState: '', gErr: '', gAt: 0, d: null, stale: false, newDate: '', hours: null, gigs: null,
+             links: null, all: false, grid: false, notes: {}, edit: false, msg: null, busy: '', cat: '', err: {}, forget: false };
+  }
+
+  /* ---------- small things ---------- */
+  function str(v) { return String(v == null ? '' : v); }
+  function esc(v) { return str(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+  function url(v) { v = str(v); return /^https?:\/\/[^\s"'<>]+$/.test(v) ? v : ''; }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function some(o) { return Object.keys(o).length > 0; }
+  function owner() { return str(host.owner); }
+  function say(ok, text) { S.msg = text ? { ok: ok, text: text } : null; }
+  function words(r) { return r.text || TEXTS[r.code] || TEXTS.ERROR; }
+  function rid() {
+    var a = new Uint8Array(16), s = 'r';
+    root.crypto.getRandomValues(a);
+    for (var i = 0; i < a.length; i++) s += ('0' + a[i].toString(16)).slice(-2);
+    return s;
+  }
+
+  /* ---------- the server ---------- */
+  function getPass() {
+    if (pass && Date.now() < pass.until) return Promise.resolve(pass);
+    if (passing) return passing;
+    var my = gen;
+    passing = Promise.resolve().then(function () { return host.getPass(); }).then(function (r) {
+      if (my !== gen) throw { code: 'NET' };
+      if (r && r.success && r.none) throw { code: 'NOT_GUIDE' };
+      if (r && r.code === 'NO_KEY') throw { code: 'BAD_PASS', text: r.error };
+      if (!r || !r.success || !r.pass || !url(r.api)) throw { code: 'NET' };
+      passing = null;
+      return (pass = { pass: r.pass, api: r.api, until: Date.now() + PASS_MS });   // by the phone's own clock: it may differ from the server's
+    }).catch(function (e) { if (my === gen) passing = null; throw e && e.code ? e : { code: 'NET' }; });
+    return passing;
+  }
+  function post(address, body, ms) {
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms);
+    // text/plain on purpose: JSON would ask Apps Script for a preflight it cannot answer
+    return fetch(address, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctl.signal })
+      .then(function (r) { return r.text(); })
+      .then(function (x) { var o = JSON.parse(x); if (!o || typeof o.ok !== 'boolean') throw new Error('not ours'); return o; })   // a page instead of an answer = no answer
+      .finally(function () { clearTimeout(t); });
+  }
+  /** One action. Always resolves: the server's answer, or {ok: false, code}. more = how many times to ask again when there is no answer. */
+  function call(a, body, ms, more) {
+    var my = gen, renewed = false;
+    function go(left) {
+      return getPass().then(function (p) {
+        return post(p.api, Object.assign({}, body, { app: 'guides', a: a, p: p.pass }), ms || READ_MS);
+      }).then(function (r) {
+        if (!r.ok && r.code === 'BAD_PASS' && !renewed) { renewed = true; pass = null; return go(left); }
+        return r;
+      }, function (e) {
+        if (e && e.code && e.code !== 'NET') return { ok: false, code: e.code, text: e.text };
+        if (left > 0 && my === gen) return new Promise(function (f) { setTimeout(f, 700); }).then(function () { return go(left - 1); });
+        return { ok: false, code: 'NET' };
+      });
+    }
+    return go(more == null ? 1 : more).then(function (r) { return my === gen ? r : { ok: false, code: 'GONE' }; });
+  }
+
+  /* ---------- what waits on the phone ---------- */
+  function qRead() {
+    if (mem) return mem;
+    var o = null;
+    try { o = JSON.parse(root.localStorage.getItem(Q_KEY) || 'null'); } catch (e) { o = null; }
+    return (o && Array.isArray(o.items) ? o.items : []).filter(function (x) { return x && /^r[0-9a-f]{32}$/.test(str(x.rid)) && x.body && Array.isArray(x.body.ticks); });
+  }
+  function qWrite(items) {
+    var raw = JSON.stringify({ v: 1, items: items });
+    try {
+      if (items.length) root.localStorage.setItem(Q_KEY, raw); else root.localStorage.removeItem(Q_KEY);
+      if (items.length && root.localStorage.getItem(Q_KEY) !== raw) throw new Error('not kept');
+      mem = null; noStore = false;
+    } catch (e) { mem = items; noStore = items.length > 0; }
+    tellHost();
+  }
+  function tellHost() { if (host.onWaiting) try { host.onWaiting(waiting()); } catch (e) {} }
+  function mine() { return owner() ? qRead().filter(function (x) { return x.owner === owner(); }) : []; }
+  function waiting() { return mine().length; }
+  /** fn(item) → the item as it should be, or null to take it out. The store is read again each time: two windows live side by side. */
+  function qSet(id, fn) {
+    var out = [];
+    qRead().forEach(function (x) { if (x.rid === id) x = fn(x); if (x) out.push(x); });
+    qWrite(out);
+  }
+  function nextOne() { return mine().filter(function (x) { return x.state === 'wait'; })[0]; }
+  /** Sends what waits, one at a time, in the order it was pressed. What the server refuses stays, with its words, until the person decides. */
+  function send() {
+    clearTimeout(timer);
+    var it = el && !sending ? nextOne() : null, my = gen;
+    if (!it) return Promise.resolve();
+    sending = true;
+    return call('attend', Object.assign({}, it.body, { rid: it.rid }), WRITE_MS, 0).then(function (r) {
+      if (my !== gen) return;
+      sending = false;
+      if (r.ok) {
+        tries = 0;
+        qSet(it.rid, function () { return null; });
+        var extra = '';
+        if (r.left) extra += ' ' + (r.left === 1 ? 'סימון אחד לא נשמר, כי הילד כבר לא ברשימת הקבוצה.' : r.left + ' סימונים לא נשמרו, כי הילדים כבר לא ברשימת הקבוצה.') + ' לעדכן את מנהל החוגים.';
+        if (r.kept) extra += ' השעות נשארו על שם מי שהעביר את המפגש.';
+        say(!r.left, it.label + ': ' + str(r.text) + extra);
+        S.hours = null;
+        draw();
+        return send();
+      }
+      if (STAY[r.code]) {
+        qSet(it.rid, function (x) { x.code = r.code; return x; });
+        timer = setTimeout(send, WAITS[Math.min(tries++, WAITS.length - 1)]);
+        draw();
+        return;
+      }
+      qSet(it.rid, function (x) { x.state = 'stuck'; x.code = r.code; x.text = words(r); return x; });
+      draw();
+      return send();
+    });
+  }
+  function enqueue(body, name) { qWrite(qRead().concat([{ rid: rid(), owner: owner(), label: name, at: Date.now(), state: 'wait', body: body }])); }
+
+  /* ---------- the marks that were not saved yet (a phone that closes the app in the middle of a session) ---------- */
+  function dRead() {
+    var o = null;
+    try { o = JSON.parse(root.localStorage.getItem(D_KEY) || 'null'); } catch (e) { o = null; }
+    return (Array.isArray(o) ? o : []).filter(function (x) { return x && x.d && Date.now() - x.at < DRAFT_MS; });
+  }
+  function dMine(x) { return x.owner === owner() && x.gid === S.gid; }
+  function dSave() {
+    if (!S.g) return;
+    var list = dRead().filter(function (x) { return !dMine(x); });
+    if (dirty()) list.push({ owner: owner(), gid: S.g.gid, month: S.g.month, week: S.g.week, date: S.g.dates[S.g.week - 1] || '', at: Date.now(), d: S.d });
+    try { if (list.length) root.localStorage.setItem(D_KEY, JSON.stringify(list)); else root.localStorage.removeItem(D_KEY); } catch (e) {}
+  }
+  function dNew() { return { t: {}, notes: {}, status: '', hours: 0, by: '', grid: {}, gst: {}, auto: {} }; }   // auto: the sessions whose status a tap on a child set, not the person
+  function noteIds() { return Object.keys(S.d.notes).filter(function (p) { return str(S.d.notes[p]).trim(); }); }
+  function dirtySession() { return some(S.d.t) || noteIds().length > 0 || !!S.d.status || !!S.d.hours || !!S.d.by; }
+  function dirty() { return !!S.d && (dirtySession() || some(S.d.grid) || some(S.d.gst)); }
+
+  /* ---------- a group ---------- */
+  function statusNow() { return S.d.status || S.g.statuses[S.g.week - 1] || STATUSES[0]; }
+  function tick(p, w) {               // the session on the screen lives in d.t, the other sessions of the month in d.grid
+    if (w === S.g.week && !table()) return has(S.d.t, p.pid) ? S.d.t[p.pid] : p.w[w - 1];
+    return has(S.d.grid, p.pid + '|' + w) ? S.d.grid[p.pid + '|' + w] : p.w[w - 1];
+  }
+  /** The month ended and is still open: its sessions are put right in the table only, each by its date (the server's rule, 12_GuideApi gaLate_). */
+  function table() { return (S.g.late || ahead(S.g.week)) && !S.stale; }
+  function ahead(w) { return S.g.ahead.indexOf(w) >= 0; }           // its date has not come: it can be called off, not reported as held
+  function label(w) { return S.g.name + ' · ' + (S.g.dates[w - 1] || 'מפגש ' + w); }
+  /** What is on its way already counts as the screen's own state: the next report starts from it. */
+  function overlay(body) {
+    var g = S.g, t = {};
+    if (!g || body.gid !== g.gid || body.month !== g.month) return;
+    body.ticks.forEach(function (x) { t[x[0]] = x[1]; });
+    g.players.forEach(function (p) { if (has(t, p.pid)) p.w[body.week - 1] = t[p.pid]; });
+    if (typeof body.status === 'string') g.statuses[body.week - 1] = body.status;
+  }
+  function openGroup(gid, quiet) {
+    if (!quiet) {
+      if (!S.gid) try { root.history.pushState({ freakGuides: 1 }, ''); } catch (e) {}
+      S.gid = gid; S.g = null; S.d = null; S.grid = false; S.notes = {}; S.gState = 'loading';
+      say(); draw(); scrollUp();
+    }
+    return call('group', { gid: gid }).then(function (r) {
+      if (r.code === 'GONE' || S.gid !== gid) return;
+      if (!r.ok) { if (S.g) return; S.gState = 'error'; S.gErr = words(r); draw(); return; }
+      take(r);
+      draw();
+    });
+  }
+  /**
+   * A group as the server has it now, under the marks that were not saved. Marks belong to the session they were made on: when the group has
+   * moved on to another session since, the screen stays on the old one (stale) until the person saves them there or gives them up.
+   */
+  function take(r) {
+    var had = S.g && dirty() ? { month: S.g.month, week: S.g.week, date: S.g.dates[S.g.week - 1] || '', d: S.d } : dRead().filter(dMine)[0], first = !S.g;
+    S.g = r; S.gState = ''; S.gAt = Date.now(); S.d = dNew(); S.stale = false; S.newDate = '';
+    mine().forEach(function (x) { if (x.state === 'wait') overlay(x.body); });
+    if (!had) return;
+    if (had.month !== r.month) { dSave(); say(false, 'הסימונים' + (had.date ? ' של ' + had.date : '') + ' לא נשמרו, והחודש שלהם כבר נסגר. לפנות למנהל החוגים.'); return; }
+    Object.assign(S.d, had.d);
+    if (dirtySession() && (had.week !== r.week || r.late)) {
+      S.stale = true; S.newDate = r.late ? '' : r.dates[r.week - 1] || ''; r.week = had.week;
+      return;
+    }
+    if (!r.late) Object.keys(S.d.grid).forEach(function (k) { if (+k.split('|')[1] === r.week) { S.d.t[k.split('|')[0]] = S.d.grid[k]; delete S.d.grid[k]; } });
+    if (first && dirty()) say(true, 'הסימונים מהפעם הקודמת כאן. הם עוד לא נשמרו.');
+    if (some(S.d.grid) || some(S.d.gst)) S.grid = true;
+  }
+  function far() { return !!S.g && Date.now() - S.gAt > FAR_MS; }
+  /** A group that was left open is read again. After hours nothing is marked or saved on it before that: it may be another session by now. */
+  function refresh() {
+    if (!S.g || Date.now() - S.gAt < OLD_MS) return;
+    if (far()) { if (!dirty()) { openGroup(S.gid); return; } if (dirtySession()) S.stale = true; draw(); }
+    openGroup(S.gid, true);
+  }
+  function closeGroup() { S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; draw(); loadBoot(true); }
+  function back() { if (root.history.state && root.history.state.freakGuides) root.history.back(); else closeGroup(); }
+
+  function saveSession() {
+    if (far() && !S.stale) { refresh(); return; }
+    var g = S.g, w = g.week, d = S.d;
+    var body = { gid: g.gid, month: g.month, week: w, kind: 'session', status: statusNow(), hours: d.hours || g.len,
+      ticks: g.players.map(function (p) { return [p.pid, tick(p, w)]; }),
+      notes: noteIds().map(function (p) { return [p, str(d.notes[p]).trim()]; }),
+      base: { t: g.players.map(function (p) { return [p.pid, p.w[w - 1]]; }), s: g.statuses[w - 1] || '' } };
+    if (d.by) body.by = d.by;
+    enqueue(body, label(w));
+    overlay(body);
+    d.t = {}; d.notes = {}; d.status = ''; d.hours = 0; d.by = ''; S.notes = {};
+    saved();
+  }
+  function saveGrid() {
+    if (far()) { refresh(); return; }
+    var g = S.g, d = S.d, weeks = {};
+    g.players.forEach(function (p) {
+      p.w.forEach(function (was, i) { var k = p.pid + '|' + (i + 1); if (has(d.grid, k) && d.grid[k] !== was) (weeks[i + 1] = weeks[i + 1] || []).push([p.pid, d.grid[k], was]); });
+    });
+    Object.keys(d.gst).forEach(function (w) { if ((g.statuses[w - 1] || '') !== d.gst[w]) weeks[w] = weeks[w] || []; });
+    var list = Object.keys(weeks).map(Number).sort();
+    list.forEach(function (w) {
+      var body = { gid: g.gid, month: g.month, week: w, kind: 'grid', ticks: weeks[w].map(function (x) { return [x[0], x[1]]; }), notes: [],
+        base: { t: weeks[w].map(function (x) { return [x[0], x[2]]; }), s: g.statuses[w - 1] || '' } };
+      if (has(d.gst, w)) body.status = d.gst[w];
+      enqueue(body, label(w));
+      overlay(body);
+    });
+    d.grid = {}; d.gst = {};
+    if (list.length) saved(); else { dSave(); say(true, 'אין שינויים לשמור.'); draw(); }
+  }
+  /** Written on the phone and on its way: back to the list, so the next report starts from a group that is read again. */
+  function saved() {
+    dSave(); say(); tries = 0; send();
+    closeGroup();
+    deafTill = Date.now() + 350;        // the second tap of a double tap must not press what the list has in that place
+    if (root.history.state && root.history.state.freakGuides) root.history.back();
+    scrollUp();
+  }
+  function scrollUp() { if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' }); }
+
+  /* ---------- the other parts ---------- */
+  function loadBoot(quiet) {
+    if (!quiet || !S.boot) { S.bootState = 'loading'; draw(); }
+    return call('open', {}).then(function (r) {
+      if (r.code === 'GONE') return;
+      if (r.ok) {
+        S.boot = r; S.bootState = '';
+        if (r.me.guide) call('alerts', {}).then(function (a) { if (a.ok) { S.alerts = a.list || []; if (!S.gid) draw(); } });
+      } else if (!S.boot || !STAY[r.code]) { S.boot = null; S.bootState = 'error'; S.bootErr = words(r); }
+      if (!S.gid) draw();
+    });
+  }
+  function loadPart(name) {           // hours, gigs, links
+    S.err[name] = '';
+    return call(name, {}).then(function (r) {
+      if (r.code === 'GONE') return;
+      if (r.ok) S[name] = r; else S.err[name] = words(r);
+      draw();
+    });
+  }
+  /** A press that is not a report: done now or not at all. When no answer came the same id is sent again, so it is done once. */
+  function act(a, body, then) {
+    if (S.busy) return;
+    S.busy = a; say(); draw();
+    call(a, Object.assign({ rid: rid() }, body), WRITE_MS, 2).then(function (r) {
+      if (r.code === 'GONE') return;
+      S.busy = '';
+      if (r.ok) { say(true, str(r.text)); S.forget = true; }
+      else say(false, words(r) + (r.code === 'NET' || r.code === 'BUSY' || r.code === 'ERROR' ? ' לא ידוע אם הפעולה נרשמה. לבדוק במסך לפני שלוחצים שוב.' : ''));
+      draw(); scrollUp();
+      if (then) then(r);
+    });
+  }
+
+  /* ---------- drawing ---------- */
+  function draw() {
+    if (!el) return;
+    var put = keep();
+    el.innerHTML = '<div class="gd">' + message() + queueBox() + (S.gid ? groupHtml() : homeHtml()) + '</div>';
+    put();
+  }
+  /** The page is drawn whole each time: what was typed in the free fields, the focus and the cursor come back after it. */
+  function keep() {
+    var vals = {}, sk = {}, a = document.activeElement, f = a && el.contains(a) ? a.getAttribute('data-f') : '', at = null;
+    if (f) try { at = a.selectionStart; } catch (e) {}
+    if (!S.forget) {
+      el.querySelectorAll('[data-f]').forEach(function (x) { if (FREE.test(x.getAttribute('data-f'))) vals[x.getAttribute('data-f')] = x.value; });
+      el.querySelectorAll('[data-sk]').forEach(function (x) { sk[x.getAttribute('data-sk')] = x.checked; });
+    }
+    S.forget = false;
+    return function () {
+      Object.keys(vals).forEach(function (k) { var x = el.querySelector('[data-f="' + k + '"]'); if (x) x.value = vals[k]; });
+      Object.keys(sk).forEach(function (k) { var x = el.querySelector('[data-sk="' + k + '"]'); if (x) x.checked = sk[k]; });
+      var b = f && el.querySelector('[data-f="' + f + '"]');
+      if (!b) return;
+      b.focus({ preventScroll: true });
+      if (at != null) try { b.setSelectionRange(at, at); } catch (e2) {}
+    };
+  }
+  function message() {
+    return S.msg ? '<div class="gd-msg ' + (S.msg.ok ? 'ok' : 'bad') + '" role="status"><span>' + esc(S.msg.text) + '</span><button type="button" class="gd-x" data-a="msgClose" aria-label="לסגור">✕</button></div>' : '';
+  }
+  function queueBox() {
+    var list = mine(), wait = list.filter(function (x) { return x.state === 'wait'; }), h = '';
+    if (wait.length) h += '<div class="gd-wait" role="status"><b>' + (sending && !wait[0].code ? 'שומר…' : 'עוד לא נשמר במערכת') + '</b><span>' + esc(wait.map(function (x) { return x.label; }).join(', ')) + '</span>' +
+      (sending && !wait[0].code ? '' : '<span>' + (noStore ? 'הטלפון לא מצליח לשמור את הסימונים. לא לסגור את האפליקציה עד שהם נשלחים.' : esc(TEXTS[wait[0].code] || '') + ' הסימונים שמורים בטלפון ויישלחו לבד כשהאפליקציה פתוחה.') + '</span>' +
+        '<button type="button" class="gd-b2" data-a="sendNow"' + (sending ? ' disabled' : '') + '>' + (sending ? 'שולח…' : 'לשלוח עכשיו') + '</button>') + '</div>';
+    list.forEach(function (x) {
+      if (x.state !== 'stuck') return;
+      h += '<div class="gd-stuck" role="alert"><b>לא נשמר: ' + esc(x.label) + '</b><span>' + esc(x.text) + '</span><div class="gd-row">' +
+        '<button type="button" class="gd-b2" data-a="' + (x.code === 'CONFLICT' ? 'qForce' : 'qAgain') + '" data-id="' + esc(x.rid) + '">' + (x.code === 'CONFLICT' ? 'לשמור את הסימון שלי' : 'לנסות שוב') + '</button>' +
+        two('qDrop', x.rid, 'לוותר על הדיווח', 'למחוק? עוד לחיצה') + '</div></div>';
+    });
+    return h;
+  }
+  /** A button that needs two presses. */
+  function two(a, id, text, sure, cls) {
+    var on = armed === a + '|' + id;
+    return '<button type="button" class="' + (cls || 'gd-b2') + (on ? ' gd-sure' : '') + '" data-a="' + a + '" data-two="1" data-id="' + esc(id) + '"' + off() + '>' + (on ? sure || 'בטוח? עוד לחיצה' : text) + '</button>';
+  }
+  function off() { return S.busy ? ' disabled' : ''; }
+  function loader(t) { return '<div class="gd-load">' + (t || 'טוען…') + '</div>'; }
+  function failed(t, a) { return '<div class="gd-card"><p>' + esc(t) + '</p><button type="button" class="gd-b2" data-a="' + a + '">לנסות שוב</button></div>'; }
+  function opt(v, t, cur) { return '<option value="' + esc(v) + '"' + (str(v) === str(cur) ? ' selected' : '') + '>' + esc(t) + '</option>'; }
+  function sub(g) { return [LETTERS[g.day] ? 'יום ' + LETTERS[g.day] : g.day, g.hour, g.loc].filter(Boolean).join(' · '); }
+
+  function homeHtml() {
+    var b = S.boot, h = '', tabs = [['groups', 'קבוצות']];
+    if (!b) return S.bootState === 'error' ? failed(S.bootErr, 'boot') : loader('טוען את הקבוצות…');
+    if (b.me.guide) tabs.push(['hours', 'שעות'], ['gigs', 'גיגים' + (b.gigsOpen ? ' <i>' + (+b.gigsOpen) + '</i>' : '')]);
+    tabs.push(['links', 'קישורים']);
+    h += '<div class="gd-tabs" role="tablist">' + tabs.map(function (t) {
+      return '<button type="button" role="tab" aria-selected="' + (S.tab === t[0]) + '" data-a="tab" data-id="' + t[0] + '">' + t[1] + '</button>';
+    }).join('') + '</div>';
+    return h + (S.tab === 'hours' ? hoursHtml() : S.tab === 'gigs' ? gigsHtml() : S.tab === 'links' ? linksHtml() : groupsHtml());
+  }
+  function card(g) {
+    var b = S.boot, inner = '<b>' + esc(g.name) + (g.cover ? ' <i class="gd-tag">החלפה</i>' : '') + '</b><span>' + esc(sub(g) + (!g.mine && g.dm ? ' · ' + g.dm : '')) + '</span>';
+    return g.mine || g.cover || b.me.all ? '<button type="button" class="gd-grp" data-a="group" data-id="' + esc(g.gid) + '">' + inner + '</button>'
+      : '<div class="gd-grp gd-other"><div>' + inner + '</div>' + two('cover', g.gid, 'אני מחליף/ה', 'לאשר החלפה') + '</div>';
+  }
+  function cards(title, list) { return list.length ? '<h4>' + title + '</h4>' + list.map(card).join('') : ''; }
+  function groupsHtml() {
+    var b = S.boot, own = b.groups.filter(function (g) { return g.mine || g.cover; }), rest = b.groups.filter(function (g) { return !g.mine && !g.cover; }), h = '';
+    var today = own.filter(function (g) { return g.day === b.day; }), other = own.filter(function (g) { return g.day !== b.day; });
+    h += cards('היום', today) + cards(today.length ? 'שאר הקבוצות שלי' : 'הקבוצות שלי', other);
+    if (b.me.guide && !own.length) h += '<div class="gd-card"><p>אין קבוצות רשומות על שמך.</p></div>';
+    if (b.me.all) h += cards(own.length ? 'כל שאר הקבוצות' : 'כל הקבוצות', rest);
+    S.alerts.forEach(function (a) {
+      h += '<div class="gd-card gd-note"><b>' + esc(a.icon) + ' ' + esc(a.title) + '</b><p>' + esc(a.sub) + '</p><button type="button" class="gd-b2" data-a="ack" data-id="' + esc(a.key) + '"' + off() + '>ראיתי</button></div>';
+    });
+    if (b.upcoming.length) h += '<div class="gd-card gd-note"><b>גיג בשבוע הקרוב</b>' + b.upcoming.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</div>';
+    if (b.missing.length) h += '<div class="gd-card gd-note"><b>חסרים לנו פרטים שלך</b><p>כדי שנוכל לעדכן אותך על גיגים.</p>' +
+      (b.missing.indexOf('טלפון') >= 0 ? '<label>טלפון<input type="tel" data-f="cPhone" autocomplete="tel" dir="ltr"></label>' : '') +
+      (b.missing.indexOf('מייל') >= 0 ? '<label>מייל<input type="email" data-f="cMail" autocomplete="email" dir="ltr"></label>' : '') +
+      '<button type="button" class="gd-b2" data-a="contact"' + off() + '>לשמור</button></div>';
+    if (!b.me.all && rest.length) h += '<button type="button" class="gd-fold" data-a="all" aria-expanded="' + S.all + '">' + (S.all ? '▾' : '◂') + ' החלפה של מנחה אחר</button>' +
+      (S.all ? '<p class="gd-dim">ההחלפה נרשמת על שמך ופתוחה עד סוף מחר.</p>' + rest.map(card).join('') : '');
+    return h;
+  }
+
+  function groupHtml() {
+    var h = '<button type="button" class="gd-back" data-a="back">→ חזרה לקבוצות</button>';
+    if (S.gState === 'loading') return h + loader('טוען את הקבוצה…');
+    if (S.gState === 'error') return h + failed(S.gErr, 'groupAgain');
+    var g = S.g, d = S.d, w = g.week;
+    h += '<div class="gd-card"><b class="gd-h">' + esc(g.name) + '</b><p class="gd-dim">' + esc(sub(g)) + '</p>' +
+      '<p>מפגש ' + w + (g.dates[w - 1] ? ' · ' + esc(g.dates[w - 1]) : '') + ' · ' + (mine().some(function (x) { return x.body.gid === g.gid && x.body.week === w; }) ? 'הדיווח עוד לא נשמר' : g.statuses[w - 1] ? 'דווח: ' + esc(g.statuses[w - 1]) : 'עוד לא דווח') + '</p>' +
+      (g.cover ? '<p class="gd-tagline">החלפה. השעות יירשמו על שמך.</p>' : '') +
+      (g.code ? '<div class="gd-code"><span>קוד Companion להיום</span><b dir="ltr">' + esc(g.code) + '</b>' + (g.codeNote ? '<span>' + esc(g.codeNote) + '</span>' : '') + '</div>' : '') + '</div>';
+    if (S.stale) h += '<div class="gd-stuck" role="alert"><b>הסימונים של ' + esc(g.dates[w - 1] || 'מפגש ' + w) + ' עוד לא נשמרו</b><span>' +
+      (S.newDate ? 'מאז היה מפגש חדש, ' + esc(S.newDate) + '. קודם מחליטים מה עושים עם הסימונים האלה.' : 'קודם מחליטים מה עושים איתם.') + '</span><div class="gd-row">' +
+      '<button type="button" class="gd-b2" data-a="save">לשמור ל-' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</button>' + two('staleDrop', '', 'לוותר על הסימונים', 'למחוק? עוד לחיצה') + '</div></div>';
+    if (table() && !g.late) return h + '<div class="gd-card gd-note"><b>המפגש הזה עוד לא היה</b><p>מדווחים עליו אחרי שהוא מתקיים.</p></div>' + (g.grid ? gridHtml() : '');
+    if (table()) return h + '<div class="gd-card gd-note"><b>' + esc(g.monthName) + ' עוד לא נסגר</b><p>' + (g.grid ? 'משלימים בטבלה את המפגשים של ' + esc(g.monthName) + ' שעוד לא דווחו.' : 'את המפגשים של ' + esc(g.monthName) + ' משלים המנחה של הקבוצה או מנהל החוגים.') +
+      ' מפגש של ' + esc(g.realMonth) + ' מדווחים אחרי ש' + esc(g.monthName) + ' נסגר: בבוקר, אחרי שכל הקבוצות דיווחו.</p></div>' + (g.grid && gridWeeks().length ? gridHtml() : '');
+    var here = g.players.filter(function (p) { return tick(p, w); }).length;
+    h += '<div class="gd-card"><div class="gd-hd"><b class="gd-h">מי הגיע</b><span>' + here + ' מתוך ' + g.players.length + '</span></div>';
+    if (!g.players.length) h += '<p>אין שחקנים בקבוצה.</p>';
+    g.players.forEach(function (p) {
+      var on = !!tick(p, w), n = str(d.notes[p.pid]), id = esc(p.pid);
+      h += '<div class="gd-pl"><div class="gd-pr"><button type="button" class="gd-t" role="checkbox" aria-checked="' + on + '" data-a="tick" data-id="' + id + '"' + (g.act && !S.stale ? '' : ' disabled') + '><i aria-hidden="true">' + (on ? '✓' : '') + '</i><span>' + esc(p.name) +
+        p.flags.map(function (f) { return ' <em>' + esc(f) + '</em>'; }).join('') + (p.trial ? ' <em class="new">ניסיון</em>' : '') + '</span></button>' +
+        (g.act && !S.stale ? '<button type="button" class="gd-n' + (n.trim() ? ' on' : '') + '" data-a="note" data-id="' + id + '" aria-expanded="' + !!S.notes[p.pid] + '">הערה</button>' : '') + '</div>';
+      if (S.notes[p.pid] && !S.stale) h += '<div class="gd-nb"><textarea data-f="n_' + id + '" maxlength="600" rows="2" aria-label="הערה על ' + esc(p.name) + '" placeholder="ההערה מגיעה למנהל החוגים">' + esc(n) + '</textarea>' +
+        (g.gone ? two('gone', p.pid, 'עזב את הקבוצה', 'להוציא מהקבוצה? עוד לחיצה', 'gd-b3') : '') + '</div>';
+      h += '</div>';
+    });
+    if (g.act && !S.stale) {
+      h += '<div class="gd-two"><label>מה היה<select data-f="status">' + STATUSES.map(function (s) { return opt(s, s, statusNow()); }).join('') + '</select></label>' +
+        '<label>משך<select data-f="hours">' + lengths(d.hours || g.len).map(function (n) { return opt(n, n === 0.5 ? 'חצי שעה' : n === 1 ? 'שעה' : n === 2 ? 'שעתיים' : n + ' שעות', d.hours || g.len); }).join('') + '</select></label></div>';
+      if (!g.mine && !g.cover && S.boot && S.boot.guides.length) h += '<label>מי העביר<select data-f="by">' + opt('', g.dm || 'המנחה של הקבוצה', d.by) +
+        S.boot.guides.filter(function (n) { return n !== g.dm; }).map(function (n) { return opt(n, n, d.by); }).join('') + '</select></label>';
+      h += '<button type="button" class="gd-b1" data-a="save">סיימתי, לשמור</button>' + (dirtySession() ? '<p class="gd-dim">הסימונים עוד לא נשמרו.</p>' : '');
+    }
+    h += '</div>';
+    if (g.grid && !S.stale && gridWeeks().length) h += '<button type="button" class="gd-fold" data-a="grid" aria-expanded="' + S.grid + '">' + (S.grid ? '▾' : '◂') + ' תיקון מפגשים אחרים בחודש</button>' + (S.grid ? gridHtml() : '');
+    return h;
+  }
+  function lengths(cur) {             // half an hour to five; a length of the group's own (1.75) is added
+    var l = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+    return (l.indexOf(cur) < 0 ? l.concat([cur]) : l).sort(function (a, b) { return a - b; });
+  }
+  function gridWeeks() {              // the other sessions of the month (all of them when the month ended); a week in which this group does not meet is not offered
+    var g = S.g, any = g.dates.some(Boolean);
+    return [1, 2, 3, 4, 5].filter(function (w) { return (w !== g.week || table()) && (!any || g.dates[w - 1]); });
+  }
+  function gridHtml() {
+    var g = S.g, ws = gridWeeks();
+    var h = '<div class="gd-card"><div class="gd-gw"><table class="gd-grid"><thead><tr><th scope="col">' + esc(g.monthName) + '</th>' + ws.map(function (w) { return '<th scope="col">' + esc(g.dates[w - 1] || w) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    g.players.forEach(function (p) {
+      h += '<tr><th scope="row">' + esc(p.name) + '</th>' + ws.map(function (w) {
+        var on = !!tick(p, w);
+        return '<td><button type="button" role="checkbox" aria-checked="' + on + '" aria-label="' + esc(p.name + ' ' + (g.dates[w - 1] || w)) + '"' + (ahead(w) ? ' disabled' : '') + ' data-a="cell" data-id="' + esc(p.pid + '|' + w) + '">' + (on ? '✓' : '') + '</button></td>';
+      }).join('') + '</tr>';
+    });
+    h += '</tbody></table></div>' + ws.map(function (w) {
+      var cur = has(S.d.gst, w) ? S.d.gst[w] : g.statuses[w - 1] || '';
+      return '<label class="gd-gs"><span>' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</span><select data-f="gst_' + w + '">' + opt('', 'לא דווח', cur) + STATUSES.filter(function (s) { return !ahead(w) || s !== STATUSES[0] || s === cur; }).map(function (s) { return opt(s, s, cur); }).join('') + '</select></label>';
+    }).join('');
+    return h + '<button type="button" class="gd-b1" data-a="saveGrid">לשמור את התיקונים</button></div>';
+  }
+
+  function hoursHtml() {
+    var r = S.hours, h = '';
+    if (!r) return S.err.hours ? failed(S.err.hours, 'part') : loader();
+    h += '<div class="gd-card"><b class="gd-h">שעון לאירוע, יום פעילות או וואן-שוט</b>';
+    if (r.open) h += '<p>משמרת פתוחה מ-' + esc(r.open.start) + ' · ' + esc(r.open.type) + (r.open.desc ? ' · ' + esc(r.open.desc) : '') + '</p><button type="button" class="gd-b1" data-a="clockOut"' + off() + '>יציאה</button>';
+    else h += '<div class="gd-two"><label>סוג<select data-f="ckType">' + CLOCK_TYPES.map(function (t) { return opt(t, t, ''); }).join('') + '</select></label><label>תיאור קצר<input type="text" data-f="ckDesc" maxlength="120"></label></div>' +
+      '<button type="button" class="gd-b1" data-a="clockIn"' + off() + '>כניסה</button><p class="gd-dim">השעון עובד רק עם קליטה. שעות של קבוצה נרשמות לבד עם הדיווח.</p>';
+    h += '</div><div class="gd-card"><div class="gd-hd"><b class="gd-h">' + esc(r.monthName) + '</b><span>' + esc(r.total) + ' שעות</span></div>';
+    if (!r.rows.length) h += '<p>אין רישומים עדיין.</p>';
+    r.rows.forEach(function (x) { h += '<div class="gd-hr"><div><b>' + esc(x.line1) + '</b><span>' + esc(x.line2) + '</span></div><b>' + esc(x.hoursStr) + '</b></div>'; });
+    return h + '</div>';
+  }
+
+  function gigsHtml() {
+    var r = S.gigs;
+    if (!r) return S.err.gigs ? failed(S.err.gigs, 'part') : loader();
+    var my = r.list.filter(function (g) { return g.mine; }), open = r.list.filter(function (g) { return !g.mine; }), m = r.skills.mine, h = '';
+    if (!r.list.length) h += '<div class="gd-card"><p>אין כרגע גיגים פתוחים.</p></div>';
+    if (my.length) h += '<h4>הגיגים שלי</h4>' + my.map(gig).join('');
+    if (open.length) h += '<h4>גיגים פתוחים</h4>' + open.map(gig).join('');
+    h += '<div class="gd-card"><div class="gd-hd"><b class="gd-h">הכישורים שלי לגיגים</b><button type="button" class="gd-b2" data-a="skEdit">' + (S.edit ? 'לסגור' : 'לערוך') + '</button></div>';
+    if (!S.edit) h += '<p>' + (m.length ? esc(m.join(' · ')) : 'עוד לא סומנו כישורים.') + '</p>';
+    else h += r.skills.all.map(function (s, i) { var c = s.indexOf(': '); return '<label class="gd-ck' + (c > 0 ? ' sub' : '') + '"><input type="checkbox" data-sk="' + i + '"' + (m.indexOf(s) >= 0 ? ' checked' : '') + '>' + esc(c > 0 ? s.slice(c + 2) : s) + '</label>'; }).join('') +
+      '<button type="button" class="gd-b1" data-a="skSave"' + off() + '>לשמור כישורים</button>';
+    return h + '</div>';
+  }
+  function gig(g) {
+    var urgent = g.prio === 'דחוף' && !g.mine;
+    var h = '<div class="gd-card' + (urgent ? ' gd-urgent' : '') + '"><b class="gd-h">' + esc(g.type + (g.name ? ' · ' + g.name : '')) + '</b>' + (urgent ? ' <i class="gd-tag bad">דחוף</i>' : '') +
+      '<p>' + esc((g.dateStr || 'בלי תאריך קבוע') + (g.from ? ' · ' + g.from + (g.to ? '-' + g.to : '') : '')) + '</p>';
+    if (g.loc) h += '<p><a target="_blank" rel="noopener" href="https://maps.google.com/?q=' + encodeURIComponent(g.loc) + '">📍 ' + esc(g.loc) + '</a></p>';
+    if (g.reqSk) h += '<p>כישורים נדרשים: ' + esc(g.reqSk) + '</p>';
+    if (g.req) h += '<p class="gd-pre">' + esc(g.req) + '</p>';
+    (g.links || []).forEach(function (l) { if (url(l.url)) h += '<p><a target="_blank" rel="noopener" href="' + esc(l.url) + '">📎 ' + esc(l.title) + '</a></p>'; });
+    h += '<p class="gd-dim">' + g.dms.length + ' מתוך ' + (+g.slots) + (g.dms.length ? ': ' + esc(g.dms.join(', ')) : '') + '</p>';
+    if (g.bonus) h += '<p class="gd-good">בונוס ₪' + (+g.bonus) + '</p>';
+    if (g.mine) h += g.canLeave ? two('gigLeave', g.id, 'לבטל השתתפות') :
+      '<a class="gd-b1" target="_blank" rel="noopener" href="https://wa.me/' + str(S.gigs.wa).replace(/\D/g, '') + '?text=' + encodeURIComponent('היי, לגבי הגיג ' + g.type + (g.name ? ' ' + g.name : '') + (g.dateStr ? ' בתאריך ' + g.dateStr : '') + ': אפשר לדבר?') + '">נשאר פחות משבוע. לדבר עם החנות</a>';
+    else if (g.ok) h += two('gigClaim', g.id, 'אני בפנים', g.req || g.reqSk ? 'קראתי את הדרישות, לאשר' : 'לאשר', 'gd-b1');
+    else h += '<p>חסר לך כישור שנדרש לגיג הזה.</p>' + (g.interested ? '<p class="gd-good">סומן שמעניינת אותך הכשרה.</p>' : '<button type="button" class="gd-b2" data-a="gigInterest" data-id="' + esc(g.id) + '"' + off() + '>מעניינת אותי הכשרה</button>');
+    return h + '</div>';
+  }
+  function linksHtml() {
+    var r = S.links, used = [], h = '<div class="gd-card">';
+    if (!r) return S.err.links ? failed(S.err.links, 'part') : loader();
+    r.list.forEach(function (l) { if (l.cat && used.indexOf(l.cat) < 0) used.push(l.cat); });
+    if (used.length) h += '<label>להציג<select data-f="cat">' + opt('', 'הכל', S.cat) + used.map(function (c) { return opt(c, c, S.cat); }).join('') + '</select></label>';
+    var list = r.list.filter(function (l) { return (!S.cat || l.cat === S.cat) && url(l.url); });
+    if (!list.length) h += '<p>אין קישורים עדיין.</p>';
+    list.forEach(function (l) { h += '<div class="gd-lk"><a target="_blank" rel="noopener" href="' + esc(l.url) + '">📎 ' + esc(l.title) + '</a>' + (l.cat || l.note ? '<span>' + esc([l.cat, l.note].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>'; });
+    h += '</div>';
+    if (S.boot.me.guide || S.boot.me.act) h += '<div class="gd-card"><b class="gd-h">קישור חדש לכל המנחים</b><label>כותרת<input type="text" data-f="lkT" maxlength="120"></label><label>כתובת<input type="url" data-f="lkU" dir="ltr" placeholder="https://"></label>' +
+      '<label>הערה<input type="text" data-f="lkN" maxlength="200"></label><label>קטגוריה<select data-f="lkC">' + opt('', 'בלי', '') + r.cats.map(function (c) { return opt(c, c, ''); }).join('') + '</select></label><button type="button" class="gd-b1" data-a="linkAdd"' + off() + '>להוסיף</button></div>';
+    return h;
+  }
+
+  /* ---------- presses ---------- */
+  function val(f) { var x = el.querySelector('[data-f="' + f + '"]'); return x ? x.value.trim() : ''; }
+  function player(pid) { return S.g.players.filter(function (p) { return p.pid === pid; })[0]; }
+  /** A tick turned over, in the session's marks or the month's; back to what the server has = no mark. */
+  function turn(bag, key, p, w) { if (far()) { refresh(); return; } var v = tick(p, w) ? 0 : 1; if (v === p.w[w - 1]) delete bag[key]; else bag[key] = v; dSave(); draw(); }
+  var DO = {
+    msgClose: function () { say(); draw(); },
+    tab: function (id) { S.tab = id; say(); if (id !== 'groups') { S[id] = null; loadPart(id); } draw(); },
+    boot: function () { loadBoot(); },
+    part: function () { loadPart(S.tab); draw(); },
+    all: function () { S.all = !S.all; draw(); },
+    group: function (id) { openGroup(id); },
+    groupAgain: function () { openGroup(S.gid); },
+    back: back,
+    grid: function () { S.grid = !S.grid; draw(); },
+    note: function (id) { S.notes[id] = !S.notes[id]; draw(); var t = el.querySelector('[data-f="n_' + id + '"]'); if (t) t.focus(); },
+    tick: function (id) { turn(S.d.t, id, player(id), S.g.week); },
+    cell: function (id) {             // a child was there = the session was held; without a status it stays "not reported" and the month cannot close
+      var k = id.split('|'), w = +k[1], p = player(k[0]);
+      if (!tick(p, w) && !far() && !(has(S.d.gst, w) ? S.d.gst[w] : S.g.statuses[w - 1])) S.d.gst[w] = STATUSES[0], S.d.auto[w] = 1;
+      turn(S.d.grid, id, p, w);
+      // the last tick taken back: the status goes with it, if the tap set it
+      if (S.g && S.d && S.d.auto[w] && !S.g.players.some(function (x) { return tick(x, w); })) { delete S.d.gst[w]; delete S.d.auto[w]; dSave(); draw(); }
+    },
+    staleDrop: function () { S.d = dNew(); dSave(); openGroup(S.gid); },
+    save: saveSession,
+    saveGrid: saveGrid,
+    sendNow: function () { tries = 0; send(); draw(); },
+    qAgain: function (id, force) {      // a new id: the refused one was closed with nothing written
+      qSet(id, function (x) { x.rid = rid(); x.state = 'wait'; x.code = ''; x.text = ''; if (force === true) x.body.force = true; return x; });
+      send(); draw();
+    },
+    qForce: function (id) { DO.qAgain(id, true); },
+    qDrop: function (id) { qSet(id, function () { return null; }); draw(); if (S.gid) openGroup(S.gid, true); },
+    cover: function (id) { act('cover', { gid: id }, function (r) { if (r.ok) openGroup(id); }); },
+    gone: function (id) { act('gone', { gid: S.g.gid, pid: id }, function (r) {
+      if (!r.ok || !S.g) return;
+      delete S.d.t[id]; delete S.d.notes[id]; delete S.notes[id];
+      S.g.players = S.g.players.filter(function (p) { return p.pid !== id; });
+      dSave(); draw();
+    }); },
+    ack: function (id) { act('alertAck', { key: id }, function (r) { if (r.ok) { S.alerts = S.alerts.filter(function (x) { return x.key !== id; }); say(); draw(); } }); },
+    contact: function () { act('contact', { phone: val('cPhone'), mail: val('cMail') }, function (r) { if (r.ok) loadBoot(true); }); },
+    clockIn: function () { act('clockIn', { type: val('ckType'), desc: val('ckDesc') }, function () { loadPart('hours'); }); },
+    clockOut: function () { act('clockOut', {}, function () { loadPart('hours'); }); },
+    gigClaim: function (id) { act('gigClaim', { id: id }, function () { loadPart('gigs'); }); },
+    gigLeave: function (id) { act('gigLeave', { id: id }, function () { loadPart('gigs'); }); },
+    gigInterest: function (id) { act('gigInterest', { id: id }, function () { loadPart('gigs'); }); },
+    skEdit: function () { S.edit = !S.edit; S.forget = true; draw(); },
+    skSave: function () {
+      var out = [];
+      el.querySelectorAll('[data-sk]').forEach(function (c) { if (c.checked) out.push(S.gigs.skills.all[+c.getAttribute('data-sk')]); });
+      act('skills', { list: out }, function (r) { if (r.ok) { S.edit = false; loadPart('gigs'); } });
+    },
+    linkAdd: function () {
+      if (!val('lkT') || !val('lkU')) { say(false, 'חסרות כותרת או כתובת.'); draw(); scrollUp(); return; }
+      act('linkAdd', { title: val('lkT'), url: val('lkU'), note: val('lkN'), cat: val('lkC') }, function (r) { if (r.ok) loadPart('links'); });
+    }
+  };
+  function onClick(e) {
+    var b = e.target.closest ? e.target.closest('[data-a]') : null;
+    if (!b || !el.contains(b) || b.disabled || (Date.now() < deafTill && deafTill - Date.now() < 400)) return;
+    var a = b.getAttribute('data-a'), id = b.getAttribute('data-id') || '', key = a + '|' + id;
+    if (b.getAttribute('data-two') && armed !== key) {
+      armed = key; draw();
+      setTimeout(function () { if (armed === key) { armed = null; draw(); } }, 4000);
+      return;
+    }
+    armed = null;
+    if (has(DO, a)) DO[a](id);
+  }
+  function onInput(e) {
+    var f = e.target.getAttribute && e.target.getAttribute('data-f'), v = e.target.value;
+    if (f === 'cat') { S.cat = v; draw(); return; }
+    if (!f || !S.g || !S.d) return;
+    if (f === 'status') S.d.status = v;
+    else if (f === 'hours') S.d.hours = +v;
+    else if (f === 'by') S.d.by = v;
+    else if (f.indexOf('gst_') === 0) { S.d.gst[f.slice(4)] = v; delete S.d.auto[f.slice(4)]; }
+    else if (f.indexOf('n_') === 0) S.d.notes[f.slice(2)] = v;
+    dSave();
+  }
+  function onPop() { if (el && S.gid) closeGroup(); }
+  function wake() { if (el && !document.hidden) { tries = 0; refresh(); send(); } }
+
+  /* ---------- the door for the app ---------- */
+  root.FreakGuides = {
+    version: '1.0',
+    mount: function (element, o) {
+      if (el) this.reset();
+      el = element; host = o || {};
+      el.addEventListener('click', onClick);
+      el.addEventListener('input', onInput);
+      root.addEventListener('online', wake);
+      root.addEventListener('popstate', onPop);
+      document.addEventListener('visibilitychange', wake);
+      tellHost();
+      send();
+    },
+    prepare: function () { if (el) getPass().catch(function () {}); },
+    open: function () {
+      if (!el) return;
+      if (!S.gid) { loadBoot(!!S.boot); if (S.tab !== 'groups') loadPart(S.tab); }
+      else { draw(); refresh(); }
+      send();
+    },
+    reset: function () {
+      gen++; clearTimeout(timer); sending = false; pass = null; passing = null; armed = null; tries = 0; S = fresh();
+      if (el) {
+        el.removeEventListener('click', onClick); el.removeEventListener('input', onInput); el.innerHTML = '';
+        root.removeEventListener('online', wake); root.removeEventListener('popstate', onPop); document.removeEventListener('visibilitychange', wake);
+      }
+      el = null; host = {};
+    },
+    waiting: waiting,
+    unsaved: function () { return dirty(); }
+  };
+})(window);

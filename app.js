@@ -71,6 +71,12 @@ function appSid() {
     return typeof s === 'string' && /^[A-Za-z0-9_-]{40,64}$/.test(s) ? s : '';
   } catch (e) { return ''; }
 }
+/** The first name the app keeps for whoever is signed in there ('' = nobody, or no name): so the button says who will enter. */
+function appName() {
+  if (!appSid()) return '';
+  try { var m = JSON.parse(window.localStorage.getItem('freak_app_me') || 'null'); return m && typeof m.name === 'string' ? m.name.trim().slice(0, 24) : ''; } catch (e) { return ''; }
+}
+function appEnterText() { var n = appName(); return APP_ENTER_TEXT + (n ? ' · ' + n : ''); }
 function appOutNow() { try { return window.localStorage.getItem(APP_OUT_STORE) || ''; } catch (e) { return ''; } }
 /** After "התנתק מהמכשיר הזה" (or a cancelled link) the same app session enters only by a press; a new sign-in to the app enters by itself again.
  *  Called after the key left: a phone whose storage is full has just that much room again. */
@@ -131,7 +137,7 @@ function appEnterTap() {
   var btn = document.getElementById('btnAppEnter'), msg = document.getElementById('loginValidationMsg');
   if (btn) { btn.disabled = true; btn.textContent = 'נכנסים…'; }
   enterFromApp().then(function (r) {
-    if (btn) { btn.disabled = false; btn.textContent = APP_ENTER_TEXT; }
+    if (btn) { btn.disabled = false; btn.textContent = appEnterText(); }
     if (r.ok || r.code === 'has_key') { hideLinksOnlyNotice(); boot(); return; }
     if (r.code === 'signed_out') { window.location.href = APP_PAGE; return; }
     if (msg) {
@@ -440,9 +446,24 @@ function performLogin(empId, me) {
   // S-TSK (20/10, tasks.js): the tasks of the previous person leave; this person's presses that did not get an answer come back from the
   // phone's storage and go; the tab's screen is read in the background (the badge)
   if (typeof tasksReset === 'function') { tasksReset(); tskQLoad(); tasksPrefetch(); }
+  guidesMount();
   loadMyShifts();
   loadOpenSwaps();
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
+}
+
+/** The guides' tab (21/12, guides.js): only for a person the server marks, entered with a personal key, once the groups are connected (init: guides). */
+function guidesMount() {
+  var has = !!INITIAL_DATA.guides && !!KEY && !!window.FreakGuides, nav = document.getElementById('navGuides');
+  if (nav) nav.style.display = has ? '' : 'none';
+  if (window.FreakGuides) window.FreakGuides.reset();
+  if (!has) return;
+  window.FreakGuides.mount(document.getElementById('guidesRoot'), {
+    owner: clockOwner(),
+    getPass: function () { return api('guidePass', {}, { post: true }); },
+    onWaiting: function (n) { var b = document.getElementById('guidesBadge'); if (b) { b.textContent = n || ''; b.style.display = n ? 'inline-block' : 'none'; } }
+  });
+  window.FreakGuides.prepare();
 }
 
 function doLogout(sure) {
@@ -468,6 +489,15 @@ function doLogout(sure) {
       false, 'להתנתק בכל זאת', function () { doLogout(true); });
     return;
   }
+  // 21/12: the same for the guides' reports that were not sent, and for marks on a group that were not saved
+  if (sure !== true && window.FreakGuides && (window.FreakGuides.waiting() || window.FreakGuides.unsaved())) {
+    openAppModal('⏳ דיווח של חוג שלא נשלח', 'יש דיווח נוכחות של חוג שעוד לא נשלח או לא נשמר.\nאם מתנתקים עכשיו הוא לא נשלח: הוא נשאר בטלפון הזה, ' +
+      'וממשיך כשנכנסים שוב באותו שם בטלפון הזה.', false, 'להתנתק בכל זאת', function () { doLogout(true); });
+    return;
+  }
+  if (window.FreakGuides) window.FreakGuides.reset();
+  var navGuidesOut = document.getElementById('navGuides');
+  if (navGuidesOut) navGuidesOut.style.display = 'none';
   mgrForgetStored();   // stage 7: the stored screen and the unsent build plan carry the key in their names - they go before the key does
   // בקישור אישי: המפתח יורד מהמכשיר, והמסך חוזר להודעת הקישור עם הדבקה (טלפון משותף)
   var hadKey = !!KEY;
@@ -507,7 +537,7 @@ function doLogout(sure) {
   document.getElementById('mainScreen').style.display = 'none';
   document.getElementById('loginScreen').style.display = 'block';
   document.getElementById('userSelect').value = '';
-  if (hadKey || INITIAL_DATA.linksOnly) showLinksOnlyNotice(false);
+  if (hadKey || INITIAL_DATA.linksOnly) showLinksOnlyNotice(false, true);
 }
 
 function switchTab(tabId) {
@@ -522,6 +552,7 @@ function switchTab(tabId) {
   if (tabId === 'tabWeek') loadWeekBoard();
   if (tabId === 'tabSkills') loadMySkills();
   if (tabId === 'tabManager') openManagerTab();   // stage 7: the last answers at once, the fresh ones behind them
+  if (tabId === 'tabGuides' && window.FreakGuides) window.FreakGuides.open();   // 21/12, guides.js
   if (tabId === 'tabTasks' && typeof tasksOpen === 'function') tasksOpen();   // S-TSK (20/10, tasks.js): the daily tasks
   clockTimersSync();   // stage 10: the clock's minutes tick only while "המשמרות שלי" is in view
   if (tabId === 'tabMyShifts') clockTickRun();
@@ -6195,6 +6226,9 @@ function renderWeekBoard(res) {
   renderWeekList(container, res, weekView() === 'table');
 }
 
+/** "16:00-22:00" stays on one line. Takes text that went through esc() already. */
+function hoursWhole(html) { return String(html).replace(/\d{1,2}:\d{2}\s?[-–]\s?\d{1,2}:\d{2}/g, '<span class="hrs">$&</span>'); }
+
 function renderWeekList(container, res, tableMissing) {
       container.innerHTML = boardNoticeHtml(res.board, 'week') + (tableMissing
         ? '<div class="empty-state">הטבלה לא נטענה' + (res.table && res.table.error ? ' (' + esc(res.table.error) + ')' : '') + ' — מוצג לפי ימים.</div>' : '');
@@ -6222,7 +6256,7 @@ function renderWeekList(container, res, tableMissing) {
           var row = document.createElement('div');
           row.className = 'wk-row' + (e.isMine ? ' mine' : '') + (e.unstaffed ? ' open' : '');
           row.innerHTML =
-            '<span class="wk-lbl">' + esc(e.label) + '</span>' +
+            '<span class="wk-lbl">' + hoursWhole(esc(e.label)) + '</span>' +
             '<span class="wk-val">' + esc(e.value) + '</span>';
           box.appendChild(row);
         });
@@ -6822,7 +6856,7 @@ function triggerShiftSwapPrompt(shift) {
   );
 }
 
-function showLinksOnlyNotice(invalid) {
+function showLinksOnlyNotice(invalid, signedOut) {
   // הסלקט והתווית שלו יורדים, ההודעה נשארת. הסתרת הקבוצה כולה (עד 09/10) הסתירה גם את ההודעה —
   // הקישור הכללי הציג רק כותרת, בלי "הכניסה דרך הקישור האישי" (נמדד בהעברה ל-PWA).
   var sel = document.getElementById('userSelect');
@@ -6832,16 +6866,24 @@ function showLinksOnlyNotice(invalid) {
   var btn = document.getElementById('btnLogin');
   if (btn) btn.style.display = 'none';
   var msg = document.getElementById('loginValidationMsg');
-  msg.textContent = invalid ? '⚠️ הקישור הזה אינו תקף — בקש מהמנהל קישור חדש, והדבק אותו כאן.'
-                            : '🔗 הכניסה לפורטל היא דרך הקישור האישי שקיבלת מהמנהל. אפשר להדביק אותו כאן:';
-  msg.style.display = 'block';
+  // p29: the server says the app's sign-in is connected to the schedule (an older server, or one not connected, says nothing: no button)
+  var on = !!INITIAL_DATA && INITIAL_DATA.appEntry === true, stay = on && signedOut === true && !!appSid(), n = appName();
+  var hint = document.getElementById('loginHint');
+  if (hint) hint.textContent = on ? 'נכנסים בכפתור, או בקישור האישי שקיבלת מהמנהל.' : 'נכנסים בקישור האישי.';   // there is no list of names here
+  msg.textContent = invalid ? (on ? '⚠️ הקישור הזה אינו תקף. אפשר להיכנס בכפתור, או לבקש מהמנהל קישור חדש ולהדביק אותו כאן.'
+                                  : '⚠️ הקישור הזה אינו תקף — בקש מהמנהל קישור חדש, והדבק אותו כאן.')
+                  : stay ? 'יצאת מהסידור. במכשיר הזה עדיין מחוברים ל-FREAK צוות' + (n ? ' (' + n + ')' : '') + '. בטלפון משותף יוצאים גם משם.'
+                  : on ? '' : '🔗 הכניסה לפורטל היא דרך הקישור האישי שקיבלת מהמנהל. אפשר להדביק אותו כאן:';
+  msg.style.display = msg.textContent ? 'block' : 'none';
+  msg.style.color = on && !invalid ? 'var(--text)' : '';
   // אייפון: אפליקציה שנוספה למסך הבית נפתחת באחסון נפרד, בלי המפתח שנשמר בדפדפן. הדבקת הקישור פעם אחת
   // שומרת אותו גם שם (ביקורת ה-PWA, 09/10).
   var box = document.getElementById('pasteBox');
   if (box) box.style.display = 'block';
-  // p29: the server says the app's sign-in is connected to the schedule (an older server, or one not connected, says nothing: no button)
   var app = document.getElementById('btnAppEnter');
-  if (app) { app.textContent = APP_ENTER_TEXT; app.style.display = INITIAL_DATA && INITIAL_DATA.appEntry === true ? '' : 'none'; }
+  if (app) { app.textContent = appEnterText(); app.style.display = on ? '' : 'none'; }
+  var paste = document.getElementById('btnPasteLogin');
+  if (paste) paste.className = on ? 'btn btn-secondary' : 'btn';   // one main button on the card
 }
 
 /** Before a second start in the same page (the app's sign-in gave a key): the card goes back to "connecting". */
