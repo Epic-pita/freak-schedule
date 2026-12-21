@@ -97,14 +97,14 @@ async function enterFromApp() {
   // A press on the button lifts the mark before anything is asked. So a mark that is there when an answer comes back is always a sign-out that
   // happened meanwhile, also one of the same session, whose mark looks the same.
   try { window.localStorage.removeItem(APP_OUT_STORE); } catch (e) {}
-  var ans = null, gen = loginGen;
-  // Asked after every answer: a link that was opened, someone who signed out (here or in another tab), another session in the app: the answer is
+  var ans = null;
+  // Asked after every answer: a link that was opened, someone who signed out (here or in another tab: the mark, or the session gone), another session in the app: the answer is
   // about a moment that passed, and nothing is stored from it.
   function moved() {
     if (KEY) return 'has_key';
     var kept = storedKey();
     if (/^[0-9a-fA-F]{32}$/.test(kept)) { KEY = keySeen = kept; return 'has_key'; }      // another tab signed in meanwhile
-    return gen !== loginGen || appSid() !== sid || appOutNow() ? 'moved' : '';
+    return appSid() !== sid || appOutNow() ? 'moved' : '';
   }
   for (var i = 0; i < 3; i++) {                  // Google sometimes hands a POST over as a GET: the same question again
     try {
