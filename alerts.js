@@ -255,20 +255,32 @@ function alrBox() {
 }
 
 /* ---- the alerts of a closed app (./push/) ---- */
-/** Nobody is signed in on this phone: it forgets the push address and its token at once, so the next person never gets the last one's alerts. */
+/** Nobody is signed in on this phone, or somebody else than the one who switched it on: it forgets the push address and its token at once, so the next
+ *  person never gets the last one's alerts. The owner is the print of the key that push-page.js keeps (owner() there). */
 function alrPushForget() {
   try {
-    if (alrOn() || KEY || storedKey() || window.localStorage.getItem('freak_push_on') !== '1') return;
-    var folder = new URL('./push/', window.location.href), o = window.indexedDB.open('freak-push:' + folder.pathname, 1);
+    if (window.localStorage.getItem('freak_push_on') !== '1') return;
+    var key = KEY || storedKey(), folder = new URL('./push/', window.location.href), o = window.indexedDB.open('freak-push:' + folder.pathname, 1);
     o.onupgradeneeded = function () { o.result.createObjectStore('kv'); };
-    o.onsuccess = function () {
+    var clear = function () {
       var t = o.result.transaction('kv', 'readwrite');
       t.objectStore('kv').clear();
       t.oncomplete = function () { o.result.close(); try { window.localStorage.removeItem('freak_push_on'); } catch (e) {} };
+      drop();
     };
-    navigator.serviceWorker.getRegistration(folder.href).then(function (r) {   // the app's own worker answers here too when the page's is not there
+    o.onsuccess = function () {
+      if (!key) { clear(); return; }
+      var t = o.result.transaction('kv', 'readonly'), r = t.objectStore('kv').get('owner');
+      t.oncomplete = function () {
+        crypto.subtle.digest('SHA-256', new TextEncoder().encode('owner:' + key)).then(function (d) {
+          var me = btoa(String.fromCharCode.apply(null, new Uint8Array(d))).replace(/\+/g, '-').replace(/\//g, '_').slice(0, 22);
+          if (r.result === me) o.result.close(); else clear();
+        }).catch(function () { o.result.close(); });
+      };
+    };
+    var drop = function () { navigator.serviceWorker.getRegistration(folder.href).then(function (r) {   // the app's own worker answers here too when the page's is not there
       return r && r.scope === folder.href ? r.pushManager.getSubscription() : null;
-    }).then(function (s) { return s && s.unsubscribe(); }).catch(function () {});
+    }).then(function (s) { return s && s.unsubscribe(); }).catch(function () {}); };
   } catch (e) {}
 }
 
