@@ -1,0 +1,280 @@
+/**
+ * FREAK TLV — the schedule app · the alerts strip (22/12/2026, STF-22 / APP-07)
+ *
+ * An alert that every person on shift confirms on the own screen: a red strip under the app's top bar, on every tab, with "ראיתי". A manager also sees
+ * who has not seen it yet. The server is 39_Alerts.gs (GET alertsMe, POST alertSeen — 18_StaffApi.gs).
+ *
+ * Loaded after tasks.js (index.html). Uses api(), esc(), clockTapId(), clockOwner(), clockNowText(), AppState and loginGen of app.js. It starts itself:
+ * app.js does not know it. A login or a logout is seen by loginGen within a second; the strip sits inside #mainScreen, so a logout hides it at once.
+ *
+ * Rules kept here:
+ * - A press is written to the phone's storage BEFORE it is sent (freak_alerts_queue, per person by an identity hash, never the key) and leaves it only on
+ *   the server's answer. It goes again every minute and when the network is back, with the same tap id. One person's press is never sent for another.
+ * - A read that failed is said; the last list stays. "No alerts" is only what the server answered.
+ * - Everything from the server goes through esc(); a button carries only an id of the server's own pattern; no inline handler.
+ * - Every localStorage access is inside try/catch; no alert / confirm / prompt. Nothing is sent to anyone.
+ */
+
+var ALR_PUSH_PAGE = false;    // P-03-push turns it on: the line that leads to ./push/
+var ALR_Q_KEY = 'freak_alerts_queue';
+var ALR_EVERY_MS = 60000;     // an open screen reads again, and a press that waits goes again
+var ALR_WATCH_MS = 1000;      // how fast a login is noticed (no network)
+var ALR_DONE_MS = 3000;       // "✓ נרשם שראית" stays this long
+var ALR_SHOW = 3;             // alerts to confirm on the strip at once; the rest are counted
+var ALR_ID_RE = /^[A-Za-z0-9:_-]{3,90}$/;
+var ALR_TAP_RE = /^[A-Za-z0-9-]{8,40}$/;
+var ALR_LINK_RE = /^\/(freak-pos|freak-schedule)\/[A-Za-z0-9\/_.?=&-]{0,190}$/;
+
+var alrGen = -1;       // the login the state below belongs to
+var alrList = [];      // the last answer's alerts (memory only)
+var alrNotes = [];
+var alrOkAt = '';      // the phone's HH:mm of the last answer ('' = none in this login)
+var alrFail = false;   // the last read failed
+var alrReading = false;
+var alrSeq = 0;        // only the latest read is taken
+var alrSending = '';   // the tap id on its way
+var alrDone = {};      // alert id → until when "✓ נרשם שראית" is shown
+var alrKnown = null;   // the ids to confirm of the last answer (null = no answer yet: the first read never vibrates)
+var alrFold = false;
+var alrMem = {};       // owner → presses the phone's storage refused to keep
+var alrHtml = '';
+
+function alrStr(v) { return String(v == null ? '' : v); }
+function alrOn() { return !!AppState.currentUserId; }
+
+/* ---- the presses on the phone ---- */
+function alrStore() {
+  var o = null;
+  try { o = JSON.parse(window.localStorage.getItem(ALR_Q_KEY) || 'null'); } catch (e) { o = null; }
+  if (!o || typeof o !== 'object' || o.v !== 1) o = { v: 1 };
+  ['byOwner', 'refused'].forEach(function (k) { if (!o[k] || typeof o[k] !== 'object' || Array.isArray(o[k])) o[k] = {}; });
+  return o;
+}
+function alrItems(a) {
+  return (Array.isArray(a) ? a : []).filter(function (x) { return x && typeof x === 'object' && ALR_TAP_RE.test(alrStr(x.tapId)) && ALR_ID_RE.test(alrStr(x.id)); });
+}
+/** This person's presses that wait, the oldest first: the storage, and what it refused to keep. */
+function alrQueue() {
+  var me = clockOwner(), q = alrItems(alrStore().byOwner[me]);
+  return q.concat((alrMem[me] || []).filter(function (x) { return !q.some(function (y) { return y.tapId === x.tapId; }); }));
+}
+/** Change one person's list (byOwner / refused) in a fresh copy of the store. Returns false when the phone did not keep it. */
+function alrChange(kind, fn) {
+  var me = clockOwner(), o = alrStore(), list = fn(alrItems(o[kind][me]));
+  if (list.length) o[kind][me] = list; else delete o[kind][me];
+  try {
+    var raw = JSON.stringify(o);
+    window.localStorage.setItem(ALR_Q_KEY, raw);
+    return window.localStorage.getItem(ALR_Q_KEY) === raw;
+  } catch (e) { return false; }
+}
+function alrPut(it) {
+  var other = function (x) { return x.tapId !== it.tapId; }, me = clockOwner(), mem = (alrMem[me] || []).filter(other);
+  if (!alrChange('byOwner', function (l) { var at = l.findIndex(function (x) { return x.tapId === it.tapId; }); if (at === -1) l.push(it); else l[at] = it; return l; })) mem.push(it);
+  alrMem[me] = mem;
+}
+function alrDrop(tapId) {
+  var other = function (x) { return x.tapId !== tapId; }, me = clockOwner();
+  alrMem[me] = (alrMem[me] || []).filter(other);
+  alrChange('byOwner', function (l) { return l.filter(other); });
+}
+
+/* ---- "ראיתי" ---- */
+function alrSeen(id) {
+  if (!alrOn() || !alrList.some(function (a) { return a.id === id && a.mine === 'must'; })) return;
+  if (alrQueue().some(function (x) { return x.id === id; })) return;   // the first tap is already on its way
+  var a = alrList.filter(function (x) { return x.id === id; })[0];
+  alrPut({ tapId: clockTapId(), id: id, title: alrStr(a.title).slice(0, 140), deviceAt: clockNowText(), nextAt: 0, why: '' });
+  alrRender();
+  alrSend();
+}
+/** The first press that may go now, one at a time. */
+function alrSend() {
+  if (alrSending || !alrOn()) return;
+  var it = alrQueue().filter(function (x) { return !(Number(x.nextAt) > Date.now()); })[0];
+  if (!it) return;
+  var gen = loginGen;
+  alrSending = it.tapId;
+  alrRender();
+  api('alertSeen', { id: it.id, tapId: it.tapId, deviceAt: it.deviceAt }, { post: true }).then(function (res) {
+    if (gen !== loginGen) return;   // a logout meanwhile: the press stays stored, under its person
+    alrSending = '';
+    alrAnswer(it, res || {});
+  });
+}
+function alrAnswer(it, res) {
+  if (res.success) {
+    alrDrop(it.tapId);
+    alrDone[it.id] = Date.now() + ALR_DONE_MS;
+    alrList.forEach(function (a) { if (a.id === it.id) a.mine = 'seen'; });
+    setTimeout(alrRender, ALR_DONE_MS + 50);
+    alrSeq++;                       // a read that left before this answer is older than it
+    alrReading = false;
+    alrTake(res);
+  } else if (res.transport || res.retry || /^פעולה לא מוכרת/.test(alrStr(res.error))) {   // no answer, busy, or a server older than this phone: it waits
+    it.nextAt = Date.now() + ALR_EVERY_MS - 1000;
+    it.why = res.transport ? 'net' : 'retry';
+    alrPut(it);
+  } else {
+    alrDrop(it.tapId);
+    alrChange('refused', function (l) { l.push({ tapId: it.tapId, id: it.id, title: it.title, error: alrStr(res.error).slice(0, 200) }); return l.slice(-10); });
+    alrLoad();
+  }
+  alrRender();
+  alrSend();
+}
+/** "הבנתי" on a refused press. */
+function alrOk(tapId) {
+  alrChange('refused', function (l) { return l.filter(function (x) { return x.tapId !== tapId; }); });
+  alrRender();
+}
+
+/* ---- reading ---- */
+function alrLoad() {
+  if (!alrOn() || document.hidden || alrReading) return;
+  var gen = loginGen, seq = ++alrSeq;
+  alrReading = true;
+  api('alertsMe').then(function (res) {
+    if (gen !== loginGen || seq !== alrSeq) return;
+    alrReading = false;
+    res = res || {};
+    if (res.success) alrTake(res);
+    else if (/^פעולה לא מוכרת/.test(alrStr(res.error))) { alrList = []; alrNotes = []; alrFail = false; alrOkAt = ''; }   // the server has no alerts (an undo): no strip
+    else { alrFail = true; if (!res.transport && !res.retry) { alrList = []; alrNotes = []; } }   // refused is not a lost connection: nothing stays on the screen
+    alrRender();
+  });
+}
+function alrTake(res) {
+  if (!Array.isArray(res.alerts)) { alrFail = true; return; }
+  alrList = res.alerts.filter(function (a) { return a && typeof a === 'object' && ALR_ID_RE.test(alrStr(a.id)); });
+  alrNotes = Array.isArray(res.notes) ? res.notes : [];
+  alrFail = false;
+  alrOkAt = clockNowText().slice(11, 16);
+  var must = {}, fresh = false;
+  alrList.forEach(function (a) { if (a.mine === 'must') { must[a.id] = true; if (alrKnown && !alrKnown[a.id]) fresh = true; } });
+  alrKnown = must;
+  if (fresh) try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}
+}
+
+/* ---- the strip ---- */
+function alrTeam(a) {
+  var t = a.team;
+  if (!t) return '';
+  if (t.of === null) return 'ראו ' + Number(t.seen);
+  if (!t.of) return 'לפי הסידור אין היום מי שצריך לאשר';
+  if (Number(t.seen) >= Number(t.of)) return 'כולם ראו';
+  return 'ראו ' + Number(t.seen) + ' מתוך ' + Number(t.of) + (a.open === false ? '. ההתראה נסגרה' : '. עוד לא: ' + (t.missing || []).map(alrStr).join(', '));
+}
+function alrLine(cls, text) { return text ? '<div class="' + cls + '">' + esc(text) + '</div>' : ''; }
+function alrRow(o) {
+  var busy = o.item && alrSending === o.item.tapId, h = '<div class="alr-row' + (o.done ? ' ok' : '') + '"><div class="alr-t">🔔 <bdi>' + esc(o.title) + '</bdi></div>';
+  if (o.a && o.a.unknownShift) h += alrLine('alr-s', 'לא ידוע מי במשמרת היום, לכן זה מופיע אצל כולם.');
+  if (o.a) h += alrLine('alr-s', alrTeam(o.a));
+  if (o.done) h += alrLine('alr-m', '✓ נרשם שראית');
+  else if (o.item) h += alrLine('alr-m', !busy && o.item.why === 'net' ? 'אין קליטה. האישור יישלח לבד כשהקליטה תחזור.'
+                                      : !busy && o.item.why ? 'האישור עוד לא נרשם. הוא יישלח שוב לבד בעוד דקה.' : 'נשלח…');
+  else {
+    h += '<div class="alr-acts"><button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
+         (ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
+  }
+  return h + '</div>';
+}
+function alrRender() {
+  var box = alrBox();
+  if (!box) return;
+  var h = '', now = Date.now(), rows = [], shown = {};
+  if (alrOn()) {
+    var q = alrQueue();
+    alrList.forEach(function (a) {
+      var it = q.filter(function (x) { return x.id === a.id; })[0], done = Number(alrDone[a.id]) > now;
+      if (a.mine === 'must' || done) rows.push({ a: a, title: a.title, item: a.mine === 'must' ? it : null, done: done && a.mine !== 'must' });
+    });
+    // a press that waits and is not in the list (the app was opened again with no signal, or the alert closed meanwhile)
+    q.forEach(function (x) { if (!alrList.some(function (a) { return a.id === x.id; })) rows.push({ title: x.title, item: x }); });
+    var more = rows.length - ALR_SHOW;
+    rows = rows.slice(0, ALR_SHOW);
+    rows.forEach(function (r) { if (r.a) shown[r.a.id] = true; });
+    alrItems(alrStore().refused[clockOwner()]).forEach(function (r) {
+      h += '<div class="alr-row"><div class="alr-t">🔔 <bdi>' + esc(r.title) + '</bdi></div>' + alrLine('alr-m', r.error) +
+           '<div class="alr-acts"><button type="button" data-alr="ok" data-id="' + esc(r.tapId) + '">הבנתי</button></div></div>';
+    });
+    h += rows.map(alrRow).join('');
+    if (more > 0) h += alrLine('alr-more', more === 1 ? 'ועוד התראה אחת אחרי אלה' : 'ועוד ' + more + ' התראות אחרי אלה');
+    if (alrFail) h += alrLine('alr-old', alrOkAt ? 'ההתראות לא התעדכנו מאז ' + alrOkAt : 'ההתראות לא נקראו. ננסה שוב בעוד דקה.');
+    h += alrFoldHtml(shown);
+    if (h) h += '<button type="button" class="alr-q" data-alr="help" aria-label="עזרה: התראות">?</button>';
+  }
+  if (h === alrHtml) return;   // nothing changed: a finger on the button, an open fold and a screen reader are left alone
+  alrHtml = h;
+  box.innerHTML = h;
+}
+/** "התראות של היום": what is not on the strip now, for a manager; and the line to the alerts of a closed app, for everyone, once that page exists. */
+function alrFoldHtml(shown) {
+  var mgr = alrNotes.length > 0 || alrList.some(function (a) { return !!a.team; });
+  var rest = mgr ? alrList.filter(function (a) { return !shown[a.id]; }) : [];
+  if (!rest.length && !(mgr && alrNotes.length) && !ALR_PUSH_PAGE) return '';
+  return '<details class="alr-fold"' + (alrFold ? ' open' : '') + '><summary>התראות של היום' + (rest.length ? ' · ' + rest.length : '') + '</summary>' +
+    rest.map(function (a) {
+      return '<div class="alr-old1"><bdi>' + esc(a.title) + '</bdi>' + alrLine('alr-s', [alrStr(a.at).slice(11, 16), a.mine === 'seen' ? 'ראית ב-' + alrStr(a.seenAt).slice(11, 16) : '', alrTeam(a)]
+        .filter(Boolean).join(' · ')) + '</div>';
+    }).join('') +
+    alrNotes.map(function (n) { return alrLine('alr-s', n); }).join('') +
+    (ALR_PUSH_PAGE ? '<a class="alr-push" href="./push/">🔔 התראות גם כשהאפליקציה סגורה</a>' : '') + '</details>';
+}
+/** The strip's place: the first thing inside #mainScreen, made once with its style. */
+function alrBox() {
+  var box = document.getElementById('alrBox'), main = document.getElementById('mainScreen');
+  if (box || !main) return box;
+  var st = document.createElement('style');
+  st.textContent = '#alrBox{position:relative;max-width:600px;margin:0 auto;padding:0 16px;font-size:15px;line-height:1.45}#alrBox:empty{display:none}#alrBox bdi{overflow-wrap:anywhere}' +
+    '.alr-row{margin-top:10px;padding:12px 14px;border-radius:12px;background:#991b1b;border:1px solid #f87171;color:#fff}.alr-row.ok{background:#065f46;border-color:#34d399}' +
+    '.alr-t{font-size:16px;font-weight:700}.alr-s{font-size:14px;margin-top:4px}.alr-m{margin-top:8px;font-weight:700}.alr-acts{display:flex;gap:10px;margin-top:10px}' +
+    '.alr-acts button,.alr-acts a{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid #fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}' +
+    '.alr-acts button{background:#fff;color:#7f1d1d}.alr-acts a{background:none;color:#fff}.alr-more,.alr-old{margin-top:8px;color:var(--warning)}' +
+    '.alr-fold{margin-top:10px;padding:0 12px;border-radius:10px;background:var(--card-bg);border:1px solid var(--border)}.alr-fold summary{padding:12px 0;font-weight:700;cursor:pointer}' +
+    '.alr-old1{padding:9px 0;border-top:1px solid var(--border)}.alr-fold .alr-s{color:var(--text-muted)}.alr-fold>.alr-s{padding:8px 0;border-top:1px solid var(--border)}' +
+    '.alr-push{display:flex;align-items:center;min-height:48px;border-top:1px solid var(--border);color:var(--info)}' +
+    '.alr-q{position:absolute;top:11px;inset-inline-end:20px;width:44px;height:44px;border-radius:50%;border:1px solid var(--border);background:var(--card-inner);color:var(--info);font-size:16px;font-weight:800;cursor:pointer}' +
+    '#alrBox>:first-child .alr-t,#alrBox>.alr-old:first-child{min-height:36px;padding-inline-end:46px}' +   // the "?" sits in the first box's corner
+    '#alrBox :focus-visible{outline:3px solid var(--info);outline-offset:2px}';
+  document.head.appendChild(st);
+  box = document.createElement('div');
+  box.id = 'alrBox';
+  box.setAttribute('aria-live', 'polite');
+  main.insertBefore(box, main.firstChild);
+  box.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-alr]') : null;
+    if (!b) return;
+    var what = b.getAttribute('data-alr'), id = b.getAttribute('data-id');
+    if (what === 'seen') alrSeen(id);
+    else if (what === 'ok') alrOk(id);
+    else if (typeof window.openScheduleHelp === 'function') window.openScheduleHelp('alerts');
+  });
+  box.addEventListener('toggle', function (e) { if (e.target && e.target.className === 'alr-fold') alrFold = !!e.target.open; }, true);
+  return box;
+}
+
+/* ---- it starts itself ---- */
+/** A login, a logout, another person: nothing of the one before stays. */
+function alrWatch() {
+  if (alrGen === loginGen) return;
+  alrGen = loginGen;
+  alrList = []; alrNotes = []; alrOkAt = ''; alrFail = false; alrReading = false; alrSeq++; alrSending = ''; alrDone = {}; alrKnown = null; alrFold = false;
+  alrRender();
+  alrLoad();
+  alrSend();
+}
+function alrWake() {
+  alrWatch();
+  if (!alrOn() || document.hidden) return;
+  alrLoad();
+  alrSend();
+}
+setInterval(alrWatch, ALR_WATCH_MS);
+setInterval(alrWake, ALR_EVERY_MS);
+document.addEventListener('visibilitychange', alrWake);
+window.addEventListener('online', function () {
+  if (alrOn()) alrQueue().forEach(function (it) { if (it.nextAt) { it.nextAt = 0; alrPut(it); } });
+  alrWake();
+});
+alrWatch();

@@ -28,6 +28,7 @@ const SHELL = [
   './index.html',
   './app.js?v=p35',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
   './tasks.js?v=p35', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
+  './alerts.js?v=p35', // 22/12: the alerts strip — the same ?v= as app.js
   './guides.js?v=p35', // 21/12: the guides' tab — the same ?v= as app.js
   './guides.css?v=p35',
   './groups.js?v=p35',
@@ -42,6 +43,7 @@ const SHELL = [
   './guide/g-login.jpg',
   './guide/g-mine.jpg',
   './guide/g-tasks.jpg',
+  './guide/g-alerts.jpg',
   './guide/g-week.jpg',
   './guide/g-wide.jpg',
   './guide/g-avail.jpg',
