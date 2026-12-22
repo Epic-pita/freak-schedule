@@ -38,7 +38,7 @@
     ERROR: 'השרת לא הצליח לבצע את הפעולה.',
     BAD_PASS: 'הכניסה לא אושרה. לסגור את האפליקציה ולפתוח שוב.',
     NOT_GUIDE: 'המסך הזה פתוח למנחים ולמנהלים.',
-    NOT_LINKED: 'השם שלך עוד לא מחובר לרשימת המדריכים. לבקש ממנהל החוגים להוסיף את קוד העובד שלך.',
+    NOT_LINKED: 'השם שלך עוד לא מחובר לרשימת המנחים. לבקש ממנהל החוגים להוסיף את קוד העובד שלך.',
     NO_ACCESS: 'אין לך הרשאה לפעולה הזאת.',
     NO_GROUP: 'הקבוצה לא נמצאה.',
     BAD_REQUEST: 'הפעולה לא התקבלה. לרענן את האפליקציה ולנסות שוב.'
@@ -228,7 +228,7 @@
     S.g = r; S.gState = ''; S.gAt = Date.now(); S.d = dNew(); S.stale = false; S.newDate = '';
     mine().forEach(function (x) { if (x.state === 'wait') overlay(x.body); });
     if (!had) return;
-    if (had.month !== r.month) { dSave(); say(false, 'הסימונים' + (had.date ? ' של ' + had.date : '') + ' לא נשמרו, והחודש שלהם כבר נסגר. לפנות למנהל החוגים.'); return; }
+    if (had.month !== r.month) { dSave(); say(false, 'הסימונים' + (had.date ? ' של ' + had.date : '') + ' לא נשמרו והחודש שלהם כבר נסגר. לפנות למנהל החוגים.'); return; }
     Object.assign(S.d, had.d);
     if (dirtySession() && (had.week !== r.week || r.late)) {
       S.stale = true; S.newDate = r.late ? '' : r.dates[r.week - 1] || ''; r.week = had.week;
