@@ -1,0 +1,24 @@
+/* The "?" of every tab and its overlay (SCR-26, help.js). The page's own colour names, so that one look maps them with the rest. */
+#hqTop { order: 3; min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-bg);
+  color: var(--text); font-size: 18px; font-weight: 800; cursor: pointer; }
+#userHeaderPill { margin-inline-start: auto; margin-inline-end: 10px; }
+.hq-q { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; margin-inline-start: 8px; padding: 0 8px;
+  border-radius: 50%; border: 1px solid var(--border); background: var(--card-inner); color: var(--info); font-size: 15px; font-weight: 800;
+  vertical-align: middle; cursor: pointer; line-height: 1; }
+summary .hq-q { margin-inline-start: 10px; }
+.hq-row { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.hq-ov { display: none; position: fixed; inset: 0; z-index: 1100; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+.hq-head { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--card-bg);
+  border-bottom: 1px solid var(--border); }
+.hq-head h2 { flex: 1; font-size: 18px; color: var(--info); }
+.hq-close { width: auto; min-height: 44px; margin: 0; padding: 0 16px; }
+.hq-body { max-width: 640px; margin: 0 auto; padding: 0 14px; font-size: 16px; line-height: 1.55; color: var(--text); }
+.hq-part { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 12px 0; scroll-margin-top: 72px; }
+.hq-part h3 { font-size: 17px; margin-bottom: 6px; color: var(--info); }
+.hq-part ol { padding-inline-start: 22px; }
+.hq-part li { margin: 7px 0; }
+.hq-more { display: inline-block; padding: 8px 0 0; font-size: 15px; color: var(--info); }
+.hq-foot { text-align: center; margin: 16px 0; }
+.hq-foot a { display: inline-block; padding: 10px 8px; color: var(--info); font-size: 16px; }
+body.hq-open { overflow: hidden; }
