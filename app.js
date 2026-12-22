@@ -454,6 +454,8 @@ function performLogin(empId, me) {
   // האילוצים הקבועים של העובד הזה — ממלאים מראש את השבועי (10/10)
   loadMyFixed();
 
+  myMonthMount();   // before the first tab is opened: opening it reads the card
+
   // חזרה לטאב הראשון. בלי זה המסך חוזר עם הטאב של הקודם פתוח ועם
   // ה-DOM שלו בתוכו — כולל שורות המסומנות "המשמרות שלך" בלוח השבועי,
   // שהן של המשתמש הקודם. אין טעינה מחדש, אין שגיאה, ונראה תקין לגמרי.
@@ -487,6 +489,15 @@ function guidesMount() {
   window.FreakGuides.prepare();
 }
 
+/** "My month" (22/12, mymonth.js): the hours of the month that ended and the own documents on "שלי", the approvers' fold on "ניהול". A personal key only. */
+function myMonthMount() {
+  var M = window.FreakMyMonth, $ = function (id) { return KEY ? document.getElementById(id) : null; };
+  if (!M) return;
+  M.reset();
+  M.mount($('myMonthRoot'), { api: api, docs: $('myDocsRoot'), tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
+  M.mountManager($('mgrHoursOk'));
+}
+
 function doLogout(sure) {
   // stage 10: a clock tap the server has not answered is said before a logout (the app's own modal, iron rule 4) — from the store read
   // again NOW (OQ-1: another window's taps too). Nothing is deleted (FIX_ROUND2): the stored taps stay this person's, and go at their next
@@ -517,6 +528,7 @@ function doLogout(sure) {
     return;
   }
   if (window.FreakGuides) window.FreakGuides.reset();
+  if (window.FreakMyMonth) window.FreakMyMonth.reset();
   var navGuidesOut = document.getElementById('navGuides');
   if (navGuidesOut) navGuidesOut.style.display = 'none';
   mgrForgetStored();   // stage 7: the stored screen and the unsent build plan carry the key in their names - they go before the key does
@@ -577,6 +589,8 @@ function switchTab(tabId) {
   if (tabId === 'tabTasks' && typeof tasksOpen === 'function') tasksOpen();   // S-TSK (20/10, tasks.js): the daily tasks
   clockTimersSync();   // stage 10: the clock's minutes tick only while "המשמרות שלי" is in view
   if (tabId === 'tabMyShifts') clockTickRun();
+  if (window.FreakMyMonth && tabId === 'tabMyShifts') window.FreakMyMonth.open();        // 22/12, mymonth.js
+  if (window.FreakMyMonth && tabId === 'tabManager') window.FreakMyMonth.openManager();
 }
 
 function updateSwapsBadge() {

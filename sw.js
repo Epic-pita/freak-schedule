@@ -32,6 +32,8 @@ const SHELL = [
   './guides.css?v=p31',
   './groups.js?v=p31',
   './groups.css?v=p31',
+  './mymonth.js?v=p31', // 22/12: the hours approval and my documents: the same ?v= as app.js
+  './mymonth.css?v=p31',
   './help.js?v=p31',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
   './help.css?v=p31',
   './quickstart.html',
