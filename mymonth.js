@@ -140,8 +140,8 @@
     return h + '</div>';
   }
   /** The hours of the month are not there. "feed": they were not read now. "month": the till's list no longer holds that month, so no "try again later". */
-  function noHours(mn, why) {
-    if (why === 'nothing') return 'עוד אין שעות ב' + mn + '.';
+  function noHours(mn, why, ended) {
+    if (why === 'nothing') return ended ? 'לא רשומות שעות ב' + mn + '.' : 'עוד אין שעות ב' + mn + '.';
     return why === 'month' ? 'השעות של ' + mn + ' לא מופיעות כאן עכשיו. אי אפשר לאשר אותן מכאן.' : 'השעות של ' + mn + ' לא זמינות כרגע. לנסות שוב מאוחר יותר.';
   }
   function msgLine() { return S.msg ? '<div class="mm-msg ' + (S.msg.ok ? 'ok' : 'no') + '" role="status">' + esc(S.msg.text) + '</div>' : ''; }
@@ -153,8 +153,8 @@
     if (!m || !m.open) return '';
     var mn = monthName(m.month);
     if (m.none) {
-      if (m.why === 'nothing') return other(m) ? '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + '</div><div class="mm-line">' + esc(noHours(mn, m.why)) + '</div>' + swap(m, 'month') + '</div>' : '';
-      return '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div><div class="mm-msg no">' + esc(noHours(mn, m.why)) + (m.why === 'month' ? ' אם יש בהן טעות, אפשר לכתוב למנהל.' : '') + '</div>' + msgLine() + '</div>';
+      if (m.why === 'nothing') return other(m) ? '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + '</div><div class="mm-line">' + esc(noHours(mn, m.why, m.running === false)) + '</div>' + swap(m, 'month') + '</div>' : '';
+      return '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div><div class="mm-msg no">' + esc(noHours(mn, m.why)) + (m.why === 'month' ? ' אם יש בהן טעות, אפשר לכתוב למנהל.' : '') + '</div>' + msgLine() + swap(m, 'month') + '</div>';
     }
     var sh = m.shown || {}, st = m.state || {}, self = st.self || {}, mine = self.v && !self.old ? self.v : '', done = st.overall === 'approved', dis = S.busy ? ' disabled' : '';
     h = '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div>';
@@ -227,6 +227,8 @@
       if (dead(r)) return null;
       if (r.lost) { if (!S.mine || !quiet) S.mineState = 'net'; }
       else if (!r.success) S.mineState = 'refused';
+      else if ((S.noting || S.busy) && S.mine && (r.month !== S.mine.month || !r.open || !r.shown)) S.mineState = 'ok';   // a person who is writing stays on the month the words are about
+      else if (!r.open && S.month) { S.month = ''; return loadMine(quiet); }   // the month that was chosen closed while the page was open
       else { S.mine = r; S.mineState = 'ok'; }
       if (!(quiet && (S.noting || S.busy))) drawCard();     // a quiet re-read never takes the field from a person who is typing
       return r;
@@ -243,7 +245,7 @@
     var m = S.mine || {}, mn = monthName(m.month);
     if (r.success && r.state) { m.state = r.state; S.mine = m; S.last = null; S.note = ''; S.noting = false; say(true, ''); return; }
     if (r.code === 'CHANGED') {
-      if (r.shown) { m.shown = r.shown; if (m.state && m.state.self) m.state.self.old = true; S.mine = m; }
+      if (r.shown) { m.shown = r.shown; if (m.state && m.state.self) { if (m.state.self.v === 'no') m.state.self.moved = true; else m.state.self.old = true; } S.mine = m; }
       S.last = null; S.noting = false; say(false, 'השעות השתנו בזמן שהדף היה פתוח. הדף התעדכן, צריך לבדוק שוב.'); return;
     }
     if (r.code === 'CLOSED') { say(false, 'אישור השעות של ' + mn + ' נסגר. לפנות למנהל.' + kept()); return; }
@@ -261,6 +263,7 @@
     var note = verdict === 'no' ? S.note.replace(/^\s+|\s+$/g, '') : '';
     if (verdict === 'no' && note.length < NOTE_MIN) { say(false, 'צריך לכתוב מה לא נכון.'); drawCard(); return; }
     var print = str(S.mine.shown.print);
+    S.month = str(S.mine.month);     // whoever answered stays on this month: the next read does not jump to another one
     // the same press again (same words) after no answer: the same tap id
     var same = S.last && S.last.verdict === verdict && S.last.note === note && S.last.print === print;
     var tap = same ? S.last.tap : tapId();
@@ -283,7 +286,7 @@
       S.mine = r; S.mineState = 'ok';
       var self = r.state && r.state.self;
       if (self && self.v === want && !self.old && (want === 'ok' || flat(self.note) === words)) { S.last = null; S.note = ''; S.noting = false; say(true, ''); }
-      else if (r.state && r.state.overall === 'approved') applyAnswer({ code: 'DONE' });
+      else if (want === 'ok' && r.state && r.state.overall === 'approved') applyAnswer({ code: 'DONE' });
       else say(false, 'אין חיבור. התשובה לא נשלחה. לנסות שוב.');   // not saved: the typed note stays in the field
       drawCard();
     });
@@ -392,6 +395,7 @@
         if (r.code === 'NONE') { S.list = { month: r.month || (S.mine && S.mine.month) || '', open: true, none: true, why: r.why || '', people: [], counts: {}, months: r.months }; S.listState = 'ok'; S.listAt = Date.now(); drawMgr(); return; }
         S.listState = 'refused'; drawMgr(); return;
       }
+      if (r.open === false && S.lmonth) { S.lmonth = ''; S.list = null; return loadList(fromAnswer); }   // the month that was chosen closed while the page was open
       S.list = r; S.listState = 'ok'; S.listAt = Date.now();
       if (!fromAnswer) S.listMsg = null;
       drawMgr();     // always: an approval sends the print of S.list, so the screen must show the same list. The typed note is kept in S.rowNote
@@ -446,10 +450,10 @@
     if (!t || t.disabled) return;
     var a = t.getAttribute('data-act');
     if (a === 'help') { if (typeof root.openScheduleHelp === 'function') root.openScheduleHelp(t.getAttribute('data-part')); }
-    else if (a === 'month') { if (S.busy) return; S.month = str(t.getAttribute('data-month')); S.days = false; S.last = null; say(true, ''); loadMine(); }
+    else if (a === 'month') { if (S.busy) return; S.month = str(t.getAttribute('data-month')); S.days = false; S.last = null; S.note = ''; say(true, ''); loadMine(); }
     else if (a === 'days') { S.days = !S.days; drawCard(); }
     else if (a === 'sayOk') press('ok');
-    else if (a === 'openNo') { S.noting = true; say(true, ''); drawCard(); }
+    else if (a === 'openNo') { S.noting = true; S.month = str(S.mine && S.mine.month); say(true, ''); drawCard(); }
     else if (a === 'cancelNo') { S.noting = false; S.note = ''; S.last = null; say(true, ''); drawCard(); }
     else if (a === 'sendNo') press('no');
     else if (a === 'reload') { if (t.getAttribute('data-which') === 'docs') loadDocs(); else loadMine(); }
