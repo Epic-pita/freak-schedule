@@ -624,7 +624,7 @@ function loadMyShifts() {
             '<div class="card" style="border-color:#78350f">' +
               '<div class="card-title" style="margin-bottom:6px;">לא הצלחנו לשייך אליך משמרות</div>' +
               '<div class="card-desc">' + res.ambiguousCount + ' תאים בלוח מכילים שם פרטי בלבד, או שם ששייך ליותר מעובד אחד, ' +
-              'ולכן לא שויכו אליך בוודאות. <b>אל תניח שאינך משובץ</b> — פנה לכריס לבדיקה.</div>' +
+              'ולכן לא שויכו אליך בוודאות. <b>אל תניח שאינך משובץ</b>. פנה למנהל לבדיקה.</div>' +
             '</div>';
         } else {
           container.innerHTML = boardNote +
@@ -717,7 +717,7 @@ function loadMyShifts() {
         note.style.borderColor = '#78350f';
         note.innerHTML = '<div class="card-desc">⚠️ ' + res.ambiguousCount +
           ' תאים בלוח מכילים שם פרטי בלבד, או שם ששייך ליותר מעובד אחד, ולכן לא שויכו אליך בוודאות. ' +
-          'אם חסרה לך משמרת — פנה לכריס.</div>';
+          'אם חסרה לך משמרת, פנה למנהל.</div>';
         container.appendChild(note);
       }
     });
@@ -954,7 +954,7 @@ function renderMgrFresh() {
 
 /** View only (23/11/2026): false = the managers' tab shows and reads, and has no control that changes anything (the server refuses it too). */
 function mgrCanEdit() { return AppState.canEdit !== false; }
-var MGR_VIEW_ONLY_LINE = 'המסך הזה לצפייה בלבד. שינויים עושים כריס או מנהל מאשר.';
+var MGR_VIEW_ONLY_LINE = 'המסך הזה לצפייה בלבד. שינויים עושה מנהל מאשר.';
 
 function mgrEl(tag, cls, html) {
   var e = document.createElement(tag);
@@ -1018,7 +1018,7 @@ function renderManager(box, res) {
     for (var i = 0; i < STATUS_STATES.length; i++) if (STATUS_STATES[i].key === k) return STATUS_STATES[i].text || k;
     return k;
   });
-  // Chris 16/10: only who CAN work stands out (wants / if needed). "לא יכול" is not shown here; a day off is a small grey note —
+  // the manager, 16/10: only who CAN work stands out (wants / if needed). "לא יכול" is not shown here; a day off is a small grey note —
   // once under the day when the person is off in every shift of that day, else under the shift.
   var AV_CANT = 'לא יכול', AV_OFF = 'חופש/מחלה';
   var offIx = (av.statuses || []).indexOf(AV_OFF);
@@ -1117,7 +1117,7 @@ function mgrDecide(action, params, btn) {
 }
 
 /**
- * 17/10 (Chris, after his first publish: "איפה הסיכום שעות? איך אני מפרסם תמונה לצוות לקבוצת וואטסאפ?"): the two things a
+ * 17/10 (the manager, after the first publish: "איפה הסיכום שעות? איך אני מפרסם תמונה לצוות לקבוצת וואטסאפ?"): the two things a
  * manager does once a week is published — on the strip at the top (always in sight) and on the published card.
  */
 function mgrPubActs() {
@@ -2068,7 +2068,7 @@ function renderMgrSubmit(s) {
   if ((s.unknown || []).length) card.appendChild(mgrEl('div', 'mgr-note', '⚠️ הגשה בשם שאינו בטאב עובדים: ' + esc(s.unknown.join(', '))));
   if ((s.badFlags || []).length) card.appendChild(mgrEl('div', 'mgr-note', '⚠️ ערך לא מוכר בעמודה "נספר בתקציב השעות": ' + esc(s.badFlags.join(', ')) + ' — כן / לא / מנהל שעתי'));
   if (!s.absencesChecked) card.appendChild(mgrEl('div', 'mgr-legend', 'היומן עוד לא נקרא היום — מי שנעדר כל השבוע עדיין ברשימת החסרים.'));
-  // who has to submit, and what 🔁 means — said on the card (Chris 16/10: instructors in the list, 🔁 not understood)
+  // who has to submit, and what 🔁 means — said on the card (the manager, 16/10: instructors in the list, 🔁 not understood)
   card.appendChild(mgrEl('div', 'mgr-legend', 'מי צריך להגיש: מי שנספר בתקציב השעות (טאב עובדים, העמודה "נספר בתקציב השעות"; ריק = לפי השיוך — מי ששיוך המטרות שלו כולל "חנות"). ' +
     'מי שלא מגיש (מנחה, למשל) — "לא" בעמודה. 🔁 = לא הגיש לשבוע הזה, אבל שמר אילוצים קבועים באפליקציה — הם נחשבים הגשה.'));
   card.appendChild(mgrEl('div', 'mgr-legend', s.alertsOn ? '📧 התראות במייל פועלות' : '📧 התראות במייל כבויות — מפעילים מהתפריט בגיליון'));
@@ -6723,7 +6723,7 @@ function triggerTrainingRequest(sk) {
     // המחרוזת — SyntaxError שהשתיק את כל הפורטל מ-@27 עד @40 (15/09).
     'בקשת הכשרה ל"' + sk.name + '" לרמה: ' + sk.needLabel + '. ' +
     (sk.trainers.length ? 'מי שיכול להכשיר: ' + sk.trainers.join(', ')
-                        : 'אין כרגע עובד מוסמך להכשיר — הבקשה תגיע לכריס.') +
+                        : 'אין כרגע עובד מוסמך להכשיר. הבקשה תגיע למנהל.') +
     ' אפשר להוסיף הערה:',
     true,
     // חמישה פרמטרים: הקולבק הוא החמישי. הגרסה הקודמת העבירה אותו רביעי
@@ -6816,7 +6816,7 @@ function loadOpenSwaps() {
 function triggerTakeSwapConfirm(swapId) {
   openAppModal(
     'אישור לקיחת משמרת',
-    'האם לאשר לקיחת משמרת זו? לאחר אישורך הבקשה תועבר לאישור כריס/ערן ותזכה אותך ב-' + KARMA_BOOST + ' נקודות קארמה.',
+    'האם לאשר לקיחת משמרת זו? לאחר אישורך הבקשה תועבר לאישור המנהלים ותזכה אותך ב-' + KARMA_BOOST + ' נקודות קארמה.',
     false,
     'אני לוקח',
     function() {
@@ -6863,7 +6863,7 @@ function triggerShiftSwapPrompt(shift) {
             // (התא השתנה, היום נסגר) — והעובד היה יוצא מכאן בטוח
             // שהמשמרת שלו מסומנת להחלפה בלוח שכולם רואים.
             if (res.gridMarked === false) {
-              showToast('הבקשה נרשמה, אך הלוח לא סומן — יש לוודא מול כריס', 'error');
+              showToast('הבקשה נרשמה, אך הלוח לא סומן. יש לוודא מול המנהל', 'error');
             } else {
               showToast('בקשת ההחלפה פורסמה בלוח!', 'success');
             }

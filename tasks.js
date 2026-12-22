@@ -1,7 +1,7 @@
 /**
  * FREAK TLV — the schedule app · the "📋 משימות" tab (S-TSK v1, 20/10/2026)
  *
- * Chris, 19/10 ("תבנה (מומלץ)"): whoever opens and whoever closes ticks on the phone what was done; the shift summary is written here
+ * The manager, 19/10 ("תבנה (מומלץ)"): whoever opens and whoever closes ticks on the phone what was done; the shift summary is written here
  * instead of the form; every task gets a person and a time; managers see on one screen what opened, what closed and what is still
  * open. The server is 29_Tasks.gs (GET tasksMe / mgrTasks, POST taskTick / taskSummary / taskAdd / taskSet — 18_StaffApi.gs).
  *
@@ -679,7 +679,7 @@ function tskUseHtml(d) {
   var u = d.use, cards = tskList(u && u.cards).filter(function (c) { return TSK_USE_RE.test(tskStr(c.id)); });   // a card whose id is not the pattern is not drawn
   if (!cards.length) return '';
   var open = cards.filter(function (c) { return !c.state || c.state === TSK_USE_ST.FAILED; });
-  // a done card leaves the list at once (Chris's standing decision on every task list); only "not mine" stays, folded, so a mistake can be corrected
+  // a done card leaves the list at once (a standing decision on every task list); only "not mine" stays, folded, so a mistake can be corrected
   var rest = cards.filter(function (c) { return c.state === TSK_USE_ST.NOT_MINE; });
   var h = '<div class="tsk-sec-h">🧭 לנסות במערכת' + (open.length ? ' · ' + open.length : '') + '</div>';
   if (!open.length) h += '<div class="mgr-empty">אין עכשיו מה לנסות — תודה!</div>';
