@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p29';
+const BUILD = 'p30';
 
 /* ==================================================================
    The key (personal link)
@@ -6955,7 +6955,7 @@ function autoLoginCheck() {
 /* ==================================================================
    Boot — what the server-rendered page had for free: the data, the name list,
    then the old autoLoginCheck. Until init arrives the login card shows
-   "מתחבר לשרת..." and the button is disabled.
+   "נכנסים לסידור…" and the button is disabled.
    ================================================================== */
 // The name list, built exactly as generateStaffAppHtml_ built employeeOptions.
 function fillEmployeeOptions(data) {
@@ -6972,11 +6972,16 @@ function fillEmployeeOptions(data) {
   sel.innerHTML = html;
 }
 
-function hideNameLogin() {
-  ['userSelect', 'btnLogin'].forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = 'none'; });
+/** The list of names is on the card only after the server said that people still choose a name there (22/12/2026): until then the card says only
+ *  "נכנסים לסידור…", for everyone. on = true: the list, its button and its line are shown. */
+function nameLogin(on) {
+  var d = on ? '' : 'none', hint = document.getElementById('loginHint');
+  ['userSelect', 'btnLogin'].forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = d; });
   var lab = document.querySelector('label[for="userSelect"]');
-  if (lab) lab.style.display = 'none';
+  if (lab) lab.style.display = d;
+  if (hint) hint.textContent = on ? 'בחר את שמך מהרשימה לכניסה לפורטל' : '';
 }
+function hideNameLogin() { nameLogin(false); }
 
 /** init נכשל: הודעה ברורה וכפתור "נסה שוב" — לא רשימת שמות עם שגיאה בתוכה (ביקורת ה-PWA 3). */
 function showInitFailure(data) {
@@ -7007,8 +7012,8 @@ function boot() {
   var loader = document.getElementById('initLoader');
   var btn = document.getElementById('btnLogin');
   if (btn) btn.disabled = true;
-  // עם מפתח, רשימת השמות לא רלוונטית — לא מהבהבת עד שהתשובה מגיעה (ביקורת ה-PWA 14)
-  if (KEY) hideNameLogin();
+  // רשימת השמות לא מהבהבת לאף אחד עד שהתשובה מגיעה (ביקורת ה-PWA 14, ומ-22/12 גם בלי מפתח)
+  hideNameLogin();
   // p29: no key here, and the staff app is signed in on this phone: its sign-in is tried once, and whatever happens the start goes on
   if (!KEY && !appEntryTried && appMayEnterAlone()) {
     appEntryTried = true;
@@ -7042,6 +7047,7 @@ function bootInit() {
     fillEmployeeOptions(INITIAL_DATA);
     if (loader) loader.style.display = 'none';
     if (btn) btn.disabled = false;
+    if (!KEY && !INITIAL_DATA.linksOnly) nameLogin(true);
     autoLoginCheck();
   });
 }

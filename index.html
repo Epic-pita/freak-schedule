@@ -10,8 +10,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./guides.css?v=p29">
-  <link rel="stylesheet" href="./help.css?v=p29">
+  <link rel="stylesheet" href="./guides.css?v=p30">
+  <link rel="stylesheet" href="./help.css?v=p30">
   <style>
     :root {
       --bg: #090d16;
@@ -706,6 +706,8 @@
       /* what is read or typed line by line stays at a comfortable width */
       #tabTasks, #tabSkills, #tabSwaps, #clockCard, #clockDetHours, #tabConstraints .field-group { max-width: 760px; }
     }
+    /* 22/12: the "page did not load" line waits 8 seconds: at every opening it was seen for a moment before the script ran */
+    @keyframes lateWarn { from { visibility: hidden; max-height: 0; margin: 0; padding: 0; overflow: hidden; } to { visibility: visible; max-height: 200px; } }
   </style>
 </head>
 <body>
@@ -754,16 +756,16 @@
     <div class="container">
       <div class="login-card">
         <h2>כניסת עובד לסידור</h2>
-        <p id="loginHint">בחר את שמך מהרשימה לכניסה לפורטל</p>
+        <p id="loginHint"></p>
         <!-- נראה רק אם הסקריפט לא רץ. שגיאת טעינה בבלוק הסקריפט משתיקה את כל
              הכפתורים בלי שום הודעה (כלל 8ה); השורה הזו הופכת שקט לצעקה. -->
-        <div id="jsNotLoaded" class="validation-msg" style="display:block;">⚠️ הדף לא נטען עד הסוף. רענן את הדף. אם זה חוזר, ספר למנהל.</div>
+        <div id="jsNotLoaded" class="validation-msg" style="display:block;animation:lateWarn 1ms 8s both">⚠️ הדף לא נטען עד הסוף. רענן את הדף. אם זה חוזר, ספר למנהל.</div>
         <!-- מוצג עד שתשובת init מגיעה מהשרת (app.js מסתיר). -->
-        <div id="initLoader" class="loader" style="padding:10px 0 14px;">מתחבר לשרת...</div>
+        <div id="initLoader" class="loader" style="padding:10px 0 14px;">נכנסים לסידור…</div>
         
         <div class="field-group">
-          <label for="userSelect">שם העובד/ת:</label>
-          <select id="userSelect">
+          <label for="userSelect" style="display:none">שם העובד/ת:</label>
+          <select id="userSelect" style="display:none">
             <option value="">-- בחר שם עובד מהרשימה --</option>
           </select>
           <div id="loginValidationMsg" class="validation-msg">⚠️ יש לבחור עובד מהרשימה</div>
@@ -781,7 +783,7 @@
           <button id="btnPasteLogin" class="btn" type="button" onclick="loginFromPastedLink()" style="margin-top:10px">כניסה</button>
         </div>
 
-        <button id="btnLogin" class="btn" type="button" onclick="doLogin()">
+        <button id="btnLogin" class="btn" type="button" style="display:none" onclick="doLogin()">
           <span>כניסה למערכת</span>
         </button>
         <!-- init נכשל (אין רשת / השרת לא ענה): נסיון חוזר בלי לרענן — באפליקציה מותקנת אין שורת כתובת -->
@@ -981,10 +983,10 @@
     </nav>
   </section>
 
-  <script src="./app.js?v=p29"></script>
-  <script src="./tasks.js?v=p29"></script>
-  <script src="./guides.js?v=p29"></script>
-  <script src="./help.js?v=p29"></script>
+  <script src="./app.js?v=p30"></script>
+  <script src="./tasks.js?v=p30"></script>
+  <script src="./guides.js?v=p30"></script>
+  <script src="./help.js?v=p30"></script>
   <script>
     // Service worker: the shell is cached so the portal opens with no signal; index.html itself
     // is network-first (see sw.js). Registration failure is silent — the page works without it.
