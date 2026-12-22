@@ -21,21 +21,21 @@
  *
  * Requests to other origins (the Apps Script API) are never intercepted.
  */
-const CACHE = 'freak-schedule-p31';
+const CACHE = 'freak-schedule-p35';
 
 const SHELL = [
   './',
   './index.html',
-  './app.js?v=p31',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
-  './tasks.js?v=p31', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
-  './guides.js?v=p31', // 21/12: the guides' tab — the same ?v= as app.js
-  './guides.css?v=p31',
-  './groups.js?v=p31',
-  './groups.css?v=p31',
-  './mymonth.js?v=p31', // 22/12: the hours approval and my documents: the same ?v= as app.js
-  './mymonth.css?v=p31',
-  './help.js?v=p31',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
-  './help.css?v=p31',
+  './app.js?v=p35',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
+  './tasks.js?v=p35', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
+  './guides.js?v=p35', // 21/12: the guides' tab — the same ?v= as app.js
+  './guides.css?v=p35',
+  './groups.js?v=p35',
+  './groups.css?v=p35',
+  './mymonth.js?v=p35', // 22/12: the hours approval and my documents: the same ?v= as app.js
+  './mymonth.css?v=p35',
+  './help.js?v=p35',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
+  './help.css?v=p35',
   './quickstart.html',
   './guide.html',
   // 22/12: the guide's pictures (SCR-26); they change only with the guide, and a release bumps CACHE
