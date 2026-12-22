@@ -3,17 +3,21 @@
  * One overlay with each function as short numbered steps, and links to the quick start and the full guide. The "?" in the
  * header opens it at the tab that is open now; a small "?" beside a tab's title or in a fold's summary opens its own part.
  * It reads no data and calls no server: app.js, tasks.js and guides.js run exactly as before. A part is written from the
- * names on the screen. Screens in this file: in.
+ * names on the screen. Screens in this file: in, mine.
  */
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var PARTS = [
-    {"id": "in", "title": "כניסה לסידור", "a": "in", "steps": [["מי שמחובר ל־FREAK צוות בטלפון הזה נכנס לסידור לבד, בלי קישור אישי."], ["אחרי יציאה מהסידור לחצו ", {"b": "כניסה דרך FREAK צוות"}, ". על הכפתור כתוב השם של מי שייכנס."], ["בלי FREAK צוות הדביקו בשדה את הקישור האישי שקיבלתם מהמנהל ולחצו ", {"b": "כניסה"}, "."], ["אם כתוב ", {"b": "הקישור הזה אינו תקף"}, ", בקשו מהמנהל קישור חדש והדביקו אותו כאן."], ["אם כתוב ", {"b": "אין לך שורה פעילה בסידור"}, ", המנהל צריך להוסיף אתכם לרשימת העובדים."], ["אם כתוב ", {"b": "לא הצלחנו להיכנס כרגע"}, ", נסו שוב בעוד דקה או הדביקו את הקישור האישי."]]}
+    {"id": "in", "title": "כניסה לסידור", "a": "in", "steps": [["מי שמחובר ל־FREAK צוות בטלפון הזה נכנס לסידור לבד, בלי קישור אישי."], ["אחרי יציאה מהסידור לחצו ", {"b": "כניסה דרך FREAK צוות"}, ". על הכפתור כתוב השם של מי שייכנס."], ["בלי FREAK צוות הדביקו בשדה את הקישור האישי שקיבלתם מהמנהל ולחצו ", {"b": "כניסה"}, "."], ["אם כתוב ", {"b": "הקישור הזה אינו תקף"}, ", בקשו מהמנהל קישור חדש והדביקו אותו כאן."], ["אם כתוב ", {"b": "אין לך שורה פעילה בסידור"}, ", המנהל צריך להוסיף אתכם לרשימת העובדים."], ["אם כתוב ", {"b": "לא הצלחנו להיכנס כרגע"}, ", נסו שוב בעוד דקה או הדביקו את הקישור האישי."]]},
+    {"id": "clock", "title": "שעון נוכחות", "a": "clock", "steps": [["בכרטיס השעון, תחת ", {"b": "היום אצלך"}, ", לחצו ", {"b": "▶ כניסה"}, " ליד מה שאתם משובצים אליו היום."], ["לעבודה שלא בסידור לחצו ", {"b": "▶ משהו אחר…"}, " ובחרו מהרשימה."], ["בסוף לחצו ", {"b": "⏹ יציאה"}, ". במעבר לעבודה אחרת באמצע המשמרת לחצו ", {"b": "🔁 עברתי ל…"}, "."], ["בלי קליטה הלחיצה נשמרת בטלפון עם ", {"b": "⏳ ממתין לרשת"}, " ונשלחת לבד. אל תלחצו שוב."], ["כששכחתם לצאת מופיע כרטיס אדום ", {"b": "לא נרשמה יציאה"}, ". כתבו בו מתי יצאתם וסיבה ולחצו ", {"b": "שלח לאישור"}, "."], [{"b": "🧾 השעות שלי"}, " מראה את השעות של החודש. ", {"b": "✏️ תיקון"}, " ו", {"b": "＋ שכחתי לסמן משמרת"}, " הולכים למנהל לאישור, תמיד עם סיבה."], ["השכר עדיין לפי כספית. המשיכו להחתים גם בכספית."]]},
+    {"id": "mine", "title": "המשמרות שלי", "a": "mine", "steps": [["כאן המשמרות שלכם בשבוע שפורסם: יום, משמרת ומה שכתוב בתא."], ["ליד משמרת שאפשר להחליף יש ", {"b": "בקש החלפה למשמרת זו 🔄"}, ". עד שמנהל מאשר, המשמרת נשארת שלכם."], ["ליד משמרת שחסר לכם בה כישור יש ", {"b": "בקש הכשרה"}, ". המשמרת לא מוסתרת מכם."], ["הקארמה שלכם מופיעה ליד הכותרת."], ["במסך רחב של מחשב הימים מופיעים בשלוש עמודות."]]}
   ];
   // [selector, part, kind]: h = inside a heading, sum = inside a fold's summary, fold = before a fold's content, top = a row at the top of a box
   var PLACES = [
-    ["#loginScreen .login-card h2", "in", "h"]
+    ["#loginScreen .login-card h2", "in", "h"],
+    ["#tabMyShifts h3", "mine", "h"],
+    ["#clockDetHours > summary", "clock", "sum"]
   ];
   // the tab that is open now → its part
   var TAB_PART = { tabMyShifts: 'mine', tabTasks: 'tasks', tabWeek: 'week', tabSwaps: 'swaps', tabSkills: 'skills', tabConstraints: 'avail', tabManager: 'mgr' };
