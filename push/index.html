@@ -19,6 +19,7 @@
     p{margin:6px 0}ol{margin:6px 0;padding-inline-start:24px}li{margin:8px 0}h2{font-size:17px;margin:14px 0 4px;color:var(--warn)}
     button{width:100%;min-height:52px;margin-top:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
     button.main{background:var(--teal);color:#fff;border-color:var(--teal)}button:disabled{opacity:.55}
+    #seenTitle{font-size:22px;font-weight:700}#btnSeen{min-height:120px;font-size:32px}
     #msg{min-height:28px;color:var(--warn);font-weight:700}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
     :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   </style>
@@ -28,6 +29,11 @@
 <main>
   <div class="card">
     <div data-screen="wait"><p>בודקים את הטלפון הזה…</p></div>
+    <div data-screen="seen" hidden>
+      <p id="seenTitle"></p>
+      <button type="button" class="main" id="btnSeen">ראיתי</button>
+      <a id="seenLink" hidden>לפתוח</a>
+    </div>
     <div data-screen="login" hidden><p>כדי להפעיל התראות נכנסים קודם לסידור.</p><a href="../">לסידור</a></div>
     <div data-screen="iphone" hidden>
       <p>באייפון ההתראות עובדות רק כשהאפליקציה על מסך הבית.</p>
@@ -58,8 +64,8 @@
     <ol>
       <li>ההתראה מגיעה תוך עשר דקות בערך.</li>
       <li>בין 22:30 ל-07:30 הטלפון לא מקבל התראות. מה שעוד פתוח בבוקר מגיע אז.</li>
-      <li>ההתראה לא מחליפה את <b>ראיתי</b>. לוחצים עליו באפליקציה.</li>
-      <li>מפעילים בכל טלפון בנפרד. כשיוצאים מהסידור ההתראות נכבות בטלפון הזה.</li>
+      <li>לוחצים <b>ראיתי</b> על ההתראה עצמה והאישור נרשם בלי לפתוח את האפליקציה. באייפון נוגעים בהתראה ולוחצים <b>ראיתי</b> במסך שנפתח.</li>
+      <li>הפעילו את ההתראות בכל טלפון בנפרד, גם בטלפון שלכם וגם בטלפון של החנות. אם תצאו מהסידור באחד הטלפונים, ההתראות ייכבו רק בו.</li>
       <li>איבדתם את הטלפון? בקשו מהמנהל קישור אישי חדש. מאותו רגע הטלפון הישן לא מקבל התראות.</li>
     </ol>
   </details>

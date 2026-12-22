@@ -4,6 +4,7 @@
  * - The person is whoever is signed in to the schedule on this phone (its key in the storage). Every request is a POST: a key never sits in an address.
  * - The phone's token is made here, goes only to our server and to this phone's own storage (IndexedDB, read by sw.js). The phone is "on" only after
  *   the server said yes. alerts.js clears it when the person signs out.
+ * - ./?seen=1 (an iPhone, from a tap on an alert): the alert sw.js kept under 'open', and one large "ראיתי". Sent with the phone's token, as sw.js does.
  * - Everything from the server is written as text (textContent). No alert / confirm / prompt.
  */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';   // = app.js (test_push_client.js)
@@ -49,6 +50,8 @@ function unb64(s) { return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/
 /** Who switched it on in this phone: a print of the key, never the key. */
 async function owner() { return b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('owner:' + myKey())))).slice(0, 22); }
 
+function tapId() { return b64(crypto.getRandomValues(new Uint8Array(12))).replace(/_/g, '-'); }
+
 /** Our own registration. getRegistration() alone may answer the app's worker, whose scope holds this folder too. */
 async function myReg() {
   const r = await navigator.serviceWorker.getRegistration(FOLDER.href);
@@ -83,8 +86,34 @@ function show(name, msg) {
 }
 function busy(on) { ['btnOn', 'btnOff', 'btnAgain'].forEach(function (id) { $(id).disabled = on; }); }
 
+/** The alert a tap brought here, or null: no such alert, or the person signed out since (the storage was cleared). */
+async function tapped() {
+  if (new URL(window.location.href).searchParams.get('seen') !== '1') return null;
+  try { return (await kvGet('token')) ? (await kvGet('open')) || null : null; } catch (e) { return null; }
+}
+function showTapped(a) {
+  $('seenTitle').textContent = a.title;
+  $('seenLink').hidden = !/^\/(freak-pos|freak-schedule)\/[A-Za-z0-9\/_.?=&-]{0,190}$/.test(a.link);
+  if (!$('seenLink').hidden) $('seenLink').href = a.link;
+  show('seen');
+}
+async function sendSeen() {
+  const b = $('btnSeen');
+  b.disabled = true;
+  $('msg').textContent = 'שולחים את האישור…';
+  let res = { success: false, error: NO_NET };
+  try { res = await api('pushSeen', { d: await kvGet('token'), id: (await kvGet('open')).id, tapId: tapId() }); } catch (e) {}
+  b.disabled = false;
+  if (!res.success) { $('msg').textContent = 'האישור לא נרשם. ' + res.error; return; }
+  b.hidden = true;
+  $('msg').textContent = '✓ נרשם שראית';
+  try { await kv('readwrite', function (s) { return s.put(null, 'open'); }); } catch (e) {}
+}
+
 /** On opening: a phone that is on tells the server again (one row at most), so "on" on the screen is always the server's word. */
 async function start() {
+  const a = await tapped();
+  if (a) { showTapped(a); return; }
   const s = screenOf();
   if (s !== 'ready') { show(s); return; }
   show('wait');
@@ -142,7 +171,7 @@ async function sendTest() {
   b.disabled = true;
   $('msg').textContent = 'שולחים…';
   let res = { success: false, error: NO_NET };
-  try { res = await api('pushTest', { device: await kvGet('token'), tapId: b64(crypto.getRandomValues(new Uint8Array(12))).replace(/_/g, '-') }); } catch (e) {}
+  try { res = await api('pushTest', { device: await kvGet('token'), tapId: tapId() }); } catch (e) {}
   $('msg').textContent = res.success ? 'נשלחה. היא מגיעה תוך כמה דקות.' : res.error;
   setTimeout(function () { b.disabled = false; }, res.success ? 60000 : 3000);
 }
@@ -150,5 +179,6 @@ async function sendTest() {
 $('btnOn').addEventListener('click', turnOn);
 $('btnOff').addEventListener('click', turnOff);
 $('btnTest').addEventListener('click', sendTest);
+$('btnSeen').addEventListener('click', sendSeen);
 $('btnAgain').addEventListener('click', start);
 start();

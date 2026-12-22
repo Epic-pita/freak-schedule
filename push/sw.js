@@ -4,11 +4,15 @@
  * A push arrives EMPTY. This worker asks our own server what to show (pushPeek, with this phone's token) and shows it. It always shows something: a
  * push that shows nothing can cost the permission on an iPhone. It keeps no files and does not touch the page's requests (no fetch handler), so it
  * has nothing to do with the app's own worker (../sw.js), which is the one that updates the phones.
+ *
+ * "ראיתי" on the alert itself (APP-29): the worker sends pushSeen with the same token and says "recorded" only after the server's yes. A phone that shows
+ * no buttons on an alert (iPhone) opens ./?seen=1 from a tap: the alert and one large button (push-page.js).
  */
 const FOLDER = new URL('./', self.registration.scope);
 const HOME = new URL('../', FOLDER).href;              // the schedule
 const DB = 'freak-push:' + FOLDER.pathname;            // push-page.js writes it: token, api, key
 const PEEK_MS = 15000;
+const BUTTONS = typeof Notification !== 'undefined' && 'actions' in Notification.prototype;
 const LINK_RE = /^\/(freak-pos|freak-schedule)\/[A-Za-z0-9\/_.?=&-]{0,190}$/;
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -36,8 +40,22 @@ async function post(body) {
   } finally { clearTimeout(fuse); }
 }
 
-function show(body, tag, link) {
-  return self.registration.showNotification('FREAK צוות', { body, tag, dir: 'rtl', lang: 'he', icon: HOME + 'icon-192.png', data: { link: link || '' } });
+/** data: {link, ask {id, title}}: ask is there only while "ראיתי" can be pressed. */
+function show(body, tag, data, more) {
+  return self.registration.showNotification('FREAK צוות', Object.assign({ body, tag, dir: 'rtl', lang: 'he', icon: HOME + 'icon-192.png', data: Object.assign({ link: '' }, data) },
+    data && data.ask && BUTTONS ? { actions: [{ action: 'seen', title: 'ראיתי' }] } : {}, more));
+}
+
+/** "ראיתי" was pressed on the alert. Every step replaces the alert in its own place (its tag). */
+async function seen(ask, tag, link) {
+  const say = (line, data, more) => show(ask.title + '\n' + line, tag, data, more);
+  await say('שולחים את האישור. עוד לא נרשם.', {}, { silent: true });
+  let ok = false;
+  try {
+    const res = await post({ action: 'pushSeen', d: await get('token'), id: ask.id, tapId: crypto.randomUUID() });
+    ok = !!res && res.success === true;
+  } catch (e) { /* no network */ }
+  return ok ? say('✓ נרשם שראית', { link }, { silent: true }) : say('האישור לא נרשם. לפתוח את האפליקציה וללחוץ שם ראיתי.', {}, { renotify: true });
 }
 
 async function onPush() {
@@ -51,15 +69,23 @@ async function onPush() {
   if (!items.length) return show('יש עדכון חדש. לפתוח את האפליקציה.', 'freak');
   const fresh = items.filter(i => shown.indexOf(i.id) === -1);
   // everything was shown already: the newest one again, on its own tag, so it replaces itself
-  for (const i of (fresh.length ? fresh : items.slice(0, 1)).reverse()) await show(String(i.title), String(i.id), i.link);
+  for (const i of (fresh.length ? fresh : items.slice(0, 1)).reverse()) {
+    const id = String(i.id), title = String(i.title);
+    await show(title, id, { link: i.link || '', ask: i.ask === true ? { id, title } : null });
+  }
   try { await put('shown', shown.concat(fresh.map(i => i.id)).slice(-50)); } catch (e) { /* it may be shown twice */ }
 }
 self.addEventListener('push', e => e.waitUntil(onPush()));
 
 self.addEventListener('notificationclick', e => {
+  const data = e.notification.data || {}, link = String(data.link || '');
+  if (e.action === 'seen' && data.ask) { e.waitUntil(seen(data.ask, e.notification.tag, link)); return; }
   e.notification.close();
-  const link = String((e.notification.data && e.notification.data.link) || '');
   e.waitUntil((async () => {
+    if (data.ask && !BUTTONS) {
+      const kept = await put('open', { id: data.ask.id, title: data.ask.title, link }).then(() => true, () => false);
+      return self.clients.openWindow(kept ? FOLDER.href + '?seen=1' : HOME);
+    }
     if (LINK_RE.test(link)) return self.clients.openWindow(link);
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const app = open.filter(c => c.url.indexOf(HOME) === 0 && c.url.indexOf(FOLDER.href) !== 0)[0];
