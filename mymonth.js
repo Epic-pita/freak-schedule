@@ -354,7 +354,10 @@
     if (!els.mgr) return;
     var h = mgrView();
     if (S.listMsg) h += '<div class="mm-msg ' + (S.listMsg.ok ? 'ok' : 'no') + '" role="status">' + esc(S.listMsg.text) + '</div>';
+    var a = typeof document !== 'undefined' && document.activeElement, id = a && a.id && String(a.id).indexOf('mmRow_') === 0 ? a.id : '', at = id ? a.selectionStart : 0;
     els.mgr.innerHTML = h;
+    var f = id && document.getElementById(id);     // a person who is typing stays in the field
+    if (f) { try { f.focus(); f.setSelectionRange(at, at); } catch (e) { /* the note itself is kept */ } }
   }
   function loadList(fromAnswer) {
     if (!S.list) { S.listState = 'load'; drawMgr(); }
@@ -372,11 +375,12 @@
       }
       S.list = r; S.listState = 'ok'; S.listAt = Date.now();
       if (!fromAnswer) S.listMsg = null;
-      if (fromAnswer || !S.rowOpen) drawMgr();     // a re-read when the tab is opened again never takes the field from a person who is typing
+      drawMgr();     // always: an approval sends the print of S.list, so the screen must show the same list. The typed note is kept in S.rowNote
     });
   }
   function decide(items) {
-    if (S.mbusy || !items.length || items.length > ITEMS_MAX) return;
+    if (S.mbusy || !items.length) return;
+    if (items.length > ITEMS_MAX) { S.bulkAsk = false; S.listMsg = { ok: false, text: 'אפשר לאשר יחד עד ' + ITEMS_MAX + ' עובדים. צריך לאשר אותם אחד אחד.' }; drawMgr(); return; }
     var key = JSON.stringify(items);
     var tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
     S.lastM = { key: key, tap: tap };
