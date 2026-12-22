@@ -12,6 +12,8 @@
  *   FreakGuides.prepare()  asks for the pass in the background, so the first screen waits for one server and not for two
  *   FreakGuides.open()     the tab was opened          FreakGuides.reset()    log-out: the screen and the memory are emptied
  *   FreakGuides.waiting()  reports not sent yet        FreakGuides.unsaved()  marks on an open group that were not saved
+ *   FreakGuides.part(make)  the managers' screen (groups.js) plugs in here. With it, a person whose pass has the manager's or the owner's mark lands
+ *                           on that screen; without it everything is as before
  *
  * Rules kept here:
  * - This file is public: no address, no code, no name. The address of the server comes with the pass.
@@ -25,7 +27,7 @@
 (function (root) {
   'use strict';
   var Q_KEY = 'freak_guides_queue', D_KEY = 'freak_guides_draft';
-  var DRAFT_MS = 8 * 86400000, PASS_MS = 270000, OLD_MS = 5 * 60000, FAR_MS = 6 * 3600000, READ_MS = 20000, WRITE_MS = 45000;
+  var DRAFT_MS = 8 * 86400000, PASS_MS = 270000, OLD_MS = 5 * 60000, FAR_MS = 6 * 3600000, READ_MS = 20000, WRITE_MS = 45000, UNSURE_MS = 15 * 60000;
   var WAITS = [15000, 30000, 60000, 120000, 300000];
   var STATUSES = ['התקיים', 'בוטל - פיצוי בשעות', 'חופשה'];
   var CLOCK_TYPES = ['אירוע', 'וואן-שוט', 'אחר'];
@@ -48,10 +50,11 @@
   var pass = null, passing = null;
   var mem = null, noStore = false;      // the queue, when the phone refuses to store it
   var sending = false, timer = 0, tries = 0, armed = null, deafTill = 0;
+  var MGR = null, unsure = {}, ownPop = 0, down = 0, owed = 0;   // the managers' part · presses with no clear answer, by what was asked · a step back that this file made itself · a finger on a button since, and the drawing that waits for it
 
   function fresh() {
     return { tab: 'groups', boot: null, bootState: '', bootErr: '', alerts: [], gid: '', g: null, gState: '', gErr: '', gAt: 0, d: null, stale: false, newDate: '', hours: null, gigs: null,
-             links: null, all: false, grid: false, notes: {}, edit: false, msg: null, busy: '', cat: '', err: {}, forget: false };
+             links: null, all: false, grid: false, notes: {}, edit: false, msg: null, busy: '', cat: '', err: {}, forget: false, mode: '' };
   }
 
   /* ---------- small things ---------- */
@@ -93,6 +96,11 @@
       .then(function (x) { var o = JSON.parse(x); if (!o || typeof o.ok !== 'boolean') throw new Error('not ours'); return o; })   // a page instead of an answer = no answer
       .finally(function () { clearTimeout(t); });
   }
+  /** The marks inside the pass, only to know which screen to draw. What a person may do is decided by the server. */
+  function marks(p) {
+    try { return JSON.parse(atob(p.pass.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).roles || []; } catch (e) { return []; }
+  }
+  function managing() { return !!MGR && S.mode === 'mgr'; }
   /** One action. Always resolves: the server's answer, or {ok: false, code}. more = how many times to ask again when there is no answer. */
   function call(a, body, ms, more) {
     var my = gen, renewed = false;
@@ -100,7 +108,8 @@
       return getPass().then(function (p) {
         return post(p.api, Object.assign({}, body, { app: 'guides', a: a, p: p.pass }), ms || READ_MS);
       }).then(function (r) {
-        if (!r.ok && r.code === 'BAD_PASS' && !renewed) { renewed = true; pass = null; return go(left); }
+        // my === gen: after a log-out it is never asked again with the next person's pass
+        if (!r.ok && r.code === 'BAD_PASS' && !renewed && my === gen) { renewed = true; pass = null; return go(left); }
         return r;
       }, function (e) {
         if (e && e.code && e.code !== 'NET') return { ok: false, code: e.code, text: e.text };
@@ -155,6 +164,7 @@
         say(!r.left, it.label + ': ' + str(r.text) + extra);
         S.hours = null;
         draw();
+        if (managing() && !nextOne()) MGR.load(true);
         return send();
       }
       if (STAY[r.code]) {
@@ -245,7 +255,13 @@
     if (far()) { if (!dirty()) { openGroup(S.gid); return; } if (dirtySession()) S.stale = true; draw(); }
     openGroup(S.gid, true);
   }
-  function closeGroup() { S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; draw(); loadBoot(true); }
+  function closeGroup() { S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; draw(); if (managing()) MGR.load(true); else loadBoot(true); }
+  function stepBack(n) { ownPop++; root.history.go(-(n || 1)); }  // the screen moved already: the steps in the history are only tidied
+  /** Out of an open group (its marks stay as a draft) and out of n more steps of the managers' screen, in one move of the history. */
+  function leave(n) {
+    if (S.gid) { n++; S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; }
+    if (n && root.history.state && root.history.state.freakGuides) stepBack(n);
+  }
   function back() { if (root.history.state && root.history.state.freakGuides) root.history.back(); else closeGroup(); }
 
   function saveSession() {
@@ -284,10 +300,10 @@
     dSave(); say(); tries = 0; send();
     closeGroup();
     deafTill = Date.now() + 350;        // the second tap of a double tap must not press what the list has in that place
-    if (root.history.state && root.history.state.freakGuides) root.history.back();
+    if (root.history.state && root.history.state.freakGuides) stepBack();
     scrollUp();
   }
-  function scrollUp() { if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' }); }
+  function scrollUp() { if (el && el.getBoundingClientRect().top < 0) (el.firstElementChild || el).scrollIntoView({ block: 'start' }); }
 
   /* ---------- the other parts ---------- */
   function loadBoot(quiet) {
@@ -309,31 +325,43 @@
       draw();
     });
   }
-  /** A press that is not a report: done now or not at all. When no answer came the same id is sent again, so it is done once. */
-  function act(a, body, then) {
+  /**
+   * A press that is not a report: done now or not at all. When no clear answer came, the same press again goes with the same id, so it is done once.
+   * what = the name of the thing, for the message when it was not saved.
+   */
+  function act(a, body, then, what) {
     if (S.busy) return;
+    var sig = a + JSON.stringify(body), was = unsure[sig], id = was && Date.now() - was.at < UNSURE_MS ? was.rid : rid();   // whatever was pressed in between
+    delete unsure[sig];
     S.busy = a; say(); draw();
-    call(a, Object.assign({ rid: rid() }, body), WRITE_MS, 2).then(function (r) {
+    call(a, Object.assign({ rid: id }, body), WRITE_MS, 2).then(function (r) {
       if (r.code === 'GONE') return;
       S.busy = '';
-      if (r.ok) { say(true, str(r.text)); S.forget = true; }
-      else say(false, words(r) + (r.code === 'NET' || r.code === 'BUSY' || r.code === 'ERROR' ? ' לא ידוע אם הפעולה נרשמה. לבדוק במסך לפני שלוחצים שוב.' : ''));
-      draw(); scrollUp();
+      if (r.show) Object.assign(r, r.show);
+      if (r.ok) { say(true, str(r.text)); if (!/^m[A-Z]/.test(a)) S.forget = true; }   // the managers' part lets go of its own fields only
+      else if (STAY[r.code]) { unsure[sig] = { rid: id, at: Date.now() }; say(false, (what ? what + ': ' : '') + 'אין אישור שזה נשמר. ' + words(r) + ' אפשר ללחוץ שוב, זה לא יירשם פעמיים.'); }
+      else say(false, (what ? what + ': לא נשמר. ' : '') + words(r));
       if (then) then(r);
+      draw(); scrollUp();
     });
   }
 
   /* ---------- drawing ---------- */
   function draw() {
     if (!el) return;
+    // an answer that arrives while a finger is on a button waits for it: a button that is drawn again between the touch and its end loses the tap
+    if (down && Date.now() - down < 600) { clearTimeout(owed); owed = setTimeout(draw, 80); return; }
+    clearTimeout(owed);
     var put = keep();
-    el.innerHTML = '<div class="gd">' + message() + queueBox() + (S.gid ? groupHtml() : homeHtml()) + '</div>';
+    el.innerHTML = '<div class="gd' + (managing() ? ' gm' : '') + '">' + message() + queueBox() + (managing() ? MGR.html() : S.gid ? groupHtml() : homeHtml()) + '</div>';
     put();
   }
   /** The page is drawn whole each time: what was typed in the free fields, the focus and the cursor come back after it. */
   function keep() {
     var vals = {}, sk = {}, a = document.activeElement, f = a && el.contains(a) ? a.getAttribute('data-f') : '', at = null;
     if (f) try { at = a.selectionStart; } catch (e) {}
+    var pressed = !f && a && el.contains(a) && a.getAttribute('data-a') ? [a.getAttribute('data-a'), a.getAttribute('data-id') || ''] : null, rolls = {};
+    el.querySelectorAll('[data-roll]').forEach(function (x) { rolls[x.getAttribute('data-roll')] = x.scrollTop; });      // a list with a scroll of its own
     if (!S.forget) {
       el.querySelectorAll('[data-f]').forEach(function (x) { if (FREE.test(x.getAttribute('data-f'))) vals[x.getAttribute('data-f')] = x.value; });
       el.querySelectorAll('[data-sk]').forEach(function (x) { sk[x.getAttribute('data-sk')] = x.checked; });
@@ -342,6 +370,8 @@
     return function () {
       Object.keys(vals).forEach(function (k) { var x = el.querySelector('[data-f="' + k + '"]'); if (x) x.value = vals[k]; });
       Object.keys(sk).forEach(function (k) { var x = el.querySelector('[data-sk="' + k + '"]'); if (x) x.checked = sk[k]; });
+      el.querySelectorAll('[data-roll]').forEach(function (x) { x.scrollTop = rolls[x.getAttribute('data-roll')] || 0; });
+      if (pressed) el.querySelectorAll('[data-a="' + pressed[0] + '"]').forEach(function (x) { if ((x.getAttribute('data-id') || '') === pressed[1] && document.activeElement !== x) x.focus({ preventScroll: true }); });
       var b = f && el.querySelector('[data-f="' + f + '"]');
       if (!b) return;
       b.focus({ preventScroll: true });
@@ -377,9 +407,10 @@
 
   function homeHtml() {
     var b = S.boot, h = '', tabs = [['groups', 'קבוצות']];
-    if (!b) return S.bootState === 'error' ? failed(S.bootErr, 'boot') : loader('טוען את הקבוצות…');
+    if (!b) return S.bootState === 'error' ? failed(S.bootErr, S.mode ? 'boot' : 'start') : loader('טוען את הקבוצות…');
     if (b.me.guide) tabs.push(['hours', 'שעות'], ['gigs', 'גיגים' + (b.gigsOpen ? ' <i>' + (+b.gigsOpen) + '</i>' : '')]);
     tabs.push(['links', 'קישורים']);
+    if (MGR && b.me.all) h += '<button type="button" class="gd-back" data-a="toAll">→ לכל החוגים</button>';
     h += '<div class="gd-tabs" role="tablist">' + tabs.map(function (t) {
       return '<button type="button" role="tab" aria-selected="' + (S.tab === t[0]) + '" data-a="tab" data-id="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</div>';
@@ -396,7 +427,7 @@
     var today = own.filter(function (g) { return g.day === b.day; }), other = own.filter(function (g) { return g.day !== b.day; });
     h += cards('היום', today) + cards(today.length ? 'שאר הקבוצות שלי' : 'הקבוצות שלי', other);
     if (b.me.guide && !own.length) h += '<div class="gd-card"><p>אין קבוצות רשומות על שמך.</p></div>';
-    if (b.me.all) h += cards(own.length ? 'כל שאר הקבוצות' : 'כל הקבוצות', rest);
+    if (b.me.all && !MGR) h += cards(own.length ? 'כל שאר הקבוצות' : 'כל הקבוצות', rest);
     S.alerts.forEach(function (a) {
       h += '<div class="gd-card gd-note"><b>' + esc(a.icon) + ' ' + esc(a.title) + '</b><p>' + esc(a.sub) + '</p><button type="button" class="gd-b2" data-a="ack" data-id="' + esc(a.key) + '"' + off() + '>ראיתי</button></div>';
     });
@@ -411,7 +442,7 @@
   }
 
   function groupHtml() {
-    var h = '<button type="button" class="gd-back" data-a="back">→ חזרה לקבוצות</button>';
+    var h = '<button type="button" class="gd-back" data-a="back">→ חזרה ל' + (managing() ? 'קבוצה' : 'קבוצות') + '</button>';
     if (S.gState === 'loading') return h + loader('טוען את הקבוצה…');
     if (S.gState === 'error') return h + failed(S.gErr, 'groupAgain');
     var g = S.g, d = S.d, w = g.week;
@@ -440,14 +471,15 @@
     if (g.act && !S.stale) {
       h += '<div class="gd-two"><label>מה היה<select data-f="status">' + STATUSES.map(function (s) { return opt(s, s, statusNow()); }).join('') + '</select></label>' +
         '<label>משך<select data-f="hours">' + lengths(d.hours || g.len).map(function (n) { return opt(n, n === 0.5 ? 'חצי שעה' : n === 1 ? 'שעה' : n === 2 ? 'שעתיים' : n + ' שעות', d.hours || g.len); }).join('') + '</select></label></div>';
-      if (!g.mine && !g.cover && S.boot && S.boot.guides.length) h += '<label>מי העביר<select data-f="by">' + opt('', g.dm || 'המנחה של הקבוצה', d.by) +
-        S.boot.guides.filter(function (n) { return n !== g.dm; }).map(function (n) { return opt(n, n, d.by); }).join('') + '</select></label>';
+      if (!g.mine && !g.cover && guideNames().length) h += '<label>מי העביר<select data-f="by">' + opt('', g.dm || 'המנחה של הקבוצה', d.by) +
+        guideNames().filter(function (n) { return n !== g.dm; }).map(function (n) { return opt(n, n, d.by); }).join('') + '</select></label>';
       h += '<button type="button" class="gd-b1" data-a="save">סיימתי, לשמור</button>' + (dirtySession() ? '<p class="gd-dim">הסימונים עוד לא נשמרו.</p>' : '');
     }
     h += '</div>';
     if (g.grid && !S.stale && gridWeeks().length) h += '<button type="button" class="gd-fold" data-a="grid" aria-expanded="' + S.grid + '">' + (S.grid ? '▾' : '◂') + ' תיקון מפגשים אחרים בחודש</button>' + (S.grid ? gridHtml() : '');
     return h;
   }
+  function guideNames() { return managing() ? MGR.guides() : S.boot ? S.boot.guides : []; }
   function lengths(cur) {             // half an hour to five; a length of the group's own (1.75) is added
     var l = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
     return (l.indexOf(cur) < 0 ? l.concat([cur]) : l).sort(function (a, b) { return a - b; });
@@ -523,7 +555,7 @@
     if (!list.length) h += '<p>אין קישורים עדיין.</p>';
     list.forEach(function (l) { h += '<div class="gd-lk"><a target="_blank" rel="noopener" href="' + esc(l.url) + '">📎 ' + esc(l.title) + '</a>' + (l.cat || l.note ? '<span>' + esc([l.cat, l.note].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>'; });
     h += '</div>';
-    if (S.boot.me.guide || S.boot.me.act) h += '<div class="gd-card"><b class="gd-h">קישור חדש לכל המנחים</b><label>כותרת<input type="text" data-f="lkT" maxlength="120"></label><label>כתובת<input type="url" data-f="lkU" dir="ltr" placeholder="https://"></label>' +
+    if (S.boot ? S.boot.me.guide || S.boot.me.act : managing() && MGR.may()) h += '<div class="gd-card"><b class="gd-h">קישור חדש לכל המנחים</b><label>כותרת<input type="text" data-f="lkT" maxlength="120"></label><label>כתובת<input type="url" data-f="lkU" dir="ltr" placeholder="https://"></label>' +
       '<label>הערה<input type="text" data-f="lkN" maxlength="200"></label><label>קטגוריה<select data-f="lkC">' + opt('', 'בלי', '') + r.cats.map(function (c) { return opt(c, c, ''); }).join('') + '</select></label><button type="button" class="gd-b1" data-a="linkAdd"' + off() + '>להוסיף</button></div>';
     return h;
   }
@@ -537,11 +569,13 @@
     msgClose: function () { say(); draw(); },
     tab: function (id) { S.tab = id; say(); if (id !== 'groups') { S[id] = null; loadPart(id); } draw(); },
     boot: function () { loadBoot(); },
+    start: start,
     part: function () { loadPart(S.tab); draw(); },
     all: function () { S.all = !S.all; draw(); },
     group: function (id) { openGroup(id); },
     groupAgain: function () { openGroup(S.gid); },
     back: back,
+    toAll: function () { S.mode = 'mgr'; say(); draw(); MGR.load(true); scrollUp(); },
     grid: function () { S.grid = !S.grid; draw(); },
     note: function (id) { S.notes[id] = !S.notes[id]; draw(); var t = el.querySelector('[data-f="n_' + id + '"]'); if (t) t.focus(); },
     tick: function (id) { turn(S.d.t, id, player(id), S.g.week); },
@@ -597,11 +631,13 @@
       return;
     }
     armed = null;
-    if (has(DO, a)) DO[a](id);
+    if (managing() && has(MGR.DO, a)) MGR.DO[a](id, b);
+    else if (has(DO, a)) DO[a](id);
   }
   function onInput(e) {
     var f = e.target.getAttribute && e.target.getAttribute('data-f'), v = e.target.value;
     if (f === 'cat') { S.cat = v; draw(); return; }
+    if (managing() && f && f.indexOf('m:') === 0) { MGR.input(f, e.target); return; }
     if (!f || !S.g || !S.d) return;
     if (f === 'status') S.d.status = v;
     else if (f === 'hours') S.d.hours = +v;
@@ -610,12 +646,40 @@
     else if (f.indexOf('n_') === 0) S.d.notes[f.slice(2)] = v;
     dSave();
   }
-  function onPop() { if (el && S.gid) closeGroup(); }
-  function wake() { if (el && !document.hidden) { tries = 0; refresh(); send(); } }
+  function onPop() {
+    if (!el) return;
+    if (ownPop) { ownPop--; return; }
+    if (S.gid) closeGroup(); else if (managing()) MGR.pop();
+  }
+  function onDown(e) { down = e.target.closest && e.target.closest('button, a') ? Date.now() : 0; }
+  function onUp() { down = 0; }
+  function onKey(e) { if (managing()) MGR.key(e); }
+  function wake() { if (el && !document.hidden) { tries = 0; if (managing()) MGR.wake(); refresh(); send(); } }
+  /**
+   * The first opening: the marks in the pass say which screen. The server decides again at every request. Two servers answer one after the other, so what
+   * the managers' screen kept from the last time (no child in it, and nothing to press that acts) is drawn before the first of them.
+   */
+  function start() {
+    var my = gen;
+    if (!MGR) { loadBoot(!!S.boot); return; }
+    if (MGR.kept()) { S.mode = 'mgr'; draw(); } else { S.bootState = 'loading'; draw(); }
+    getPass().then(function (p) {
+      var m = marks(p);
+      if (my !== gen) return;
+      if (m.indexOf('manager') >= 0 || m.indexOf('owner') >= 0) { S.mode = 'mgr'; MGR.start(m.indexOf('dm') >= 0); return; }
+      if (managing()) MGR.reset(true);                                // the mark was taken away since: what was kept goes too
+      S.mode = 'dm'; loadBoot(!!S.boot);
+    }, function (e) {
+      if (my !== gen) return;
+      if (managing() && e.code === 'NET') { MGR.failed(words(e)); return; }
+      if (managing()) MGR.reset(true);
+      S.mode = ''; S.bootState = 'error'; S.bootErr = words(e); draw();
+    });
+  }
 
   /* ---------- the door for the app ---------- */
   root.FreakGuides = {
-    version: '1.0',
+    version: '1.1',
     mount: function (element, o) {
       if (el) this.reset();
       el = element; host = o || {};
@@ -623,6 +687,9 @@
       el.addEventListener('input', onInput);
       root.addEventListener('online', wake);
       root.addEventListener('popstate', onPop);
+      el.addEventListener('keydown', onKey);
+      el.addEventListener('pointerdown', onDown);
+      ['pointerup', 'pointercancel'].forEach(function (n) { root.addEventListener(n, onUp); });
       document.addEventListener('visibilitychange', wake);
       tellHost();
       send();
@@ -630,19 +697,29 @@
     prepare: function () { if (el) getPass().catch(function () {}); },
     open: function () {
       if (!el) return;
-      if (!S.gid) { loadBoot(!!S.boot); if (S.tab !== 'groups') loadPart(S.tab); }
+      if (MGR && (!S.mode || (managing() && !MGR.started()))) start();
+      else if (managing()) { draw(); if (S.gid) refresh(); else MGR.load(true); }
+      else if (!S.gid) { loadBoot(!!S.boot); if (S.tab !== 'groups') loadPart(S.tab); }
       else { draw(); refresh(); }
       send();
     },
     reset: function () {
-      gen++; clearTimeout(timer); sending = false; pass = null; passing = null; armed = null; tries = 0; S = fresh();
+      gen++; clearTimeout(timer); sending = false; pass = null; passing = null; armed = null; tries = 0; unsure = {}; ownPop = 0; S = fresh();
+      if (MGR) MGR.reset(!!el);
       if (el) {
+        el.removeEventListener('keydown', onKey); el.removeEventListener('pointerdown', onDown); clearTimeout(owed); down = 0;
+        ['pointerup', 'pointercancel'].forEach(function (n) { root.removeEventListener(n, onUp); });
         el.removeEventListener('click', onClick); el.removeEventListener('input', onInput); el.innerHTML = '';
         root.removeEventListener('online', wake); root.removeEventListener('popstate', onPop); document.removeEventListener('visibilitychange', wake);
       }
       el = null; host = {};
     },
     waiting: waiting,
-    unsaved: function () { return dirty(); }
+    unsaved: function () { return dirty(); },
+    part: function (make) {
+      MGR = make({ str: str, esc: esc, url: url, has: has, call: call, act: act, say: say, words: words, draw: draw, two: two, off: off, opt: opt, failed: failed, scrollUp: scrollUp, group: groupHtml,
+        openGroup: openGroup, links: linksHtml, loadPart: loadPart, waitsFor: function (gid) { return mine().some(function (x) { return x.body.gid === gid; }); }, letters: LETTERS, leave: leave, start: start, owner: owner,
+        state: function () { return S; }, el: function () { return el; } });
+    }
   };
 })(window);

@@ -21,17 +21,19 @@
  *
  * Requests to other origins (the Apps Script API) are never intercepted.
  */
-const CACHE = 'freak-schedule-p30';
+const CACHE = 'freak-schedule-p31';
 
 const SHELL = [
   './',
   './index.html',
-  './app.js?v=p30',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
-  './tasks.js?v=p30', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
-  './guides.js?v=p30', // 21/12: the guides' tab — the same ?v= as app.js
-  './guides.css?v=p30',
-  './help.js?v=p30',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
-  './help.css?v=p30',
+  './app.js?v=p31',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
+  './tasks.js?v=p31', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
+  './guides.js?v=p31', // 21/12: the guides' tab — the same ?v= as app.js
+  './guides.css?v=p31',
+  './groups.js?v=p31',
+  './groups.css?v=p31',
+  './help.js?v=p31',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
+  './help.css?v=p31',
   './quickstart.html',
   './guide.html',
   // 22/12: the guide's pictures (SCR-26); they change only with the guide, and a release bumps CACHE

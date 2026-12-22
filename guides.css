@@ -1,5 +1,6 @@
 /* FREAK TLV — the guides' screen in the schedule app (guides.js). Every rule sits under .gd; the colours are the app's own variables. */
 .gd { display: flex; flex-direction: column; gap: 12px; font-size: 15px; line-height: 1.45; color: var(--text, #f8fafc); text-align: right; direction: rtl; }
+.gd { scroll-margin-top: 70px; }                /* the app's header is sticky */
 .gd *, .gd *::before { box-sizing: border-box; }
 .gd p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .gd h4 { margin: 6px 2px 0; font-size: 14px; color: #a5b4fc; }
