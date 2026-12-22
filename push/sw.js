@@ -54,8 +54,8 @@ async function seen(ask, tag, link) {
   try {
     const res = await post({ action: 'pushSeen', d: await get('token'), id: ask.id, tapId: crypto.randomUUID() });
     ok = !!res && res.success === true;
-  } catch (e) { /* no network */ }
-  return ok ? say('✓ נרשם שראית', { link }, { silent: true }) : say('האישור לא נרשם. לפתוח את האפליקציה וללחוץ שם ראיתי.', {}, { renotify: true });
+  } catch (e) { /* no answer: it may still have been recorded (the server can wait for its lock longer than PEEK_MS) */ }
+  return ok ? say('✓ נרשם שראית', { link }, { silent: true }) : say('לא התקבל אישור. פתחו את האפליקציה ותראו שם אם זה נרשם.', {}, { renotify: true });
 }
 
 async function onPush() {

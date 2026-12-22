@@ -91,23 +91,30 @@ async function tapped() {
   if (new URL(window.location.href).searchParams.get('seen') !== '1') return null;
   try { return (await kvGet('token')) ? (await kvGet('open')) || null : null; } catch (e) { return null; }
 }
-function showTapped(a) {
+let onScreen = null;   // the alert showTapped shows: the only one the button confirms
+function showTapped(a, msg) {
+  onScreen = a;
   $('seenTitle').textContent = a.title;
   $('seenLink').hidden = !/^\/(freak-pos|freak-schedule)\/[A-Za-z0-9\/_.?=&-]{0,190}$/.test(a.link);
   if (!$('seenLink').hidden) $('seenLink').href = a.link;
-  show('seen');
+  $('btnSeen').hidden = false;
+  show('seen', msg);
 }
 async function sendSeen() {
-  const b = $('btnSeen');
+  const b = $('btnSeen'), a = onScreen;
   b.disabled = true;
   $('msg').textContent = 'שולחים את האישור…';
   let res = { success: false, error: NO_NET };
-  try { res = await api('pushSeen', { d: await kvGet('token'), id: (await kvGet('open')).id, tapId: tapId() }); } catch (e) {}
+  try { res = await api('pushSeen', { d: await kvGet('token'), id: a.id, tapId: tapId() }); } catch (e) {}
   b.disabled = false;
-  if (!res.success) { $('msg').textContent = 'האישור לא נרשם. ' + res.error; return; }
+  if (!res.success) { $('msg').textContent = 'לא התקבל אישור. ' + res.error; return; }
   b.hidden = true;
   $('msg').textContent = '✓ נרשם שראית';
-  try { await kv('readwrite', function (s) { return s.put(null, 'open'); }); } catch (e) {}
+  try {
+    const kept = await kvGet('open');
+    if (kept && kept.id !== a.id) showTapped(kept, 'ההתראה הקודמת נרשמה. זאת התראה נוספת.');   // another alert was tapped meanwhile
+    else await kv('readwrite', function (s) { return s.put(null, 'open'); });
+  } catch (e) {}
 }
 
 /** On opening: a phone that is on tells the server again (one row at most), so "on" on the screen is always the server's word. */
