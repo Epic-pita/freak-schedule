@@ -559,6 +559,7 @@ function tskBadge() {
     if (tskData.roles && tskData.roles.opening && tskData.lists) n += tskData.lists.opening.left || 0;
     if (tskData.roles && tskData.roles.closing && tskData.lists) n += tskData.lists.closing.left || 0;
   }
+  if (window.FreakMyMonth) n += window.FreakMyMonth.fixCount();   // corrections of hours that wait for this approver
   b.textContent = n ? String(n) : '';
   b.style.display = n ? 'inline-block' : 'none';
 }

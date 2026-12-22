@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p36';
+const BUILD = 'p37';
 
 /* ==================================================================
    The key (personal link)
@@ -494,8 +494,9 @@ function myMonthMount() {
   var M = window.FreakMyMonth, $ = function (id) { return KEY ? document.getElementById(id) : null; };
   if (!M) return;
   M.reset();
-  M.mount($('myMonthRoot'), { api: api, docs: $('myDocsRoot'), tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
+  M.mount($('myMonthRoot'), { api: api, docs: $('myDocsRoot'), onFixes: function () { if (typeof tskBadge === 'function') tskBadge(); }, tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
   M.mountManager($('mgrHoursOk'));
+  M.mountFixes($('tskFixes'));
 }
 
 function doLogout(sure) {
@@ -590,6 +591,7 @@ function switchTab(tabId) {
   clockTimersSync();   // stage 10: the clock's minutes tick only while "המשמרות שלי" is in view
   if (tabId === 'tabMyShifts') clockTickRun();
   if (window.FreakMyMonth && tabId === 'tabMyShifts') window.FreakMyMonth.open();        // 22/12, mymonth.js
+  if (window.FreakMyMonth && tabId === 'tabTasks') window.FreakMyMonth.openFixes();
   if (window.FreakMyMonth && tabId === 'tabManager') window.FreakMyMonth.openManager();
 }
 
