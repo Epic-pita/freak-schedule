@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f1a20">
+  <title>FREAK TLV | התראות לטלפון</title>
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../icon-192.png">
+  <style>
+    :root{--ink:#e8eef1;--muted:#8fa6b0;--line:#2a4450;--bg:#0f1a20;--surface:#16262e;--surface2:#1d323c;--warn:#ffd479;--accent:#5aa3c2;--teal:#3d7a94}
+    *{box-sizing:border-box}[hidden]{display:none!important}
+    body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 -apple-system,"Segoe UI",Roboto,Heebo,Arial,sans-serif;overflow-wrap:anywhere}
+    header{background:var(--surface);border-bottom:1px solid var(--line);padding:10px 14px}
+    header div,main{max-width:640px;margin:0 auto}
+    header div{display:flex;align-items:center;gap:12px}h1{font-size:19px;margin:0;flex:1;color:var(--accent)}
+    a{color:var(--accent);display:inline-flex;align-items:center;min-height:44px}
+    main{padding:14px}.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px}
+    p{margin:6px 0}ol{margin:6px 0;padding-inline-start:24px}li{margin:8px 0}h2{font-size:17px;margin:14px 0 4px;color:var(--warn)}
+    button{width:100%;min-height:52px;margin-top:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+    button.main{background:var(--teal);color:#fff;border-color:var(--teal)}button:disabled{opacity:.55}
+    #msg{min-height:28px;color:var(--warn);font-weight:700}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+    :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  </style>
+</head>
+<body>
+<header><div><h1>🔔 התראות לטלפון</h1><a href="../">↩ חזרה לסידור</a></div></header>
+<main>
+  <div class="card">
+    <div data-screen="wait"><p>בודקים את הטלפון הזה…</p></div>
+    <div data-screen="login" hidden><p>כדי להפעיל התראות נכנסים קודם לסידור.</p><a href="../">לסידור</a></div>
+    <div data-screen="iphone" hidden>
+      <p>באייפון ההתראות עובדות רק כשהאפליקציה על מסך הבית.</p>
+      <ol><li>לפתוח את FREAK צוות בספארי.</li><li>ללחוץ על כפתור השיתוף.</li><li>לבחור "הוסף למסך הבית".</li><li>לפתוח את FREAK צוות מהסמל החדש ולחזור למסך הזה.</li></ol>
+    </div>
+    <div data-screen="old" hidden><p>כדי לקבל התראות צריך לעדכן את האייפון לגרסה 16.4 ומעלה.</p></div>
+    <div data-screen="none" hidden><p>הדפדפן הזה לא יודע לקבל התראות. אפשר לפתוח את האפליקציה בכרום.</p></div>
+    <div data-screen="blocked" hidden><p>ההתראות חסומות בטלפון. פותחים אותן בהגדרות של הטלפון תחת התראות ואז חוזרים לכאן.</p></div>
+    <div data-screen="ready" hidden>
+      <p>התראה תגיע לטלפון גם כשהאפליקציה סגורה: הזמנה חדשה מהאתר כשאתם במשמרת או משימה שנתנו לכם.</p>
+      <button type="button" class="main" id="btnOn">להפעיל התראות</button>
+    </div>
+    <div data-screen="again" hidden><button type="button" class="main" id="btnAgain">לנסות שוב</button></div>
+    <div data-screen="on" hidden>
+      <p><b>ההתראות פועלות במכשיר הזה.</b></p>
+      <button type="button" class="main" id="btnTest">לשלוח התראת ניסיון</button>
+      <button type="button" id="btnOff">לכבות במכשיר הזה</button>
+    </div>
+    <p id="msg" role="status"></p>
+  </div>
+  <details class="card">
+    <summary>? איך זה עובד</summary>
+    <h2>אנדרואיד</h2>
+    <p>לוחצים "להפעיל התראות" ואז "אישור" בשאלה של הטלפון.</p>
+    <h2>אייפון (גרסה 16.4 ומעלה)</h2>
+    <p>פותחים את FREAK צוות בספארי, לוחצים על כפתור השיתוף ובוחרים "הוסף למסך הבית". פותחים מהסמל החדש, חוזרים למסך הזה, לוחצים "להפעיל התראות" ואז "אפשר".</p>
+    <h2>טוב לדעת</h2>
+    <ol>
+      <li>ההתראה מגיעה תוך עשר דקות בערך.</li>
+      <li>בין 22:30 ל-07:30 הטלפון לא מקבל התראות. מה שעוד פתוח בבוקר מגיע אז.</li>
+      <li>ההתראה לא מחליפה את <b>ראיתי</b>. לוחצים עליו באפליקציה.</li>
+      <li>מפעילים בכל טלפון בנפרד. כשיוצאים מהסידור ההתראות נכבות בטלפון הזה.</li>
+      <li>איבדתם את הטלפון? בקשו מהמנהל קישור אישי חדש. מאותו רגע הטלפון הישן לא מקבל התראות.</li>
+    </ol>
+  </details>
+</main>
+<script src="./push-page.js?v=p32"></script>
+</body>
+</html>

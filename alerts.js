@@ -15,7 +15,7 @@
  * - Every localStorage access is inside try/catch; no alert / confirm / prompt. Nothing is sent to anyone.
  */
 
-var ALR_PUSH_PAGE = false;    // P-03-push turns it on: the line that leads to ./push/
+var ALR_PUSH_PAGE = true;     // the line that leads to ./push/ (alerts on a closed phone); false = the undo
 var ALR_Q_KEY = 'freak_alerts_queue';
 var ALR_EVERY_MS = 60000;     // an open screen reads again, and a press that waits goes again
 var ALR_WATCH_MS = 1000;      // how fast a login is noticed (no network)
@@ -254,6 +254,24 @@ function alrBox() {
   return box;
 }
 
+/* ---- the alerts of a closed app (./push/) ---- */
+/** Nobody is signed in on this phone: it forgets the push address and its token at once, so the next person never gets the last one's alerts. */
+function alrPushForget() {
+  try {
+    if (alrOn() || KEY || storedKey() || window.localStorage.getItem('freak_push_on') !== '1') return;
+    var folder = new URL('./push/', window.location.href), o = window.indexedDB.open('freak-push:' + folder.pathname, 1);
+    o.onupgradeneeded = function () { o.result.createObjectStore('kv'); };
+    o.onsuccess = function () {
+      var t = o.result.transaction('kv', 'readwrite');
+      t.objectStore('kv').clear();
+      t.oncomplete = function () { o.result.close(); try { window.localStorage.removeItem('freak_push_on'); } catch (e) {} };
+    };
+    navigator.serviceWorker.getRegistration(folder.href).then(function (r) {   // the app's own worker answers here too when the page's is not there
+      return r && r.scope === folder.href ? r.pushManager.getSubscription() : null;
+    }).then(function (s) { return s && s.unsubscribe(); }).catch(function () {});
+  } catch (e) {}
+}
+
 /* ---- it starts itself ---- */
 /** A login, a logout, another person: nothing of the one before stays. */
 function alrWatch() {
@@ -261,6 +279,7 @@ function alrWatch() {
   alrGen = loginGen;
   alrList = []; alrNotes = []; alrOkAt = ''; alrFail = false; alrReading = false; alrSeq++; alrSending = ''; alrDone = {}; alrKnown = null; alrFold = false;
   alrRender();
+  alrPushForget();
   alrLoad();
   alrSend();
 }
