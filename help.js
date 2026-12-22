@@ -23,6 +23,8 @@
     {"id": "mgrBuild", "title": "בנייה", "a": "managerApp", "steps": [[{"b": "🔨 בנה את שבוע …"}, " פותח את ", {"b": "אירועי השבוע"}, ". לכל אירוע בחרו ", {"b": "👥 צריך צוות"}, " או ", {"b": "בלי צוות"}, "."], [{"b": "+ אירוע"}, " ו", {"b": "+ הערה"}, " מוסיפים מה שחסר. ", {"b": "🚫 להסתיר"}, " מוריד אירוע מהשבוע."], ["הבנייה היא טיוטה. הצוות לא רואה אותה עד ", {"b": "📣 פרסם לצוות"}, "."], [{"b": "🔄 רענן חוגים עכשיו"}, " מעדכן את שורות החוגים מהקובץ, מהיום והלאה."]]},
     {"id": "mgrCheck", "title": "בדיקת השבוע", "a": "managerApp", "steps": [["הבדיקה עוברת על שעות מול התקציב, שיבוץ על \"לא יכול\", משמרות ריקות והתנגשויות בזמן."], ["היא רק קוראת. אף תא לא משתנה."]]},
     {"id": "mgrStaff", "title": "צוות", "a": "managerApp", "steps": [["בכרטיס של כל עובד יש טופס 101, התיקייה בדרייב, החוגים והתלושים."], ["טופס 101 חדש מופיע ב", {"b": "לטיפול"}, ". ", {"b": "+ הוסף לצוות"}, " מוסיף אותו לצוות. ", {"b": "🔗 קשר"}, " מחבר אותו לעובד שכבר בצוות."], ["הסעיף נטען רק כשפותחים אותו ולא נשמר בטלפון."]]},
+    {"id": "mgrSwaps", "title": "החלפות", "a": "managerApp", "steps": [["בקשות שמישהו כבר לקח מחכות לאישור. לחצו ", {"b": "✓ אשר"}, " או ", {"b": "✗ דחה"}, "."], ["אישור כותב את המחליף בסידור ונותן לו קארמה. בדחייה המשמרת נשארת אצל מי שביקש."], ["מתחת מופיעות הבקשות הפתוחות שעוד אין להן מחליף."]]},
+    {"id": "mgrAvail", "title": "זמינות לשבוע הבא", "a": "managerApp", "steps": [["לכל יום ומשמרת כתוב מי רוצה ויכול ומי יכול אם חייבים. מי שסימן \"לא יכול\" לא מופיע כאן."], ["🔁 מסמן שם שבא מהאילוצים הקבועים. חופש או מחלה מופיעים באפור."]]},
     {"id": "mgrClock", "title": "נוכחות", "a": "mgrClock", "steps": [["מי בעבודה עכשיו, למי חסרה יציאה ובקשות התיקון."], [{"b": "✓ אשר"}, " או ", {"b": "✖ דחה"}, " לכל בקשת תיקון. הקשה על שם פותחת את המשמרות שלו."], ["השכר עדיין לפי כספית. השעון רק משווה."]]}
   ];
   // [selector, part, kind]: h = inside a heading, sum = inside a fold's summary, fold = before a fold's content, top = a row at the top of a box
@@ -150,5 +152,16 @@
     else if (pl[2] === 'fold') { var row = el('div', 'hq-row'); row.appendChild(q); host.parentNode.insertBefore(row, host); }
     else { var row2 = el('div', 'hq-row'); row2.appendChild(q); host.insertBefore(row2, host.firstChild); }
   });
+  // The folds 🔄 החלפות and 📝 זמינות are drawn again by app.js at every load of the tab: their "?" is put back after each draw.
+  var DYN = [['🔄 החלפות', 'mgrSwaps'], ['📝 זמינות', 'mgrAvail']];
+  function dynQ() {
+    var sums = document.querySelectorAll('#mgrContainer > details > summary');
+    for (var i = 0; i < sums.length; i++) {
+      if (sums[i].querySelector('.hq-q')) continue;
+      for (var j = 0; j < DYN.length; j++) if (sums[i].textContent.indexOf(DYN[j][0]) === 0 && has(DYN[j][1])) { sums[i].appendChild(qBtn(DYN[j][1], true)); break; }
+    }
+  }
+  var mc = $('mgrContainer');
+  if (mc && window.MutationObserver && has('mgrSwaps')) { new MutationObserver(dynQ).observe(mc, { childList: true }); dynQ(); }
   window.openScheduleHelp = function (part) { show(part || partNow(), null); };
 })();
