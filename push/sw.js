@@ -60,6 +60,7 @@ async function seen(ask, tag, link) {
 
 async function onPush() {
   let items = [], shown = [];
+  try { await put('arrived', Date.now()); } catch (e) { /* only for the line on the page */ }
   try {
     const d = await get('token');
     const res = d ? await post({ action: 'pushPeek', d }) : null;

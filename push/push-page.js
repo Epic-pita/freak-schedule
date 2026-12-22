@@ -83,6 +83,7 @@ function screenOf() {
 function show(name, msg) {
   document.querySelectorAll('[data-screen]').forEach(function (el) { el.hidden = el.getAttribute('data-screen') !== name; });
   $('msg').textContent = msg || '';
+  if (name === 'on') sayArrived();
 }
 function busy(on) { ['btnOn', 'btnOff', 'btnAgain'].forEach(function (id) { $(id).disabled = on; }); }
 
@@ -173,13 +174,31 @@ async function turnOff() {
   } finally { busy(false); }
 }
 
+/** When an alert last reached this phone (written by sw.js the moment it lands, also when the phone's settings hide it). */
+async function arrived() { try { return +(await kvGet('arrived')) || 0; } catch (e) { return 0; } }
+async function sayArrived() {
+  const at = await arrived();
+  $('arrived').textContent = at ? 'ההתראה האחרונה הגיעה לטלפון הזה ב־' + new Date(at).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + '. לא ראיתם אותה? בהגדרות הטלפון פותחים את ההתראות של הדפדפן.' : '';
+}
+let watching = 0;
+/** After a test: looks every 5 seconds for up to 8 minutes whether it landed. The server sends once in 5 minutes. */
+function watchTest(since) {
+  clearInterval(watching);
+  const end = Date.now() + 480000;
+  watching = setInterval(async function () {
+    if (await arrived() > since) { clearInterval(watching); $('msg').textContent = ''; sayArrived(); }
+    else if (Date.now() > end) { clearInterval(watching); $('msg').textContent = 'עברו 8 דקות וההתראה לא הגיעה לטלפון.'; }
+  }, 5000);
+}
+
 async function sendTest() {
-  const b = $('btnTest');
+  const b = $('btnTest'), since = await arrived();
   b.disabled = true;
   $('msg').textContent = 'שולחים…';
   let res = { success: false, error: NO_NET };
   try { res = await api('pushTest', { device: await kvGet('token'), tapId: tapId() }); } catch (e) {}
   $('msg').textContent = res.success ? 'נשלחה. היא מגיעה תוך כמה דקות.' : res.error;
+  if (res.success) watchTest(since);
   setTimeout(function () { b.disabled = false; }, res.success ? 60000 : 3000);
 }
 
