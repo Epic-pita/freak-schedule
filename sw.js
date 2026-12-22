@@ -34,6 +34,18 @@ const SHELL = [
   './help.css?v=p29',
   './quickstart.html',
   './guide.html',
+  // 22/12: the guide's pictures (SCR-26); they change only with the guide, and a release bumps CACHE
+  './guide/g-login.jpg',
+  './guide/g-mine.jpg',
+  './guide/g-tasks.jpg',
+  './guide/g-week.jpg',
+  './guide/g-wide.jpg',
+  './guide/g-avail.jpg',
+  './guide/g-swaps.jpg',
+  './guide/g-skills.jpg',
+  './guide/g-help.jpg',
+  './guide/g-manager.jpg',
+  './guide/g-folds.jpg',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png'

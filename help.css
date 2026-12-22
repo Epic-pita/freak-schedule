@@ -2,7 +2,7 @@
 #hqTop { order: 3; min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-bg);
   color: var(--text); font-size: 18px; font-weight: 800; cursor: pointer; }
 #userHeaderPill { margin-inline-start: auto; margin-inline-end: 10px; }
-.hq-q { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; margin-inline-start: 8px; padding: 0 8px;
+.hq-q { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-inline-start: 8px; padding: 0 8px;
   border-radius: 50%; border: 1px solid var(--border); background: var(--card-inner); color: var(--info); font-size: 15px; font-weight: 800;
   vertical-align: middle; cursor: pointer; line-height: 1; }
 summary .hq-q { margin-inline-start: 10px; }
@@ -18,7 +18,7 @@ summary .hq-q { margin-inline-start: 10px; }
 .hq-part h3 { font-size: 17px; margin-bottom: 6px; color: var(--info); }
 .hq-part ol { padding-inline-start: 22px; }
 .hq-part li { margin: 7px 0; }
-.hq-more { display: inline-block; padding: 8px 0 0; font-size: 15px; color: var(--info); }
+.hq-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 15px; color: var(--info); }
 .hq-foot { text-align: center; margin: 16px 0; }
-.hq-foot a { display: inline-block; padding: 10px 8px; color: var(--info); font-size: 16px; }
+.hq-foot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--info); font-size: 16px; }
 body.hq-open { overflow: hidden; }
