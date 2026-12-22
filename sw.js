@@ -30,6 +30,8 @@ const SHELL = [
   './tasks.js?v=p29', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
   './guides.js?v=p29', // 21/12: the guides' tab — the same ?v= as app.js
   './guides.css?v=p29',
+  './help.js?v=p29',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
+  './help.css?v=p29',
   './quickstart.html',
   './guide.html',
   './manifest.webmanifest',
