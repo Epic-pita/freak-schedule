@@ -486,7 +486,8 @@
   }
   function gridWeeks() {              // the other sessions of the month (all of them when the month ended); a week in which this group does not meet is not offered
     var g = S.g, any = g.dates.some(Boolean);
-    return [1, 2, 3, 4, 5].filter(function (w) { return (w !== g.week || table()) && (!any || g.dates[w - 1]); });
+    return g.dates.map(function (x, i) { return i + 1; }).filter(function (w) {   // as many weeks as the month has: the groups' script sends a date for each
+      return (w !== g.week || table()) && (!any || g.dates[w - 1]); });
   }
   function gridHtml() {
     var g = S.g, ws = gridWeeks();

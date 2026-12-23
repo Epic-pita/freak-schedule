@@ -339,7 +339,7 @@
       return h;
     }
     function monthTable(g) {
-      var ws = [0, 1, 2, 3, 4].filter(function (w) { return g.dates[w]; }), order = { 'פעיל': 0, 'ניסיון': 1, 'מוקפא': 2 };
+      var ws = g.dates.map(function (x, i) { return i; }).filter(function (w) { return g.dates[w]; }), order = { 'פעיל': 0, 'ניסיון': 1, 'מוקפא': 2 };
       var list = M.d.players.filter(function (p) { return p.st !== 'עזב' && by(p.groups, 'gid', g.gid); }).sort(function (a, b) { return (order[a.st] || 0) - (order[b.st] || 0) || a.name.localeCompare(b.name, 'he'); });
       if (!list.length) return empty('עוד אין שחקנים בקבוצה. משבצים בלשונית "שיבוץ".');
       var ss = ws.map(function (w) { return session(g, g.dates[w]); });
