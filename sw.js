@@ -21,24 +21,24 @@
  *
  * Requests to other origins (the Apps Script API) are never intercepted.
  */
-const CACHE = 'freak-schedule-p45';
+const CACHE = 'freak-schedule-p46';
 
 const SHELL = [
   './',
   './index.html',
-  './app.js?v=p45',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
-  './tasks.js?v=p45', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
-  './training.js?v=p45', // S-TRN: the procedure cards and approvals — the same ?v= as app.js
-  './alerts.js?v=p45', // 22/12: the alerts strip — the same ?v= as app.js
-  './guides.js?v=p45', // 21/12: the guides' tab — the same ?v= as app.js
-  './guides.css?v=p45',
-  './groups.js?v=p45',
-  './groups.css?v=p45',
-  './mymonth.js?v=p45', // 22/12: the hours approval and my documents: the same ?v= as app.js
-  './mymonth.css?v=p45',
-  './taskpics.js?v=p45', // 23/12: the pictures of a task — the same ?v= as app.js
-  './help.js?v=p45',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
-  './help.css?v=p45',
+  './app.js?v=p46',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
+  './tasks.js?v=p46', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
+  './training.js?v=p46', // S-TRN: the procedure cards and approvals — the same ?v= as app.js
+  './alerts.js?v=p46', // 22/12: the alerts strip — the same ?v= as app.js
+  './guides.js?v=p46', // 21/12: the guides' tab — the same ?v= as app.js
+  './guides.css?v=p46',
+  './groups.js?v=p46',
+  './groups.css?v=p46',
+  './mymonth.js?v=p46', // 22/12: the hours approval and my documents: the same ?v= as app.js
+  './mymonth.css?v=p46',
+  './taskpics.js?v=p46', // 23/12: the pictures of a task — the same ?v= as app.js
+  './help.js?v=p46',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
+  './help.css?v=p46',
   './quickstart.html',
   './guide.html',
   // 22/12: the guide's pictures (SCR-26); they change only with the guide, and a release bumps CACHE
