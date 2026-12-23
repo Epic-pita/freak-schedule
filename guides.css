@@ -105,6 +105,9 @@
 /* The "?" and its sheet (SCR-26, 22/12/2026). The sheet sits on the page, outside the tab, so a redraw of the tab never closes it. */
 .gd-tabrow { display: flex; gap: 8px; align-items: center; }
 .gd-tabrow > .gd-tabs { flex: 1; min-width: 0; }
+.gd-lk i { font-style: normal; }
+/* The language button came in beside the question mark: on a narrow phone each tab is as wide as its word needs. */
+@media (max-width: 419px) { .gd-tabrow, .gd-tabrow > .gd-tabs { gap: 4px; } .gd-tabrow > .gd-tabs button { flex: 1 1 auto; padding: 8px 3px; font-size: 14px; } }
 .gd-tabrow > .gd-back { flex: 0 1 auto; margin-inline-end: auto; }
 .gd .gd-q { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #6366f1; background: none; color: #a5b4fc; font-size: 18px; font-weight: 700; padding: 0; }
 .gd.gd-help { position: fixed; inset: 0; z-index: 300; display: block; overflow-y: auto; background: var(--bg, #090d16); padding: 0 0 40px; }

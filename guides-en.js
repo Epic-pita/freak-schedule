@@ -77,9 +77,12 @@
 
   function hours(n) { return n + (+n === 1 ? ' hour' : ' hours'); }
   var M = '(ינואר|פברואר|מרץ|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר)';
+  var MONTH = new RegExp('^' + M + '$');                 // alone between two dots it is a person: May and June are names too
   /** Texts with a name, a number or a date inside. Each one is tried on the whole text. */
   var RULES = [
-    [/^(.+) - ימי ([א-ו])['׳](?: (ילדים|נוער|מבוגרים))?$/, function (m) { return m[1] + ' · ' + DAY[m[2]] + 's' + (m[3] ? ' · ' + D[m[3]] : ''); }],
+    [/^([^:]+) - ימי ([א-ו])['׳](?: (ילדים|נוער|מבוגרים))?$/, function (m) { return m[1] + ' · ' + DAY[m[2]] + 's' + (m[3] ? ' · ' + D[m[3]] : ''); }],
+    [/^(.+) \((מוקפאת ❄|בהקמה 🏗)\)$/, function (m) { return ltr(tr(m[1])) + (m[2].charAt(0) === 'מ' ? ' (on hold ❄)' : ' (being set up 🏗)'); }],
+    [/^(חנות|מועדון) (\d+)$/, function (m) { return D[m[1]] + ' ' + m[2]; }],
     [/^יום ([א-ו])['׳] (.+)$/, function (m) { return DAY[m[1]] + ' ' + m[2]; }],
     [/^יום שבת (.+)$/, function (m) { return 'Saturday ' + m[1]; }],
     [/^טבלה (\d+) - (חנות|מועדון)$/, function (m) { return 'Table ' + m[1] + ', ' + D[m[2]].toLowerCase(); }],
@@ -87,6 +90,7 @@
     [/^(\d+) מתוך (\d+)(?:: (.*))?$/, function (m) { return m[1] + ' of ' + m[2] + (m[3] ? ': ' + m[3] : ''); }],
     [/^(\d+(?:\.\d+)?) שעות$/, function (m) { return hours(m[1]); }],
     [/^(\d+(?:\.\d+)?) שעות ⚠ לבדיקה$/, function (m) { return hours(m[1]) + ' ⚠ to be checked'; }],
+    [/^(\d[\d:. -]*) ⚠ לבדיקה$/, function (m) { return m[1] + ' ⚠ to be checked'; }],
     [/^(\d+(?:\.\d+)?) שעות נרשמו ⏱(?: (.+))?$/, function (m) { return hours(m[1]) + ' written ⏱' + (m[2] ? ' ' + tr(m[2]) : ''); }],
     [/^נשמר! (\d+) נוכחים במפגש (\d)(?: (.+))?$/, function (m) { return 'Saved! ' + m[1] + ' present in session ' + m[2] + (m[3] ? ' ' + tr(m[3]) : ''); }],
     [/^אין מפגש בשבוע (\d) - לא נשמר דבר$/, function (m) { return 'There is no session in week ' + m[1] + ', nothing was saved'; }],
@@ -116,6 +120,9 @@
     [/^משמרת פתוחה מ-(.+)$/, function (m) { return 'Clocked in since ' + m[1]; }],
     [/^כבר רשומה כניסה מ-(.+) - עשו יציאה קודם$/, function (m) { return 'You are clocked in since ' + m[1] + '. Clock out first'; }],
     [/^כניסה נרשמה: (.+) ✓$/, function (m) { return 'Clocked in: ' + m[1] + ' ✓'; }],
+    [/^כניסה (\d[\d:. ]*) - יציאה לא נרשמה, להשלים שעות ידנית ⚠$/, function (m) { return 'in at ' + m[1] + ', no clock-out was written. The hours have to be filled in by hand ⚠'; }],
+    [/^· דף מהיר:$/, function () { return '· Quick page (Hebrew):'; }],
+    [/^לוג השעות לא קלט את השורה - .*$/, function () { return 'The hours were not written. Talk to Chris.'; }],
     [/^כניסה (\d.*)$/, function (m) { return 'in at ' + m[1]; }],
     [/^נרשם: (.+)$/, function (m) { return 'Written: ' + m[1]; }],
     [/^כישורים נדרשים: (.+)$/, function (m) { return 'Required skills: ' + list(m[1]); }],
@@ -127,7 +134,7 @@
     [/^(.*?)(?: - )?(היום!|מחר|בעוד (\d+) ימים) (\(.*\))$/, function (m) { return (m[1] ? tr(m[1]) + ', ' : '') + (m[3] ? 'in ' + m[3] + ' days ' : m[2] === 'מחר' ? 'tomorrow ' : 'today! ') + m[4]; }],
     [/^📎 (.+)$/, function (m) { return '📎 ' + m[1]; }]
   ];
-  var PHRASES = Object.keys(D).filter(function (k) { return k.length > 11 && k.indexOf(' ') > 0; }).sort(function (a, b) { return b.length - a.length; });
+  var PHRASES = Object.keys(D).filter(function (k) { return /[.!?]$/.test(k) && k.indexOf(' ') > 0; }).sort(function (a, b) { return b.length - a.length; });
 
   function list(s) { return s.split(/,\s*/).map(function (x) { return D[x] || x; }).join(', '); }
   /** After a name in Hebrew: a mark that is not seen, so that the date or the number after it stays on its right. */
@@ -138,7 +145,7 @@
     if (!HEB.test(t)) return s;
     if (t !== s) return s.replace(t, function () { return tr(t); });
     if (has(t)) return D[t];
-    if (t.indexOf(' · ') > 0) return t.split(' · ').map(tr).map(ltr).join(' · ');
+    if (t.indexOf(' · ') > 0) return t.split(' · ').map(function (x) { return MONTH.test(x) ? x : tr(x); }).map(ltr).join(' · ');
     for (i = 0; i < RULES.length; i++) if ((m = RULES[i][0].exec(t))) return RULES[i][1](m);
     i = t.indexOf(': ');                                   // "the group: what happened"
     if (i > 0) { out = ltr(tr(t.slice(0, i))) + ': ' + tr(t.slice(i + 2)); if (out !== t) return out; }

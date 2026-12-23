@@ -637,12 +637,12 @@
   }
   function gig(g) {
     var urgent = g.prio === 'דחוף' && !g.mine;
-    var h = '<div class="gd-card' + (urgent ? ' gd-urgent' : '') + '"><b class="gd-h">' + esc(g.type + (g.name ? ' · ' + g.name : '')) + '</b>' + (urgent ? ' <i class="gd-tag bad">דחוף</i>' : '') +
+    var h = '<div class="gd-card' + (urgent ? ' gd-urgent' : '') + '"><b class="gd-h">' + esc(g.type) + (g.name ? ' · <span translate="no">' + esc(g.name) + '</span>' : '') + '</b>' + (urgent ? ' <i class="gd-tag bad">דחוף</i>' : '') +
       '<p>' + esc((g.dateStr || 'בלי תאריך קבוע') + (g.from ? ' · ' + g.from + (g.to ? '-' + g.to : '') : '')) + '</p>';
     if (g.loc) h += '<p><a target="_blank" rel="noopener" href="https://maps.google.com/?q=' + encodeURIComponent(g.loc) + '">📍 ' + esc(g.loc) + '</a></p>';
     if (g.reqSk) h += '<p>כישורים נדרשים: ' + esc(g.reqSk) + '</p>';
-    if (g.req) h += '<p class="gd-pre">' + esc(g.req) + '</p>';
-    (g.links || []).forEach(function (l) { if (url(l.url)) h += '<p><a target="_blank" rel="noopener" href="' + esc(l.url) + '">📎 ' + esc(l.title) + '</a></p>'; });
+    if (g.req) h += '<p class="gd-pre" translate="no">' + esc(g.req) + '</p>';
+    (g.links || []).forEach(function (l) { if (url(l.url)) h += '<p><a target="_blank" rel="noopener" translate="no" href="' + esc(l.url) + '">📎 ' + esc(l.title) + '</a></p>'; });
     h += '<p class="gd-dim">' + g.dms.length + ' מתוך ' + (+g.slots) + (g.dms.length ? ': ' + esc(g.dms.join(', ')) : '') + '</p>';
     if (g.bonus) h += '<p class="gd-good">בונוס ₪' + (+g.bonus) + '</p>';
     if (g.mine) h += g.canLeave ? two('gigLeave', g.id, 'לבטל השתתפות') :
@@ -658,7 +658,7 @@
     if (used.length) h += '<label>להציג<select data-f="cat">' + opt('', 'הכל', S.cat) + used.map(function (c) { return opt(c, c, S.cat); }).join('') + '</select></label>';
     var list = r.list.filter(function (l) { return (!S.cat || l.cat === S.cat) && url(l.url); });
     if (!list.length) h += '<p>אין קישורים עדיין.</p>';
-    list.forEach(function (l) { h += '<div class="gd-lk"><a target="_blank" rel="noopener" href="' + esc(l.url) + '">📎 ' + esc(l.title) + '</a>' + (l.cat || l.note ? '<span>' + esc([l.cat, l.note].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>'; });
+    list.forEach(function (l) { h += '<div class="gd-lk"><a target="_blank" rel="noopener" translate="no" href="' + esc(l.url) + '">📎 ' + esc(l.title) + '</a>' + (l.cat || l.note ? '<span>' + esc(l.cat) + (l.note ? (l.cat ? ' · ' : '') + '<i translate="no">' + esc(l.note) + '</i>' : '') + '</span>' : '') + '</div>'; });
     h += '</div>';
     if (S.boot ? S.boot.me.guide || S.boot.me.act : managing() && MGR.may()) h += '<div class="gd-card"><b class="gd-h">קישור חדש לכל המנחים</b><label>כותרת<input type="text" data-f="lkT" maxlength="120"></label><label>כתובת<input type="url" data-f="lkU" dir="ltr" placeholder="https://"></label>' +
       '<label>הערה<input type="text" data-f="lkN" maxlength="200"></label><label>קטגוריה<select data-f="lkC">' + opt('', 'בלי', '') + r.cats.map(function (c) { return opt(c, c, ''); }).join('') + '</select></label><button type="button" class="gd-b1" data-a="linkAdd"' + off() + '>להוסיף</button></div>';
