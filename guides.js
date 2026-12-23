@@ -53,7 +53,7 @@
   var MGR = null, unsure = {}, ownPop = 0, down = 0, owed = 0;   // the managers' part · presses with no clear answer, by what was asked · a step back that this file made itself · a finger on a button since, and the drawing that waits for it
 
   function fresh() {
-    return { tab: 'groups', boot: null, bootState: '', bootErr: '', alerts: [], gid: '', g: null, gState: '', gErr: '', gAt: 0, d: null, stale: false, newDate: '', hours: null, gigs: null,
+    return { tab: 'groups', boot: null, bootState: '', bootErr: '', alerts: [], duty: null, focus: 0, gid: '', g: null, gState: '', gErr: '', gAt: 0, d: null, stale: false, newDate: '', hours: null, gigs: null,
              links: null, all: false, grid: false, notes: {}, edit: false, msg: null, busy: '', cat: '', err: {}, forget: false, mode: '' };
   }
 
@@ -163,6 +163,7 @@
         if (r.kept) extra += ' השעות נשארו על שם מי שהעביר את המפגש.';
         say(!r.left, it.label + ': ' + str(r.text) + extra);
         S.hours = null;
+        if (S.duty) loadAlerts();       // the alert of this session goes by the server's word
         draw();
         if (managing() && !nextOne()) MGR.load(true);
         return send();
@@ -193,13 +194,16 @@
     if (dirty()) list.push({ owner: owner(), gid: S.g.gid, month: S.g.month, week: S.g.week, date: S.g.dates[S.g.week - 1] || '', at: Date.now(), d: S.d });
     try { if (list.length) root.localStorage.setItem(D_KEY, JSON.stringify(list)); else root.localStorage.removeItem(D_KEY); } catch (e) {}
   }
-  function dNew() { return { t: {}, notes: {}, status: '', hours: 0, by: '', grid: {}, gst: {}, auto: {} }; }   // auto: the sessions whose status a tap on a child set, not the person
+  function dNew() { return { t: {}, notes: {}, status: '', hours: 0, by: '', held: '', grid: {}, gst: {}, auto: {} }; }   // auto: the sessions whose status a tap on a child set, not the person
   function noteIds() { return Object.keys(S.d.notes).filter(function (p) { return str(S.d.notes[p]).trim(); }); }
-  function dirtySession() { return some(S.d.t) || noteIds().length > 0 || !!S.d.status || !!S.d.hours || !!S.d.by; }
+  function dirtySession() { return some(S.d.t) || noteIds().length > 0 || !!S.d.status || !!S.d.hours || !!S.d.by || !!S.d.held; }
   function dirty() { return !!S.d && (dirtySession() || some(S.d.grid) || some(S.d.gst)); }
 
   /* ---------- a group ---------- */
-  function statusNow() { return S.d.status || S.g.statuses[S.g.week - 1] || STATUSES[0]; }
+  /** A session that was opened from its missing report starts with no status: the guide says what it was, nothing is filled in for them. */
+  function statusNow() { return S.d.status || S.g.statuses[S.g.week - 1] || (S.focus ? '' : STATUSES[0]); }
+  /** The day field of a make-up: for a session that was reported as cancelled or holiday, or is reported late from its alert, once "held" is chosen. */
+  function canMove() { var was = S.g.statuses[S.g.week - 1]; return statusNow() === STATUSES[0] && !!(S.focus || S.d.held || (was && was !== STATUSES[0])); }
   function tick(p, w) {               // the session on the screen lives in d.t, the other sessions of the month in d.grid
     if (w === S.g.week && !table()) return has(S.d.t, p.pid) ? S.d.t[p.pid] : p.w[w - 1];
     return has(S.d.grid, p.pid + '|' + w) ? S.d.grid[p.pid + '|' + w] : p.w[w - 1];
@@ -216,8 +220,10 @@
     g.players.forEach(function (p) { if (has(t, p.pid)) p.w[body.week - 1] = t[p.pid]; });
     if (typeof body.status === 'string') g.statuses[body.week - 1] = body.status;
   }
-  function openGroup(gid, quiet) {
+  /** week: the session to report, when it is not the group's last one (a missing report, a make-up). A quiet read keeps the one that is open. */
+  function openGroup(gid, quiet, week) {
     if (!quiet) {
+      S.focus = +week || 0;
       if (!S.gid) try { root.history.pushState({ freakGuides: 1 }, ''); } catch (e) {}
       S.gid = gid; S.g = null; S.d = null; S.grid = false; S.notes = {}; S.gState = 'loading';
       say(); draw(); scrollUp();
@@ -235,6 +241,8 @@
    */
   function take(r) {
     var had = S.g && dirty() ? { month: S.g.month, week: S.g.week, date: S.g.dates[S.g.week - 1] || '', d: S.d } : dRead().filter(dMine)[0], first = !S.g;
+    if (S.focus && r.act && r.dates[S.focus - 1] && r.ahead.indexOf(S.focus) < 0) { r.week = S.focus; r.late = false; }   // the report names its session, so the turn of the month does not matter
+    else S.focus = 0;
     S.g = r; S.gState = ''; S.gAt = Date.now(); S.d = dNew(); S.stale = false; S.newDate = '';
     mine().forEach(function (x) { if (x.state === 'wait') overlay(x.body); });
     if (!had) return;
@@ -255,11 +263,11 @@
     if (far()) { if (!dirty()) { openGroup(S.gid); return; } if (dirtySession()) S.stale = true; draw(); }
     openGroup(S.gid, true);
   }
-  function closeGroup() { S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; draw(); if (managing()) MGR.load(true); else loadBoot(true); }
+  function closeGroup() { S.focus = 0; S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; draw(); if (managing()) MGR.load(true); else loadBoot(true); }
   function stepBack(n) { ownPop++; root.history.go(-(n || 1)); }  // the screen moved already: the steps in the history are only tidied
   /** Out of an open group (its marks stay as a draft) and out of n more steps of the managers' screen, in one move of the history. */
   function leave(n) {
-    if (S.gid) { n++; S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; }
+    if (S.gid) { n++; S.focus = 0; S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; }
     if (n && root.history.state && root.history.state.freakGuides) stepBack(n);
   }
   function back() { if (root.history.state && root.history.state.freakGuides) root.history.back(); else closeGroup(); }
@@ -267,14 +275,16 @@
   function saveSession() {
     if (far() && !S.stale) { refresh(); return; }
     var g = S.g, w = g.week, d = S.d;
+    if (!statusNow()) { say(false, 'עוד לא נבחר מה היה במפגש. בוחרים ב"מה היה" ושומרים.'); draw(); scrollUp(); return; }
     var body = { gid: g.gid, month: g.month, week: w, kind: 'session', status: statusNow(), hours: d.hours || g.len,
       ticks: g.players.map(function (p) { return [p.pid, tick(p, w)]; }),
       notes: noteIds().map(function (p) { return [p, str(d.notes[p]).trim()]; }),
       base: { t: g.players.map(function (p) { return [p.pid, p.w[w - 1]]; }), s: g.statuses[w - 1] || '' } };
     if (d.by) body.by = d.by;
+    if (d.held && canMove()) body.held = d.held;
     enqueue(body, label(w));
     overlay(body);
-    d.t = {}; d.notes = {}; d.status = ''; d.hours = 0; d.by = ''; S.notes = {};
+    d.t = {}; d.notes = {}; d.status = ''; d.hours = 0; d.by = ''; d.held = ''; S.notes = {};
     saved();
   }
   function saveGrid() {
@@ -312,8 +322,18 @@
       if (r.code === 'GONE') return;
       if (r.ok) {
         S.boot = r; S.bootState = '';
-        if (r.me.guide) call('alerts', {}).then(function (a) { if (a.ok) { S.alerts = a.list || []; if (!S.gid) draw(); } });
+        if (r.me.guide) loadAlerts();
       } else if (!S.boot || !STAY[r.code]) { S.boot = null; S.bootState = 'error'; S.bootErr = words(r); }
+      if (!S.gid) draw();
+    });
+  }
+  /** The person's alerts. duty = their sessions with no report, as the groups' server has them now (null = not read in this opening). */
+  function loadAlerts() {
+    return call('alerts', {}).then(function (a) {
+      if (!a.ok) return;
+      S.alerts = a.list || [];
+      S.duty = S.alerts.filter(function (x) { return x.report; }).map(function (x) { return x.report; });
+      if (host.onDuty) try { host.onDuty(); } catch (e) {}
       if (!S.gid) draw();
     });
   }
@@ -425,11 +445,14 @@
   function groupsHtml() {
     var b = S.boot, own = b.groups.filter(function (g) { return g.mine || g.cover; }), rest = b.groups.filter(function (g) { return !g.mine && !g.cover; }), h = '';
     var today = own.filter(function (g) { return g.day === b.day; }), other = own.filter(function (g) { return g.day !== b.day; });
+    var duty = S.alerts.filter(function (a) { return a.report; });
+    if (duty.length) h += '<div class="gd-card gd-duty" role="alert"><b class="gd-h">⏰ ' + (duty.length === 1 ? 'חסר דיווח של מפגש אחד' : 'חסרים דיווחים של ' + duty.length + ' מפגשים') + '</b><p>בלי דיווח לא נרשמות שעות. ההתראה יורדת אחרי שמדווחים.</p>' +
+      duty.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.report.group) + '</b> ' + esc(a.report.date) + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.report.gid + '.' + a.report.week) + '">לדווח</button></div>'; }).join('') + '</div>';
     h += cards('היום', today) + cards(today.length ? 'שאר הקבוצות שלי' : 'הקבוצות שלי', other);
     if (b.me.guide && !own.length) h += '<div class="gd-card"><p>אין קבוצות רשומות על שמך.</p></div>';
     if (b.me.all && !MGR) h += cards(own.length ? 'כל שאר הקבוצות' : 'כל הקבוצות', rest);
     S.alerts.forEach(function (a) {
-      h += '<div class="gd-card gd-note"><b>' + esc(a.icon) + ' ' + esc(a.title) + '</b><p>' + esc(a.sub) + '</p><button type="button" class="gd-b2" data-a="ack" data-id="' + esc(a.key) + '"' + off() + '>ראיתי</button></div>';
+      if (!a.report) h += '<div class="gd-card gd-note"><b>' + esc(a.icon) + ' ' + esc(a.title) + '</b><p>' + esc(a.sub) + '</p><button type="button" class="gd-b2" data-a="ack" data-id="' + esc(a.key) + '"' + off() + '>ראיתי</button></div>';
     });
     if (b.upcoming.length) h += '<div class="gd-card gd-note"><b>גיג בשבוע הקרוב</b>' + b.upcoming.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') + '</div>';
     if (b.missing.length) h += '<div class="gd-card gd-note"><b>חסרים לנו פרטים שלך</b><p>כדי שנוכל לעדכן אותך על גיגים.</p>' +
@@ -469,8 +492,10 @@
       h += '</div>';
     });
     if (g.act && !S.stale) {
-      h += '<div class="gd-two"><label>מה היה<select data-f="status">' + STATUSES.map(function (s) { return opt(s, s, statusNow()); }).join('') + '</select></label>' +
+      h += '<div class="gd-two"><label>מה היה<select data-f="status">' + (statusNow() ? '' : opt('', 'לבחור', '')) + STATUSES.map(function (s) { return opt(s, s, statusNow()); }).join('') + '</select></label>' +
         '<label>משך<select data-f="hours">' + lengths(d.hours || g.len).map(function (n) { return opt(n, n === 0.5 ? 'חצי שעה' : n === 1 ? 'שעה' : n === 2 ? 'שעתיים' : n + ' שעות', d.hours || g.len); }).join('') + '</select></label></div>';
+      if (statusNow() && statusNow() !== STATUSES[0]) h += '<p class="gd-dim">' + (here ? 'סומנו נוכחים במפגש שלא התקיים. לבדוק מה נכון לפני ששומרים.' : 'בלי נוכחות לא נרשמות שעות. אם תהיה השלמה, מדווחים עליה אחרי שהיא מתקיימת.') + '</p>';
+      if (canMove()) h += '<label>התקיים ביום אחר? באיזה תאריך<input type="date" data-f="held" min="' + esc(g.month) + '-01" max="' + today() + '" value="' + esc(d.held) + '"></label><p class="gd-dim">ריק = ביום הרגיל, ' + esc(g.dates[w - 1]) + '. השעות נרשמות ביום שבו המפגש התקיים.</p>';
       if (!g.mine && !g.cover && guideNames().length) h += '<label>מי העביר<select data-f="by">' + opt('', g.dm || 'המנחה של הקבוצה', d.by) +
         guideNames().filter(function (n) { return n !== g.dm; }).map(function (n) { return opt(n, n, d.by); }).join('') + '</select></label>';
       h += '<button type="button" class="gd-b1" data-a="save">סיימתי, לשמור</button>' + (dirtySession() ? '<p class="gd-dim">הסימונים עוד לא נשמרו.</p>' : '');
@@ -479,6 +504,7 @@
     if (g.grid && !S.stale && gridWeeks().length) h += '<button type="button" class="gd-fold" data-a="grid" aria-expanded="' + S.grid + '">' + (S.grid ? '▾' : '◂') + ' תיקון מפגשים אחרים בחודש</button>' + (S.grid ? gridHtml() : '');
     return h;
   }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function guideNames() { return managing() ? MGR.guides() : S.boot ? S.boot.guides : []; }
   function lengths(cur) {             // half an hour to five; a length of the group's own (1.75) is added
     var l = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
@@ -500,7 +526,8 @@
     });
     h += '</tbody></table></div>' + ws.map(function (w) {
       var cur = has(S.d.gst, w) ? S.d.gst[w] : g.statuses[w - 1] || '';
-      return '<label class="gd-gs"><span>' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</span><select data-f="gst_' + w + '">' + opt('', 'לא דווח', cur) + STATUSES.filter(function (s) { return !ahead(w) || s !== STATUSES[0] || s === cur; }).map(function (s) { return opt(s, s, cur); }).join('') + '</select></label>';
+      return '<label class="gd-gs"><span>' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</span><select data-f="gst_' + w + '">' + opt('', 'לא דווח', cur) + STATUSES.filter(function (s) { return !ahead(w) || s !== STATUSES[0] || s === cur; }).map(function (s) { return opt(s, s, cur); }).join('') + '</select></label>' +
+        (g.act && !ahead(w) && g.statuses[w - 1] && g.statuses[w - 1] !== STATUSES[0] ? '<button type="button" class="gd-b2" data-a="makeup" data-id="' + w + '">הייתה השלמה ל-' + esc(g.dates[w - 1]) + '</button>' : '');
     }).join('');
     return h + '<button type="button" class="gd-b1" data-a="saveGrid">לשמור את התיקונים</button></div>';
   }
@@ -577,6 +604,8 @@
     groupAgain: function () { openGroup(S.gid); },
     back: back,
     toAll: function () { S.mode = 'mgr'; say(); draw(); MGR.load(true); scrollUp(); },
+    report: function (id) { var i = id.lastIndexOf('.'); openGroup(id.slice(0, i), false, +id.slice(i + 1)); },
+    makeup: function (w) { openGroup(S.g.gid, false, +w); },
     grid: function () { S.grid = !S.grid; draw(); },
     note: function (id) { S.notes[id] = !S.notes[id]; draw(); var t = el.querySelector('[data-f="n_' + id + '"]'); if (t) t.focus(); },
     tick: function (id) { turn(S.d.t, id, player(id), S.g.week); },
@@ -640,7 +669,8 @@
     if (f === 'cat') { S.cat = v; draw(); return; }
     if (managing() && f && f.indexOf('m:') === 0) { MGR.input(f, e.target); return; }
     if (!f || !S.g || !S.d) return;
-    if (f === 'status') S.d.status = v;
+    if (f === 'status') { S.d.status = v; if (!canMove()) S.d.held = ''; dSave(); draw(); return; }
+    else if (f === 'held') S.d.held = v;
     else if (f === 'hours') S.d.hours = +v;
     else if (f === 'by') S.d.by = v;
     else if (f.indexOf('gst_') === 0) { S.d.gst[f.slice(4)] = v; delete S.d.auto[f.slice(4)]; }
@@ -660,6 +690,7 @@
    * The first opening: the marks in the pass say which screen. The server decides again at every request. Two servers answer one after the other, so what
    * the managers' screen kept from the last time (no child in it, and nothing to press that acts) is drawn before the first of them.
    */
+  function wanted() { var w = S.want; S.want = null; if (w) (managing() ? MGR : DO).report(w); }   // a report that was asked for before the screen was known
   function start() {
     var my = gen;
     if (!MGR) { loadBoot(!!S.boot); return; }
@@ -667,9 +698,9 @@
     getPass().then(function (p) {
       var m = marks(p);
       if (my !== gen) return;
-      if (m.indexOf('manager') >= 0 || m.indexOf('owner') >= 0) { S.mode = 'mgr'; MGR.start(m.indexOf('dm') >= 0); return; }
+      if (m.indexOf('manager') >= 0 || m.indexOf('owner') >= 0) { S.mode = 'mgr'; MGR.start(m.indexOf('dm') >= 0); wanted(); return; }
       if (managing()) MGR.reset(true);                                // the mark was taken away since: what was kept goes too
-      S.mode = 'dm'; loadBoot(!!S.boot);
+      S.mode = 'dm'; loadBoot(!!S.boot); wanted();
     }, function (e) {
       if (my !== gen) return;
       if (managing() && e.code === 'NET') { MGR.failed(words(e)); return; }
@@ -714,6 +745,16 @@
         root.removeEventListener('online', wake); root.removeEventListener('popstate', onPop); document.removeEventListener('visibilitychange', wake);
       }
       el = null; host = {};
+    },
+    /** The sessions with no report as they are now: [{gid, week, group, date}], the earliest first; null = not known in this opening. */
+    duty: function () { return S.duty; },
+    /** Straight to the report of one session (the app's alert, a tap on the phone's alert). Its tab is open already. */
+    report: function (gid, week) {
+      if (!el) return;
+      if (S.gid) leave(0);
+      S.want = gid + '.' + week;
+      if (!MGR || S.mode) wanted();
+      loadAlerts();
     },
     waiting: waiting,
     unsaved: function () { return dirty(); },

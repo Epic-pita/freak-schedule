@@ -7,6 +7,9 @@
  * Loaded after tasks.js (index.html). Uses api(), esc(), clockTapId(), clockOwner(), clockNowText(), AppState and loginGen of app.js. It starts itself:
  * app.js does not know it. A login or a logout is seen by loginGen within a second; the strip sits inside #mainScreen, so a logout hides it at once.
  *
+ * A guide's missing report (23/12/2026) is in the same strip, on that guide's screen only: "לדווח" opens that session's report. It has no "ראיתי" and goes
+ * when the session is reported. Once the guides' screen read its own list in this opening, that list decides (it is newer than the server's copy).
+ *
  * Rules kept here:
  * - A press is written to the phone's storage BEFORE it is sent (freak_alerts_queue, per person by an identity hash, never the key) and leaves it only on
  *   the server's answer. It goes again every minute and when the network is back, with the same tap id. One person's press is never sent for another.
@@ -81,7 +84,7 @@ function alrDrop(tapId) {
 
 /* ---- "ראיתי" ---- */
 function alrSeen(id) {
-  if (!alrOn() || !alrList.some(function (a) { return a.id === id && a.mine === 'must'; })) return;
+  if (!alrOn() || !alrList.some(function (a) { return a.id === id && a.mine === 'must' && !a.report; })) return;
   if (alrQueue().some(function (x) { return x.id === id; })) return;   // the first tap is already on its way
   var a = alrList.filter(function (x) { return x.id === id; })[0];
   alrPut({ tapId: clockTapId(), id: id, title: alrStr(a.title).slice(0, 140), deviceAt: clockNowText(), nextAt: 0, why: '' });
@@ -157,6 +160,20 @@ function alrTake(res) {
 }
 
 /* ---- the strip ---- */
+/** The guide's missing reports now: the alert as it should be shown, or null when everything was reported meanwhile. */
+function alrDuty(a) {
+  var d = window.FreakGuides && window.FreakGuides.duty ? window.FreakGuides.duty() : null;
+  if (!d) return a;
+  var tab = document.getElementById('tabGuides');
+  if (!d.length || (tab && tab.style.display === 'block')) return null;   // on the guides' tab the same reports are listed one by one
+  return Object.assign({}, a, { report: { n: d.length, gid: d[0].gid, week: d[0].week },
+    title: (d.length === 1 ? 'חסר דיווח מפגש: ' : 'חסרים ' + d.length + ' דיווחי מפגש. הראשון: ') + alrStr(d[0].group) + ' · ' + alrStr(d[0].date) });
+}
+function alrReport(id) {
+  var a = alrList.filter(function (x) { return x.id === id && x.report; })[0];
+  a = a && alrDuty(a);
+  if (a && typeof openGuideReport === 'function') openGuideReport(alrStr(a.report.gid), Number(a.report.week));
+}
 function alrTeam(a) {
   var t = a.team;
   if (!t) return '';
@@ -173,6 +190,7 @@ function alrRow(o) {
   if (o.done) h += alrLine('alr-m', '✓ נרשם שראית');
   else if (o.item) h += alrLine('alr-m', !busy && o.item.why === 'net' ? 'אין קליטה. האישור יישלח לבד כשהקליטה תחזור.'
                                       : !busy && o.item.why ? 'האישור עוד לא נרשם. הוא יישלח שוב לבד בעוד דקה.' : 'נשלח…');
+  else if (o.a.report) h += '<div class="alr-acts"><button type="button" data-alr="report" data-id="' + esc(o.a.id) + '">לדווח</button></div>';
   else {
     h += '<div class="alr-acts"><button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
          (ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
@@ -186,6 +204,7 @@ function alrRender() {
   if (alrOn()) {
     var q = alrQueue();
     alrList.forEach(function (a) {
+      if (a.report && !(a = alrDuty(a))) return;
       var it = q.filter(function (x) { return x.id === a.id; })[0], done = Number(alrDone[a.id]) > now;
       if (a.mine === 'must' || done) rows.push({ a: a, title: a.title, item: a.mine === 'must' ? it : null, done: done && a.mine !== 'must' });
     });
@@ -211,7 +230,7 @@ function alrRender() {
 /** "התראות של היום": what is not on the strip now, for a manager; and the line to the alerts of a closed app, for everyone, once that page exists. */
 function alrFoldHtml(shown) {
   var mgr = alrNotes.length > 0 || alrList.some(function (a) { return !!a.team; });
-  var rest = mgr ? alrList.filter(function (a) { return !shown[a.id]; }) : [];
+  var rest = mgr ? alrList.filter(function (a) { return !shown[a.id] && !a.report; }) : [];
   if (!rest.length && !(mgr && alrNotes.length) && !ALR_PUSH_PAGE) return '';
   return '<details class="alr-fold"' + (alrFold ? ' open' : '') + '><summary>התראות של היום' + (rest.length ? ' · ' + rest.length : '') + '</summary>' +
     rest.map(function (a) {
@@ -247,6 +266,7 @@ function alrBox() {
     if (!b) return;
     var what = b.getAttribute('data-alr'), id = b.getAttribute('data-id');
     if (what === 'seen') alrSeen(id);
+    else if (what === 'report') alrReport(id);
     else if (what === 'ok') alrOk(id);
     else if (typeof window.openScheduleHelp === 'function') window.openScheduleHelp('alerts');
   });

@@ -13,6 +13,9 @@
 .gd :focus-visible { outline: 3px solid var(--info, #38bdf8); outline-offset: 2px; }
 .gd-card, .gd-wait, .gd-stuck, .gd-msg { background: var(--card-bg, #151d30); border: 1px solid var(--border, #23304c); border-radius: 12px; padding: 14px; min-width: 0; }
 .gd-note { border-color: #6366f1; }
+.gd-duty { border-color: var(--warning, #f59e0b); }
+.gd-dr { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border, #23304c); }
+.gd-dr .gd-b2 { flex-shrink: 0; align-self: center; }
 .gd-urgent { border-color: var(--danger, #ef4444); }
 .gd-h { font-size: 16px; }
 .gd-dim { color: var(--text-muted, #94a3b8); font-size: 13.5px; }

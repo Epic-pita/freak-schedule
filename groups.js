@@ -290,6 +290,7 @@
     function todoHtml() {
       var d = M.d, act = may(), a = '', miss = d.groups.filter(function (g) { return g.miss.length; }), due = d.waiting.filter(function (x) { return x.due; }), rest = d.waiting.filter(function (x) { return !x.due; });
       miss.slice(0, 6).forEach(function (g) { a += todo(esc(g.name), mark('bad', 'חסר דיווח של ' + missDays(g)), '', act ? remind(g, 'לתזכר') + btn('mReport', g.gid, 'לדווח') : '', 'groups|' + g.gid); });
+      d.groups.forEach(function (g) { (g.odd || []).forEach(function (m) { a += todo(esc(g.name), mark('bad', 'לבדוק את הדיווח של ' + esc(bare(m.date))), esc(m.text), act ? btn('mFix', g.gid + '.' + m.w, 'לפתוח את הדיווח') : '', 'groups|' + g.gid); }); });
       if (miss.length > 6) a += '<div class="gd-row"><button type="button" class="gd-b2" data-a="mMissing" data-id="">לכל הדיווחים החסרים (' + miss.length + ' קבוצות)</button></div>';
       firsts().forEach(function (t) { var g = grp(t.gid); a += todo(esc(t.name), mark('now', 'מפגש ראשון היום'), esc(dot([g && g.hour, g ? short(g) : t.group])), act ? waLink(t.phone, t.wa, 'להזכיר למשפחה') : '', 'trial|' + t.pid); });
       due.forEach(function (x) { a += todo(esc(x.name), mark('now', 'לחזור היום'), dot([waitSub(x), x.last && esc(x.last.note)]), '', 'place|' + x.wid); });
@@ -326,7 +327,8 @@
       if (!g) return empty('לבחור קבוצה מהרשימה.');
       if (K.state().gid === g.gid) return K.group();                 // the attendance of one session: the guides' own screen
       var d = M.d, act = may(), k = 'g' + g.gid + ':';
-      var h = '<section class="gd-card gm-head"><h4>' + esc(g.name) + tag(g) + '</h4><p>' + esc(dot([dayName(g.day), g.hour, g.loc])) + '</p>' + seats(g) + (g.miss.length ? '<p>' + missText(g) + '</p>' : '');
+      var h = '<section class="gd-card gm-head"><h4>' + esc(g.name) + tag(g) + '</h4><p>' + esc(dot([dayName(g.day), g.hour, g.loc])) + '</p>' + seats(g) + (g.miss.length ? '<p>' + missText(g) + '</p>' : '') +
+        (g.odd || []).map(function (m) { return '<p>! ' + esc(bare(m.date)) + ': ' + esc(m.text) + '</p>'; }).join('');
       if (M.old) return h + '</section><div class="gm-skel tall"></div>';
       h += '<div class="gd-row">' + btn('mReport', g.gid, act ? 'לדווח או לתקן נוכחות' : 'לראות את הנוכחות', 'gd-b1') + (act && g.miss[0] ? remind(g, 'לתזכר את המנחה') : '') + link(g.wa, 'הוואטסאפ של הקבוצה') + '</div></section>';
       h += card('נוכחות ב' + esc(d.monthName), monthTable(g));
@@ -535,6 +537,8 @@
           s.grid = true; K.say(false, 'חסר דיווח של ' + old.map(function (m) { return bare(m.date); }).join(', ') + '. משלימים אותו בטבלה שלמטה.'); K.draw();
         });
       },
+      /* one session's own report: from the list of contradictions, or a manager who is also a guide from their own alert */
+      mFix: function (id) { report(id); },
       mMissing: function () { go('groups'); M.filter = 'miss'; K.draw(); },
       /* who waits */
       mOut: function (id) { var i = id.indexOf('|'), k = 'w' + id.slice(0, i) + ':out', o = id.slice(i + 1); M.f[k] = M.f[k] === o ? '' : o; K.draw(); },
@@ -583,9 +587,16 @@
       mGigOut: function (id) { var i = id.indexOf('|'); K.act('mGigOut', { id: id.slice(0, i), dm: id.slice(i + 1) }, done(), id.slice(i + 1)); }
     };
 
+    /** The report of one session, "G30.2", on the guides' own screen inside the group's place here. */
+    function report(id) {
+      var i = id.lastIndexOf('.'), gid = id.slice(0, i);
+      if (M.tab !== 'groups' || (!wide() && !M.page)) DO.mOpen('groups|' + gid); else M.open.groups = gid;
+      K.openGroup(gid, false, +id.slice(i + 1));
+    }
+
     WIDE.addEventListener('change', function () { if (M.d && K.el()) K.draw(); });
     return {
-      html: html, load: load, pop: pop, DO: DO, may: may,
+      html: html, load: load, pop: pop, DO: DO, may: may, report: report,
       guides: function () { return M.d ? M.d.guides : []; },
       input: function (f, x) {
         var k = f.slice(2);

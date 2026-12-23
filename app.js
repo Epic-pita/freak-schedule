@@ -43,6 +43,25 @@ function storedKey() { try { return window.localStorage.getItem(KEY_STORE) || ''
   } catch (e) {}
   keySeen = storedKey();
 })();
+/** "?report=G30.2": the alert of a missing report was tapped on a closed phone (push/sw.js). It is opened once, after the sign-in; the address is cleaned at once. */
+var REPORT_ASKED = '';
+(function readReport() {
+  try {
+    var at = new URLSearchParams(window.location.search).get('report');
+    if (!at) return;
+    if (/^[A-Za-z0-9_-]{1,20}\.[1-6]$/.test(at)) REPORT_ASKED = at;
+    window.history.replaceState(null, '', './');
+  } catch (e) {}
+})();
+/** One tap from an alert to the report of that session: the guides' tab, on it. False: this person has no guides' tab here. */
+function openGuideReport(gid, week) {
+  var nav = document.getElementById('navGuides');
+  if (!nav || nav.style.display === 'none' || !window.FreakGuides) return false;
+  switchTab('tabGuides');
+  window.FreakGuides.report(gid, week);
+  window.scrollTo(0, 0);
+  return true;
+}
 /** This page's key leaves the phone (signing out, a cancelled link). A newer key that another tab put there meanwhile is not this page's to take. */
 function forgetKey() {
   var kept = storedKey();
@@ -473,6 +492,7 @@ function performLogin(empId, me) {
   loadMyShifts();
   loadOpenSwaps();
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
+  if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
 }
 
 /** The guides' tab (21/12, guides.js): only for a person the server marks, entered with a personal key, once the groups are connected (init: guides). */
@@ -484,7 +504,8 @@ function guidesMount() {
   window.FreakGuides.mount(document.getElementById('guidesRoot'), {
     owner: clockOwner(),
     getPass: function () { return api('guidePass', {}, { post: true }); },
-    onWaiting: function (n) { var b = document.getElementById('guidesBadge'); if (b) { b.textContent = n || ''; b.style.display = n ? 'inline-block' : 'none'; } }
+    onWaiting: function (n) { var b = document.getElementById('guidesBadge'); if (b) { b.textContent = n || ''; b.style.display = n ? 'inline-block' : 'none'; } },
+    onDuty: function () { if (typeof alrRender === 'function') alrRender(); }   // 23/12: the strip follows what the guides' screen just read
   });
   window.FreakGuides.prepare();
 }
@@ -590,6 +611,7 @@ function switchTab(tabId) {
   if (tabId === 'tabSkills') loadMySkills();
   if (tabId === 'tabManager') openManagerTab();   // stage 7: the last answers at once, the fresh ones behind them
   if (tabId === 'tabGuides' && window.FreakGuides) window.FreakGuides.open();   // 21/12, guides.js
+  if (typeof alrRender === 'function') alrRender();   // 23/12: a guide's missing reports are on the guides' tab itself, so the strip leaves them to it there
   if (tabId === 'tabTasks' && typeof tasksOpen === 'function') tasksOpen();   // S-TSK (20/10, tasks.js): the daily tasks
   clockTimersSync();   // stage 10: the clock's minutes tick only while "המשמרות שלי" is in view
   if (tabId === 'tabMyShifts') clockTickRun();
