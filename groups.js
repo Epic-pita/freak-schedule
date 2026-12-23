@@ -421,11 +421,11 @@
       var list = all.filter(function (p) {
         return (!M.pst || p.st === M.pst) && (!q || (p.name + ' ' + p.parent).indexOf(q) >= 0 || (digits.length >= 3 && (p.ph + ' ' + p.pay).replace(/[^\d ]/g, '').indexOf(digits) >= 0));
       }).sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); });
-      var cut = list.slice(0, 40), id = by(all, 'pid', M.open.players) && (!q || by(list, 'pid', M.open.players)) ? M.open.players : sel('players', cut, 'pid');
+      var id = by(all, 'pid', M.open.players) && (!q || by(list, 'pid', M.open.players)) ? M.open.players : sel('players', list, 'pid');
       return split('<div class="gm-stack"><input class="gm-q" type="search" data-f="m:q" value="' + esc(val('q', '')) + '" placeholder="שם שחקן, הורה או טלפון" aria-label="חיפוש שחקן" autocomplete="off">' +
         chips('סטטוס', 'mPst', STS.map(function (s) { return [s[0], s[1], '', all.filter(function (p) { return !s[0] || p.st === s[0]; }).length]; }).filter(function (s) { return s[3] || !s[0]; }), M.pst) +
-        cut.map(function (p) { return row('mOpen', 'players|' + p.pid, wide() && p.pid === id, esc(p.name) + stTag(p), dim(esc(p.groups.map(function (g) { return g.name; }).join(' + ')) || 'בלי קבוצה')); }).join('') +
-        (list.length > cut.length ? '<p class="gd-dim">ועוד ' + (list.length - cut.length) + '. חיפוש לפי שם מקצר את הרשימה.</p>' : '') + (list.length ? '' : empty('לא נמצא. אפשר לחפש גם לפי הורה או כמה ספרות מהטלפון.')) + '</div>', playerItem(by(all, 'pid', id)));
+        list.map(function (p) { return row('mOpen', 'players|' + p.pid, wide() && p.pid === id, esc(p.name) + stTag(p), dim(esc(p.groups.map(function (g) { return g.name; }).join(' + ')) || 'בלי קבוצה')); }).join('') +
+        (list.length ? '' : empty('לא נמצא. אפשר לחפש גם לפי הורה או כמה ספרות מהטלפון.')) + '</div>', playerItem(by(all, 'pid', id)));
     }
     function playerItem(p) {
       if (!p) return empty('לבחור שחקן מהרשימה.');

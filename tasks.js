@@ -457,7 +457,7 @@ function tskDraftSet(path, v) {
   if (p[0] === 'add' && ['text', 'to', 'due', 'time'].indexOf(p[1]) !== -1) tskDraft.add[p[1]] = tskStr(v).slice(0, 120);
   else if (p[0] === 'sum' && (p[1] === 'calls' || p[1] === 'note')) tskDraft.sum[p[1]] = tskStr(v).slice(0, p[1] === 'note' ? 80 : 3);
   else if (p[0] === 'report' && (p[1] === 'system' || p[1] === 'text')) tskDraft.report[p[1]] = tskStr(v).slice(0, p[1] === 'text' ? 300 : 12);
-  else if (p[0] === 'open' && /^\d$/.test(p[1]) && tskDraft.sum.open[+p[1]] && (p[2] === 'text' || p[2] === 'to')) tskDraft.sum.open[+p[1]][p[2]] = tskStr(v).slice(0, 120);
+  else if (p[0] === 'open' && /^\d+$/.test(p[1]) && tskDraft.sum.open[+p[1]] && (p[2] === 'text' || p[2] === 'to')) tskDraft.sum.open[+p[1]][p[2]] = tskStr(v).slice(0, 120);
 }
 function tskCalls(d) {
   var n = parseInt(tskDraft.sum.calls, 10);
@@ -476,7 +476,7 @@ function tskInc(key) {
   tasksRender();
 }
 function tskOpenLine() {
-  if (tskDraft.sum.open.length < 8) tskDraft.sum.open.push({ text: '', to: 'next' });
+  tskDraft.sum.open.push({ text: '', to: 'next' });
   tasksRender();
 }
 /** 💾 the summary: checked on the phone first (the server checks again), then one press. */
@@ -843,7 +843,7 @@ function tskSummaryHtml(d) {
     h += '<div class="tsk-open"><input type="text" maxlength="120" placeholder="מה נשאר" value="' + esc(o.text) + '" oninput="tskDraftSet(\'open.' + i + '.text\', this.value)">' +
          '<select onchange="tskDraftSet(\'open.' + i + '.to\', this.value)">' + tskToOptions(d, o.to) + '</select></div>';
   });
-  if (sd.open.length < 8) h += '<button class="link-btn" type="button" onclick="tskOpenLine()">＋ עוד שורה</button>';
+  h += '<button class="link-btn" type="button" onclick="tskOpenLine()">＋ עוד שורה</button>';
   h += '<button class="btn" type="button" onclick="tskSaveSummary()">💾 שמור סיכום</button>';
   return h + '</div>';
 }
