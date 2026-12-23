@@ -9,7 +9,7 @@
  * and another person are seen by loginGen within a second. app.js tells it one thing: a press reached the server (touched), so the line is read again.
  *
  * Rules kept here:
- * - "הכול מעודכן" is written only when the server read every source, the answer came now, and no press waits on this phone.
+ * - "הכול מעודכן" is written only when the server read every source, the answer is of today and of the last ten minutes, and no press waits on this phone.
  * - What waits for a manager is said apart and is not counted as missing.
  * - A server that does not know the action (an undo of a release): no line and no fold.
  * - Everything from the server goes through esc(). Nothing is stored on the phone and nothing is written to the server.
@@ -18,7 +18,8 @@
 var OLN_WATCH_MS = 1000;       // how fast a login, a press that waits or another tab is noticed (no network)
 var OLN_AGAIN_MS = 1200;       // after a press reached the server: read again, once for a few presses
 var OLN_OLD_MS = 5 * 60000;    // an open screen, or one that is opened again, reads again when the answer is older than this
-var olnData = null, olnState = '', olnAt = 0, olnSeq = 0, olnGen = -1, olnTimer = 0, olnHtml = '';
+var OLN_TRUE_MS = 10 * 60000;  // an older answer, or one of another day, is not shown as what is true now
+var olnData = null, olnGot = 0, olnState = '', olnAt = 0, olnSeq = 0, olnGen = -1, olnTimer = 0, olnHtml = '';
 var olnTeam = null, olnTeamState = '', olnTeamErr = '', olnTeamSeq = 0, olnTeamAsked = false, olnTeamOpening = '';
 
 function olnOn() { return !!KEY && !!AppState.currentUserId; }
@@ -38,7 +39,7 @@ function olnLoad() {
     if (gen !== loginGen || seq !== olnSeq) return;
     r = r || {};
     olnAt = Date.now();
-    if (r.success) { olnData = r; olnState = 'ok'; }
+    if (r.success) { olnData = r; olnGot = olnAt; olnState = 'ok'; }
     else if (/^פעולה לא מוכרת/.test(olnStr(r.error))) { olnData = null; olnState = 'off'; }
     else olnState = r.transport ? 'net' : 'err';
     olnRender();
@@ -51,7 +52,11 @@ function olnTouched(action) {
   olnTimer = setTimeout(function () {
     olnTimer = 0;
     if (gen !== loginGen) return;
-    if (olnState !== 'off') { olnSeq++; olnState = ''; olnLoad(); }
+    if (olnState !== 'off') {   // what is known stays on the screen meanwhile; a phone that was locked by now reads when it is opened (olnWake)
+      olnSeq++; olnAt = 0;
+      if (olnState === 'load') olnState = olnData ? 'ok' : '';
+      olnLoad();
+    }
     if (olnTeamAsked) olnTeamLoad();
   }, OLN_AGAIN_MS);
 }
@@ -65,9 +70,14 @@ function olnWaiting() {
   if (window.FreakGuides && window.FreakGuides.waiting) n += window.FreakGuides.waiting();
   return n;
 }
+/** The last answer, as long as it can still be true: of today and of the last ten minutes. Otherwise null. */
+function olnHeld() {
+  var now = Date.now();
+  return olnData && now - olnGot < OLN_TRUE_MS && new Date(now).toDateString() === new Date(olnGot).toDateString() ? olnData : null;
+}
 /** What is missing now: the server's list, with the reports as the guides' screen read them in the last two minutes (newer than the server's copy). */
 function olnMissing() {
-  var d = window.FreakGuides && window.FreakGuides.duty ? window.FreakGuides.duty() : null, list = olnList(olnData && olnData.missing);
+  var d = window.FreakGuides && window.FreakGuides.duty ? window.FreakGuides.duty() : null, held = olnHeld(), list = olnList(held && held.missing);
   if (!d) return list;
   list = list.filter(function (m) { return m.kind !== 'report'; });
   if (d.length) list.push({ kind: 'report', gid: d[0].gid, week: d[0].week,
@@ -75,7 +85,7 @@ function olnMissing() {
   return list;
 }
 /** Does the line show the missing report now? Then the alerts' strip leaves it to the line (alerts.js). */
-function olnShows(kind) { return olnHere() && !!olnData && olnMissing().some(function (m) { return m.kind === kind; }); }
+function olnShows(kind) { return olnHere() && !!olnHeld() && olnMissing().some(function (m) { return m.kind === kind; }); }
 
 function olnBtn(what, text, i) {
   return '<button type="button" class="oln-b" data-oln="' + what + '"' + (i === undefined ? '' : ' data-i="' + i + '"') + '><span>' + esc(text) + '</span><i aria-hidden="true">‹</i></button>';
@@ -85,18 +95,18 @@ function olnRender() {
   if (!box) return;
   olnStyle();
   if (olnHere()) {
-    var hm = olnStr(olnData && olnData.now).slice(11, 16), wait = olnWaiting(), list = olnMissing(), unread = olnList(olnData && olnData.unread), waits = olnList(olnData && olnData.waits);
+    var data = olnHeld(), hm = olnStr(data && data.now).slice(11, 16), wait = olnWaiting(), list = olnMissing(), unread = olnList(data && data.unread), waits = olnList(data && data.waits);
     var n = list.length + (wait ? 1 : 0), lost = olnState === 'net' || olnState === 'err';
     var again = '<button type="button" class="oln-r" data-oln="again" aria-label="לבדוק שוב"' + (olnState === 'load' ? ' disabled' : '') + '>↻</button>';
     var head = function (cls, text, small) { return '<div class="oln-h ' + cls + '"><b>' + text + '</b>' + (small ? '<span>' + small + '</span>' : '') + again + '</div>'; };
-    if (!olnData && olnState === 'load') h = head('', 'בודק מה חסר…');
-    else if (!olnData) h = head('bad', olnState === 'net' ? 'אין קליטה. עוד לא נבדק מה חסר.' : 'הבדיקה לא הצליחה. אפשר לנסות שוב.');
+    if (!data && !lost) h = head('', 'בודקים מה חסר…');
+    else if (!data) h = head('bad', olnState === 'net' ? 'אין קליטה. לא ידוע מה חסר עכשיו.' : 'הבדיקה לא הצליחה. אפשר לנסות שוב.');
     else if (n) h = head('miss', n === 1 ? 'דבר אחד מחכה לך' : n + ' דברים מחכים לך', 'נבדק ב־' + esc(hm));
     else if (unread.length) h = head('bad', 'הבדיקה לא שלמה', 'נבדק ב־' + esc(hm));
     else if (lost) h = head('bad', 'לא ידוע מה חסר עכשיו', 'נבדק ב־' + esc(hm));
     else h = head('ok', '✓ הכול מעודכן', 'נבדק ב־' + esc(hm));
     if (wait) h += olnBtn('send', wait === 1 ? 'לחיצה אחת עוד לא נשלחה מהטלפון' : wait + ' לחיצות עוד לא נשלחו מהטלפון');
-    if (olnData) {
+    if (data) {
       h += list.map(function (m, i) { return olnBtn('go', m.text, i); }).join('');
       if (waits.length) h += '<div class="oln-s">מחכה למנהל: ' + esc(waits.join(', ')) + '</div>';
       if (unread.length) h += '<div class="oln-s bad">לא נבדק כרגע: ' + esc(unread.join(', ')) + '</div>';
@@ -223,7 +233,7 @@ function olnTeamRender() {
 function olnWatch() {
   if (olnGen !== loginGen) {
     olnGen = loginGen;
-    olnData = null; olnState = ''; olnAt = 0; olnSeq++;
+    olnData = null; olnGot = 0; olnState = ''; olnAt = 0; olnSeq++;
     olnTeam = null; olnTeamState = ''; olnTeamErr = ''; olnTeamSeq++; olnTeamAsked = false; olnTeamOpening = '';
     var det = document.getElementById('mgrDetLine');
     if (det) { det.open = false; det.ontoggle = function () { if (det.open && !olnTeamAsked) olnTeamLoad(); }; }
