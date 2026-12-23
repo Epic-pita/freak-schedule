@@ -209,6 +209,8 @@
     return has(S.d.grid, p.pid + '|' + w) ? S.d.grid[p.pid + '|' + w] : p.w[w - 1];
   }
   /** The month ended and is still open: its sessions are put right in the table only, each by its date (the server's rule, 12_GuideApi gaLate_). */
+  /** The length that is written for this session, 0 = none yet (or an older server, which does not send it). */
+  function recorded() { return +(S.g.lens || [])[S.g.week - 1] || 0; }
   function table() { return (S.g.late || ahead(S.g.week)) && !S.stale; }
   function ahead(w) { return S.g.ahead.indexOf(w) >= 0; }           // its date has not come: it can be called off, not reported as held
   function label(w) { return S.g.name + ' · ' + (S.g.dates[w - 1] || 'מפגש ' + w); }
@@ -276,10 +278,11 @@
     if (far() && !S.stale) { refresh(); return; }
     var g = S.g, w = g.week, d = S.d;
     if (!statusNow()) { say(false, 'עוד לא נבחר מה היה במפגש. בוחרים ב"מה היה" ושומרים.'); draw(); scrollUp(); return; }
-    var body = { gid: g.gid, month: g.month, week: w, kind: 'session', status: statusNow(), hours: d.hours || g.len,
+    var body = { gid: g.gid, month: g.month, week: w, kind: 'session', status: statusNow(),
       ticks: g.players.map(function (p) { return [p.pid, tick(p, w)]; }),
       notes: noteIds().map(function (p) { return [p, str(d.notes[p]).trim()]; }),
       base: { t: g.players.map(function (p) { return [p.pid, p.w[w - 1]]; }), s: g.statuses[w - 1] || '' } };
+    if (d.hours || !recorded()) body.hours = d.hours || g.len;   // hours that stand and were not touched are not sent: the server leaves them as they are
     if (d.by) body.by = d.by;
     if (d.held && canMove()) body.held = d.held;
     enqueue(body, label(w));
@@ -495,7 +498,7 @@
     });
     if (g.act && !S.stale) {
       h += '<div class="gd-two"><label>מה היה<select data-f="status">' + (statusNow() ? '' : opt('', 'לבחור', '')) + STATUSES.map(function (s) { return opt(s, s, statusNow()); }).join('') + '</select></label>' +
-        '<label>משך<select data-f="hours">' + lengths(d.hours || g.len).map(function (n) { return opt(n, n === 0.5 ? 'חצי שעה' : n === 1 ? 'שעה' : n === 2 ? 'שעתיים' : n + ' שעות', d.hours || g.len); }).join('') + '</select></label></div>';
+        '<label>משך<select data-f="hours">' + lengths(d.hours || recorded() || g.len).map(function (n) { return opt(n, n === 0.5 ? 'חצי שעה' : n === 1 ? 'שעה' : n === 2 ? 'שעתיים' : n + ' שעות', d.hours || recorded() || g.len); }).join('') + '</select></label></div>';
       if (statusNow() && statusNow() !== STATUSES[0]) h += '<p class="gd-dim">' + (here ? 'סומנו נוכחים במפגש שלא התקיים. לבדוק מה נכון לפני ששומרים.' : 'בלי נוכחות לא נרשמות שעות. אם תהיה השלמה, מדווחים עליה אחרי שהיא מתקיימת.') + '</p>';
       if (canMove()) h += '<label>התקיים ביום אחר? באיזה תאריך<input type="date" data-f="held" min="' + esc(g.month) + '-01" max="' + today() + '" value="' + esc(d.held) + '"></label><p class="gd-dim">ריק = ביום הרגיל, ' + esc(g.dates[w - 1]) + '. השעות נרשמות ביום שבו המפגש התקיים.</p>';
       if (!g.mine && !g.cover && guideNames().length) h += '<label>מי העביר<select data-f="by">' + opt('', g.dm || 'המנחה של הקבוצה', d.by) +
@@ -673,7 +676,7 @@
     if (!f || !S.g || !S.d) return;
     if (f === 'status') { S.d.status = v; if (!canMove()) S.d.held = ''; dSave(); draw(); return; }
     else if (f === 'held') S.d.held = v;
-    else if (f === 'hours') S.d.hours = +v;
+    else if (f === 'hours') S.d.hours = +v === recorded() ? 0 : +v;
     else if (f === 'by') S.d.by = v;
     else if (f.indexOf('gst_') === 0) { S.d.gst[f.slice(4)] = v; delete S.d.auto[f.slice(4)]; }
     else if (f.indexOf('n_') === 0) S.d.notes[f.slice(2)] = v;
