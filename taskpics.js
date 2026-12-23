@@ -109,10 +109,15 @@ function tspFile(input) {
     if (gen === loginGen) tspKeep(to, data);
   }, function () { tskMsg = { ok: false, text: 'הקובץ הזה הוא לא תמונה. לצלם שוב.' }; tasksRender(); });
 }
+/** A uuid, also on a phone whose browser cannot make one itself. */
+function tspRef() {
+  var h = clockTapId().replace(/-/g, "");
+  return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20, 32);
+}
 /** A new picture has a new reference, so one that is already there is never written over. */
 function tspKeep(to, data) {
   var key = to.taskId + '|' + to.name;
-  tspPics[key] = { ref: window.crypto.randomUUID(), taskId: to.taskId, name: to.name, giver: to.giver, data: data, at: Date.now(), up: false, why: '' };
+  tspPics[key] = { ref: tspRef(), taskId: to.taskId, name: to.name, giver: to.giver, data: data, at: Date.now(), up: false, why: '' };
   tspPut('p', key, tspPics[key]).then(tspSend);
   tasksRender();
 }
