@@ -682,9 +682,9 @@
       on = true; sum += num(p.decides.openHours);
       p.decides.rows.forEach(function (r) {
         if (r.state !== 'counted' && r.state !== 'out') n++;
-        h += '<div class="mm-own"><b>' + esc(p.name) + '</b>, ' + esc(dayName(r.date)) + (r.small ? ' <i class="mm-mk">הפרש קטן</i>' : '') + '<br>בקופה: ' + (r.till ? hoursOf(r.till) : 'לא רשום') + '.<br>' + (r.source === 'log' ? 'בחוגים' : 'באפליקציה') + ': ' + (r.app ? (r.app.tin || r.app.tout ? hoursOf(r.app) : esc(hrs(r.app.hours)) + ' שעות') : 'לא רשום') +
-             '.<br>ההפרש: <b>' + signed(r.diff) + '</b>. <span class="mm-from">' + esc(r.why) + '</span>' + (r.line && L.role === 'final' && !p.own ? '<div class="mm-acts">' + [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']].map(function (b) {
-               return r.pick === b[0] ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-act="pick" data-emp="' + esc(p.emp) + '" data-line="' + esc(r.line) + '" data-v="' + b[0] + '"' + (S.mbusy ? ' disabled' : '') + '>' + b[1] + '</button>'; }).join('') + '</div>' : '') + '</div>';
+        h += '<div class="mm-own"><b>' + esc(p.name) + '</b>, ' + esc(dayName(r.date)) + (r.small ? ' <i class="mm-mk">הפרש קטן</i>' : '') + '<br>בקופה: ' + (r.till ? hoursOf(r.till) : 'לא רשום') + '.<br>' + (r.source === 'log' ? 'בחוגים' + (r.what ? ', ' + esc(r.what) : '') : 'באפליקציה') + ': ' + (r.app ? (r.app.tin || r.app.tout ? hoursOf(r.app) : esc(hrs(r.app.hours)) + ' שעות') : 'לא רשום') +
+             '.<br>ההפרש: <b>' + signed(r.diff) + '</b>. <span class="mm-from">' + esc(r.why) + '</span>' + (r.line && L.role === 'final' && !p.own ? '<div class="mm-acts">' + (r.source === 'log' ? [['app', r.beside ? 'נספר בנפרד' : 'לספור'], ['till', r.beside ? 'כבר כלול במשמרת' : 'לא לספור']] : [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']]).map(function (b) {
+               return r.pick === b[0] || (r.source === 'log' && b[0] === 'app' && !(r.app.hours > 0)) ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-act="pick" data-emp="' + esc(p.emp) + '" data-line="' + esc(r.line) + '" data-v="' + b[0] + '"' + (S.mbusy ? ' disabled' : '') + '>' + b[1] + '</button>'; }).join('') + '</div>' : '') + '</div>';
       });
     });
     (L.missing || []).forEach(function (m) { h += '<div class="mm-small">' + esc(m.name) + (m.hours == null ? ': שם בקופה שלא נמצא ברשימת העובדים.' : ': ' + esc(hrs(m.hours)) + ' שעות החודש, לא פעיל ברשימת העובדים.') + '</div>'; });
