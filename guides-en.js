@@ -42,8 +42,9 @@
     'להגיד למנהל החוגים את התאריך ואת מספר השעות, והוא ירשום אותן כפעילות בחודש הפתוח.': 'Tell the groups manager the date and the number of hours, and they will write them as an activity in the open month.',
     'הגיע מישהו שלא ברשימה': 'Someone came who is not on the list', 'עבר למנהל החוגים ומחכה לטיפול:': 'Passed on to the groups manager, waiting:', 'שם': 'Name', 'באיזה תאריך הגיע': 'Which date they came', 'הגיע גם בתאריך': 'Also came on', 'עוד תאריך': 'Another date',
     'הערה, לא חובה': 'Note, optional', 'למשל טלפון או שם של הורה': 'For example a phone or a parent\'s name', 'הפרטים עוברים למנהל החוגים. זה לא מסמן נוכחות ולא מחייב אף אחד.': 'The details go to the groups manager. This marks no attendance and charges nobody.', 'להעביר למנהל החוגים': 'Send to the groups manager',
-    'הפרטים של מי שלא ברשימה עוד לא נשלחו. לשלוח או לסגור אותם, ואז לשמור.': 'The details of the person who is not on the list were not sent yet. Send or close them, then save.', 'חסר שם.': 'The name is missing.', 'חסר תאריך.': 'The date is missing.',
+    'הפרטים של מי שלא ברשימה עוד לא נשלחו. לשלוח או לסגור אותם ואז לשמור.': 'The details of the person who is not on the list were not sent yet. Send or close them, then save.', 'חסר שם.': 'The name is missing.', 'חסר תאריך.': 'The date is missing.',
     'בלי שעות': 'no hours', 'אף אחד לא סומן, לכן לא נרשמו שעות': 'nobody was marked, so no hours were written',
+    'השעות של המפגש נרשמו או תוקנו ביד, לכן הן לא שונו. אם יש הבדל, המנהלים רואים אותו לבדיקה': 'the hours of this session were written or corrected by hand, so they were not changed. If there is a difference, the managers see it',
     'הפרטים עברו למנהל החוגים.': 'The details went to the groups manager.', 'אפשר לכתוב רק תאריך שכבר היה.': 'You can only write a date that has passed.', 'השם הזה כבר ברשימת הקבוצה. מסמנים אותו ב"מי הגיע".': 'This name is already on the group\'s list. Mark it under "Who came".',
     // what waits on the phone
     'שומר…': 'Saving…', 'שולח…': 'Sending…', 'לשלוח עכשיו': 'Send now', 'עוד לא נשמר במערכת': 'Not saved in the system yet', 'לשמור את הסימון שלי': 'Save my marks', 'לוותר על הדיווח': 'Drop the report',
@@ -165,6 +166,8 @@
     if (has(t)) return D[t];
     if (t.indexOf(' · ') > 0) return t.split(' · ').map(function (x) { return MONTH.test(x) ? x : tr(x); }).map(ltr).join(' · ');
     for (i = 0; i < RULES.length; i++) if ((m = RULES[i][0].exec(t))) return RULES[i][1](m);
+    if ((m = /^(.+) ·$/.exec(t))) return ltr(tr(m[1])) + ' ·';                 // the part before a typed name
+    if ((m = /^([^\wא-ת"'(]+ )(.+)$/.exec(t))) return m[1] + tr(m[2]);           // an icon before the text
     i = t.indexOf(': ');                                   // "the group: what happened"
     if (i > 0) { out = ltr(tr(t.slice(0, i))) + ': ' + tr(t.slice(i + 2)); if (out !== t) return out; }
     PHRASES.forEach(function (p) { if (t.indexOf(p) >= 0) t = t.split(p).join(D[p]); });    // a message made of several sentences

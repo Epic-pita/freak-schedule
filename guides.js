@@ -294,7 +294,7 @@
     if (far() && !S.stale) { refresh(); return; }
     var g = S.g, w = g.week, d = S.d;
     if (!statusNow()) { say(false, 'עוד לא נבחר מה היה במפגש. בוחרים ב"מה היה" ושומרים.'); draw(); scrollUp(); return; }
-    if (guestTyped()) { say(false, 'הפרטים של מי שלא ברשימה עוד לא נשלחו. לשלוח או לסגור אותם, ואז לשמור.'); draw(); scrollUp(); return; }
+    if (guestTyped()) { say(false, 'הפרטים של מי שלא ברשימה עוד לא נשלחו. לשלוח או לסגור אותם ואז לשמור.'); draw(); scrollUp(); return; }
     var off = statusNow() === STATUSES[1];
     if (off && ownDay(d.makeup)) { say(false, OWN_DAY); draw(); scrollUp(); return; }
     var body = { gid: g.gid, month: g.month, week: w, kind: 'session', status: statusNow(),
