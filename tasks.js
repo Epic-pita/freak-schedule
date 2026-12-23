@@ -210,9 +210,9 @@ function tskAnswer(it, res) {
     if (typeof tspAnswered === 'function') tspAnswered(it, res);
     tskQ = tskQ.filter(function (x) { return x.tapId !== it.tapId; });
     tskQSave(it.tapId);
-    if (it.action === 'taskReport' && typeof tspSend === 'function') tspSend();   // its picture goes after it
-    if (it.action === 'taskTick' && !tskQ.some(function (x) { return x.action === 'taskTick'; }) && typeof alrAgain === 'function') alrAgain();   // the alert of a list that was finished goes now
     if (res.lists) { tskData = res; tskAt = Date.now(); tskSeq++; tskSeenOrders = tskOrderIds(res); }   // a poll already on its way is now older than this answer: dropped
+    if (it.action === 'taskReport' && typeof tspSend === 'function') tspSend();   // its picture goes after it, and needs to know who I am (tskData)
+    if (it.action === 'taskTick' && !tskQ.some(function (x) { return x.action === 'taskTick'; }) && typeof alrAgain === 'function') alrAgain();   // the alert of a list that was finished goes now
     tskMsg = { ok: true, text: tskStr(res.message) || '✓ נשמר' };
     tasksRender();
     tskSendNext();
@@ -978,13 +978,21 @@ function tskReportMine() {
   });
   return h ? '<div class="tsk-sec-h">הדיווחים שלי</div>' + h : '';
 }
+/** Where a report that was pressed is now. It is sent only when there is a connection, and after what was pressed before it. */
+function tskReportWay() {
+  var stuck = tskQ[0] && tskQ[0].wait ? tskQ[0].why : '', off = false;
+  try { off = navigator.onLine === false; } catch (e) {}
+  if (off || stuck === 'net') return tskNoStore ? 'אין חיבור, והדיווח עוד לא נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ויישלח כשיהיה חיבור.';
+  if (stuck) return tskNoStore ? 'הדיווח עוד לא נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ויישלח לבד.';
+  return tskNoStore ? 'הדיווח נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ונשלח.';
+}
 /** The sheet itself. */
 function tskReportHtml() {
   var rep = tskData && tskData.report || {}, r = tskDraft.report, max = tskN(rep.max) || 300;
   var h = '<div class="mgr-sheet tsk-report"><div class="mgr-sheet-h"><b id="tskReportT">דיווח תקלה או שיפור</b><button class="mgr-x" type="button" aria-label="סגור" onclick="tskReportClose()">✕</button></div>';
   if (tskReportErr) h += '<div class="tsk-msg no" role="alert">' + esc(tskReportErr) + '</div>';
   else if (tskReportTap && !tskQ.some(function (x) { return x.tapId === tskReportTap; })) h += '<div class="tsk-msg ok" role="status">✓ הדיווח התקבל. תודה!</div>';
-  else if (tskReportTap) h += '<div class="tsk-msg ok" role="status">' + (tskNoStore ? 'הדיווח נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ונשלח.') + '</div>';
+  else if (tskReportTap) h += '<div class="tsk-msg ok" role="status">' + tskReportWay() + '</div>';
   if (r.screen) h += '<div class="tsk-card-s">המסך: <b>' + esc(r.screen) + '</b></div>';
   if (tskList(rep.systems).length) {
     h += '<label for="tskReportSys">על איזו מערכת?</label><select id="tskReportSys" onchange="tskDraftSet(\'report.system\', this.value)"><option value="">בחר/י מערכת…</option>';
