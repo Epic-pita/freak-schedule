@@ -43,13 +43,21 @@ function storedKey() { try { return window.localStorage.getItem(KEY_STORE) || ''
   } catch (e) {}
   keySeen = storedKey();
 })();
+/** What the page was asked to open. When a new version takes over in the first half minute the page loads again (index.html), and asks for the same thing;
+    a press on the bottom bar means that the person has already moved on. */
+var OPEN_AGAIN = '';
+function openAgain(q) {
+  OPEN_AGAIN = q;
+  setTimeout(function () { OPEN_AGAIN = ''; }, 30000);
+  document.addEventListener('click', function (e) { if (e.target && e.target.closest && e.target.closest('.nav-item')) OPEN_AGAIN = ''; }, true);
+}
 /** "?report=G30.2": the alert of a missing report was tapped on a closed phone (push/sw.js). It is opened once, after the sign-in; the address is cleaned at once. */
 var REPORT_ASKED = '';
 (function readReport() {
   try {
     var at = new URLSearchParams(window.location.search).get('report');
     if (!at) return;
-    if (/^[A-Za-z0-9_-]{1,20}\.[1-6]$/.test(at)) REPORT_ASKED = at;
+    if (/^[A-Za-z0-9_-]{1,20}\.[1-6]$/.test(at)) { REPORT_ASKED = at; openAgain('?report=' + at); }
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
@@ -59,6 +67,7 @@ var TAB_ASKED = '';
   try {
     if (new URLSearchParams(window.location.search).get('tab') !== 'guides') return;
     TAB_ASKED = 'tabGuides';
+    openAgain('?tab=guides');
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
