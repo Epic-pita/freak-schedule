@@ -123,7 +123,8 @@ function olnGo(m) {
   if (!m) return;
   if (m.kind === 'report') {
     if (typeof openGuideReport !== 'function' || !openGuideReport(olnStr(m.gid), Number(m.week))) showToast('הלשונית של החוגים לא פתוחה אצלך. לפנות למנהל.', 'error');
-  } else if (m.kind === 'task') { switchTab('tabTasks'); olnScroll('tskMine'); }
+  } else if (m.kind === 'list') tskOpenList(olnStr(m.list));   // APP-59: the opening or the closing list
+  else if (m.kind === 'task') { switchTab('tabTasks'); olnScroll('tskMine'); }
   else if (m.kind === 'alert') olnScroll('alrBox');
   else if (m.kind === 'hours') { switchTab('tabMyShifts'); olnScroll('myMonthRoot'); }
   else {
@@ -154,7 +155,7 @@ function olnStyle() {
     '.oln-b{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin-top:6px;padding:9px 14px;border-radius:10px;border:1px solid var(--warning);background:var(--card-bg);color:var(--text);font:inherit;text-align:start;cursor:pointer}' +
     '.oln-b span{flex:1;min-width:0;overflow-wrap:anywhere}.oln-b i{flex:none;font-style:normal;font-size:20px;color:var(--warning)}' +
     '.oln-s{margin-top:8px;font-size:14px;color:var(--text-muted);overflow-wrap:anywhere}.oln-s.bad{color:var(--warning)}#oneLine :focus-visible{outline:3px solid var(--info);outline-offset:2px}' +
-    '#clockCard,#myMonthRoot,#tskMine,#alrBox{scroll-margin-top:70px}.oln-p .mgr-staff-rowh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.oln-p .mgr-staff-rowh span{white-space:nowrap}';
+    '#clockCard,#myMonthRoot,#tskMine,#tskLate,#tskOpening,#tskClosing,#alrBox{scroll-margin-top:70px}.oln-p .mgr-staff-rowh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.oln-p .mgr-staff-rowh span{white-space:nowrap}';
   document.head.appendChild(st);
   document.getElementById('oneLine').addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-oln]') : null, what = b && b.getAttribute('data-oln');

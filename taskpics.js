@@ -73,7 +73,7 @@ function tspReset() {
 }
 /** For the warning before signing out: what did not leave the phone yet. */
 function tspWaiting() {
-  return Object.keys(tspHands).length + Object.keys(tspPics).filter(function (k) { return !tspPics[k].up; }).length;
+  return Object.keys(tspHands).length + Object.keys(tspPics).filter(function (k) { return !tspPics[k].up && !(tspPics[k].solo && tspPics[k].why === 'bad'); }).length;
 }
 
 /* ---- taking a picture ---- */
@@ -106,8 +106,14 @@ function tspFile(input) {
   tspTarget = null;
   if (!f || !to) return Promise.resolve();
   return tspShrink(f).then(function (data) {
-    if (gen === loginGen) tspKeep(to, data);
-  }, function () { tskMsg = { ok: false, text: 'הקובץ הזה הוא לא תמונה. לצלם שוב.' }; tasksRender(); });
+    if (gen !== loginGen) return;
+    if (to.report) { tskDraft.report.pic = { id: tspReportId(), data: data }; tasksRender(); }
+    else tspKeep(to, data);
+  }, function () {
+    if (to.report) tskReportErr = 'הקובץ הזה הוא לא תמונה. לבחור תמונה אחרת.';
+    else tskMsg = { ok: false, text: 'הקובץ הזה הוא לא תמונה. לצלם שוב.' };
+    tasksRender();
+  });
 }
 /** A uuid, also on a phone whose browser cannot make one itself. */
 function tspRef() {
@@ -120,6 +126,48 @@ function tspKeep(to, data) {
   tspPics[key] = { ref: tspRef(), taskId: to.taskId, name: to.name, giver: to.giver, data: data, at: Date.now(), up: false, why: '' };
   tspPut('p', key, tspPics[key]).then(tspSend);
   tasksRender();
+}
+
+/* ---- the picture of a report (APP-59): the same way, with a number of its own in place of a task's ---- */
+function tspReportId() {
+  var d = new Date(), two = function (n) { return ('0' + n).slice(-2); };
+  return 'TSK-' + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds()) + '-' + tspRef().slice(0, 4);
+}
+function tspReportTake() {
+  var input = tskEl('tspFile');
+  if (!input) return;
+  tspBlur();
+  tspTarget = { report: true };
+  input.value = '';
+  input.click();
+}
+function tspReportDrop() { tskDraft.report.pic = null; tasksRender(); }
+/** The report was sent: its picture is in the phone's storage before the report leaves, and goes after the server recorded the report. */
+function tspReportKeep(pic, screen) {
+  var name = ('תקלה · ' + tskStr(screen)).slice(0, 40), key = pic.id + '|' + name;
+  tspPics[key] = { ref: tspRef(), taskId: pic.id, name: name, giver: '', data: pic.data, at: Date.now(), up: false, why: '', solo: true };
+  tspPut('p', key, tspPics[key]);
+}
+function tspReportHeld(it) { return !!it.solo && tskQ.some(function (x) { return x.action === 'taskReport' && x.params.pic === it.taskId; }); }
+/** The server refused the report for good: the picture goes back to the form with the text. */
+function tspReportBack(id) {
+  var key = Object.keys(tspPics).filter(function (k) { return tspPics[k].solo && tspPics[k].taskId === id; })[0];
+  if (!key) return null;
+  var data = tspPics[key].data;
+  delete tspPics[key];
+  tspPut('p', key, null);
+  return { id: id, data: data };
+}
+/** In the form: the picture that was chosen, or the button; and what became of the pictures that were sent. */
+function tspReportPicHtml(pic) {
+  var h = pic && TSP_IMG_RE.test(pic.data) ? '<div class="tsp tsp-row"><img class="tsp-th" alt="התמונה של הדיווח" src="' + pic.data + '"><div class="tsp-t"></div><button class="btn btn-action" type="button" onclick="tspReportDrop()">להוריד</button></div>'
+    : '<button class="btn btn-action tsk-rep-pic" type="button" onclick="tspReportTake()">📷 לצרף תמונה (לא חובה)</button>';
+  Object.keys(tspPics).forEach(function (k) {
+    var it = tspPics[k];
+    if (it.solo) h += '<div class="tsk-card-s">📷 ' + (it.why === 'bad' ? 'התמונה לא התקבלה. אפשר לשלוח דיווח נוסף עם תמונה אחרת.' : tspReportHeld(it) ? 'התמונה תישלח אחרי הדיווח.' : tspWhy(it)) + '</div>';
+  });
+  if (tspNoStore) h += '<div class="tsk-q no">הטלפון לא שומר את התמונה. לא לסגור את האפליקציה עד שהיא נשלחת.</div>';
+  return h;
 }
 
 /* ---- the count's server ---- */
@@ -145,7 +193,7 @@ function tspAsk(body) {
 /** Send the pictures that wait, one at a time, then hand in the tasks that waited for them. */
 function tspSend() {
   tspHandReady();
-  var key = Object.keys(tspPics).filter(function (k) { return !tspPics[k].up && tspPics[k].why !== 'bad'; })[0];
+  var key = Object.keys(tspPics).filter(function (k) { return !tspPics[k].up && tspPics[k].why !== 'bad' && !tspReportHeld(tspPics[k]); })[0];
   if (!key) { if (tspTimer) { clearInterval(tspTimer); tspTimer = 0; } return; }
   if (!tspTimer) tspTimer = setInterval(tspSend, TSK_RESEND_MS);
   var it = tspPics[key], gen = loginGen, me = tskData && tskData.me ? tskData.me.id : '';
@@ -158,7 +206,8 @@ function tspSend() {
     if (a && a.ok) { it.up = true; it.why = ''; }
     else it.why = a && a.why || { NO_PASS: 'pass', OTHER_PERSON: 'other', BAD_IMAGE: 'bad', BAD_TASK: 'bad' }[a && a.error] || 'retry';
     if (it.why === 'pass') tspHeld = null;
-    if (now) tspPut('p', key, it);
+    if (now && it.up && it.solo) { delete tspPics[key]; tspPut('p', key, null); }   // a report's picture has no task to wait for
+    else if (now) tspPut('p', key, it);
     tasksRender();
     if (it.up || it.why === 'bad' || !now) tspSend();   // the rest wait for the timer: the same trouble would meet them too
   });
