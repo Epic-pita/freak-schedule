@@ -5275,18 +5275,29 @@ function clockBtn(cls, html, fn) {
 
 /**
  * Whoever guides a group today: straight to the report of its session, whose hours are written by the report (24/12/2026, APP-59). Only for a person with the
- * guides' tab. The clock-in on a group stays beside it: decision APP-14 has everyone's hours pass through the clock.
+ * guides' tab. An own group is reported and not clocked (APP-61): the server takes it out of the lists of the clock and sends it in `reports`, so the button is
+ * what is left of it here. On a day with a shift it stays in both. list = choices; main = the button is the card's main one. How many buttons were drawn.
  */
-function clockReportEl(card, plan) {
-  var nav = document.getElementById('navGuides');
-  if (!nav || nav.style.display === 'none' || !window.FreakGuides) return;
-  plan.forEach(function (c) {
+function clockReportEl(card, list, main) {
+  var nav = document.getElementById('navGuides'), n = 0;
+  if (!nav || nav.style.display === 'none' || !window.FreakGuides) return n;
+  list.forEach(function (c) {
     if (!/^chug:/.test(String(c.purpose || ''))) return;
-    card.appendChild(clockBtn('btn btn-secondary clock-report', '📝 לדווח על המפגש · ' + esc(c.label), function () {
+    n++;
+    card.appendChild(clockBtn('btn ' + (main ? '' : 'btn-secondary ') + 'clock-report', '📝 לדווח על המפגש · ' + esc(c.label), function () {
+      if (clockSheet) closeClockSheet();
       if (/^[A-Za-z0-9_-]{1,20}$/.test(String(c.ref || ''))) openGuideReport(String(c.ref), ''); else switchTab('tabGuides');
     }));
   });
+  return n;
 }
+/** The groups of today that have a report: the own ones the server names, and any other on the schedule of the person. */
+function clockReportsToday(d) {
+  var seen = {};
+  return clockList(d && d.reports).concat(clockList(d && d.plan)).filter(function (c) { return !seen[c.purpose] && (seen[c.purpose] = 1); });
+}
+/** Is this an own group, whose hours come from the report and not from the clock? */
+function clockIsReported(c) { return !!clockData && Array.isArray(clockData.reported) && clockData.reported.indexOf(String(c.purpose)) !== -1; }
 /** A choice from the card or the sheet: "אחר" first asks for its note (in the sheet); every other one is ONE tap. */
 function clockChoose(c) {
   if (clockNeedsNote(c)) {
@@ -5337,17 +5348,18 @@ function renderClock() {
     acts.appendChild(clockBtn('btn clock-out', '⏹ יציאה', function () { clockTap('clockOut', o.pairId ? { pairId: String(o.pairId) } : {}, ''); }));
     acts.appendChild(clockBtn('btn btn-secondary clock-switch', '🔁 עברתי ל…', function () { clockOpenSheet('switch'); }));
     card.appendChild(acts);
-    clockReportEl(card, clockList(d && d.plan));
+    clockReportEl(card, clockReportsToday(d));
   } else {
     if (v.last && v.last.action === 'clockOut') card.appendChild(mgrEl('div', 'clock-now clock-left', '⏹ יציאה ב-<bdi>' + clockHM(v.last.deviceAt) + '</bdi> ' + clockTapMark(v.last)));
-    var plan = clockList(d && d.plan).filter(function (c) { return c.purpose; });
+    var plan = clockList(d && d.plan).filter(function (c) { return c.purpose; }), only = !plan.length && clockReportEl(card, clockReportsToday(d), true);
+    if (only) card.appendChild(mgrEl('div', 'mgr-legend clock-by-report', 'השעות של הקבוצה נרשמות עם הדיווח, בלי שעון.'));
     if (plan.length) {
       card.appendChild(mgrEl('div', 'mgr-sub clock-plan-h', 'היום אצלך:'));
       plan.forEach(function (c) { card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה עכשיו · ' + clockChoiceHtml(c), function () { clockChoose(c); })); });
-      clockReportEl(card, plan);
+      clockReportEl(card, clockReportsToday(d));
       card.appendChild(clockBtn('btn btn-secondary clock-other', '▶ משהו אחר…', function () { clockOpenSheet('pick'); }));
     } else {
-      card.appendChild(clockBtn('btn clock-go clock-any', '▶ כניסה עכשיו…', function () { clockOpenSheet('pick'); }));
+      card.appendChild(clockBtn('btn ' + (only ? 'btn-secondary' : 'clock-go') + ' clock-any', only ? '▶ כניסה לעבודה אחרת…' : '▶ כניסה עכשיו…', function () { clockOpenSheet('pick'); }));
     }
     card.appendChild(mgrEl('div', 'mgr-legend clock-is-now', 'הכניסה נרשמת להיום, לשעה של הלחיצה.'));
     if (d) card.appendChild(clockBtn('btn btn-secondary clock-past', CLOCK_PAST, function () { clockOpenSheet('add'); }));
@@ -5356,7 +5368,7 @@ function renderClock() {
   // the principle (FIX_ROUND2): a tap the server refused for good is said with what it was and when it was pressed, until the person dismisses it
   clockQRefused().forEach(function (x) {
     var line = mgrEl('div', 'mgr-note clock-refused', '⚠️ לא נרשמה: ' + (x.action === 'clockIn' ? 'כניסה' + (x.label ? ' (' + esc(x.label) + ')' : '') : 'יציאה') +
-      ' שנלחצה ב-<bdi>' + clockWhen(x.deviceAt) + '</bdi> — ' + esc(x.error.replace(/[.\s]+$/, '')) + '. אפשר לבקש תיקון ב׳🧾 השעות שלי׳. ');
+      ' שנלחצה ב-<bdi>' + clockWhen(x.deviceAt) + '</bdi> — ' + esc(x.error.replace(/[.\s]+$/, '')) + (/לא נכנסים בשעון/.test(x.error) ? '. ' : '. אפשר לבקש תיקון ב׳🧾 השעות שלי׳. '));   // an own group is reported, not corrected (APP-61)
     var ok = mgrEl('button', 'btn btn-sm btn-secondary clock-refused-ok', '✕ הבנתי'); ok.type = 'button';
     ok.onclick = function () { clockQDismiss(x.tapId); };
     line.appendChild(ok);
@@ -5677,6 +5689,7 @@ function clockYesterday() {
 function clockDayChoices(any, date) {
   var out = {}, past = (clockData && clockData.pastEvents) || {}, today = clockWindow().to;
   Object.keys(any || {}).forEach(function (k) { out[k] = any[k]; });
+  out.chugs = clockList(out.chugs).filter(function (c) { return !clockIsReported(c); });   // an own group is reported, not added here
   out.events = (date === today ? clockList(out.events) : clockList(past[date])).concat([CLOCK_EVENT_OTHER]);
   return out;
 }
@@ -5689,7 +5702,7 @@ function closeClockSheet() {
 /**
  * The choices by group (plan, shifts, chugs, events, extras), each once. o.skip(c) leaves one out (the current one on a switch),
  * o.sel = the key picked in a form, o.noteFor = the key whose note field is open, o.dr = the draft the note is typed into,
- * o.onPick(c), o.noteGo = the button under the note (a tap) or null (a form), o.disabled.
+ * o.onPick(c), o.noteGo = the button under the note (a tap) or null (a form), o.disabled, o.reports = the own groups that lead to their report instead.
  */
 function clockChoicesEl(parent, choices, o) {
   var ch = choices && typeof choices === 'object' ? choices : {}, seen = {}, n = 0;
@@ -5701,8 +5714,11 @@ function clockChoicesEl(parent, choices, o) {
       seen[k] = 1;
       return true;
     });
-    if (!items.length) return;
+    var reports = g[0] === 'chugs' ? clockList(o.reports).filter(function (c) { return !seen[clockKey(c)]; }) : [], at = mgrEl('div', 'clock-reports');
+    if (reports.length && !clockReportEl(at, reports)) reports = [];
+    if (!items.length && !reports.length) return;
     parent.appendChild(mgrEl('div', 'mgr-gh', esc(g[1])));
+    if (reports.length) { n++; parent.appendChild(at); }
     items.forEach(function (c) {
       n++;
       var k = clockKey(c);
@@ -5785,7 +5801,7 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) 
   parent.appendChild(row);
   parent.appendChild(mgrEl('div', 'mgr-sub', 'על מה?'));
   if (own && /^(event|oneshot):/.test(dr.pick)) parent.appendChild(mgrEl('div', 'mgr-note clock-game', 'לאירוע רושמים מתחילת המשחק עד סופו. ההגעה לפני המשחק לא נספרת.'));
-  clockChoicesEl(parent, choices, { first: own ? 'events' : '', sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(choices, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null,
+  clockChoicesEl(parent, choices, { first: own ? 'events' : '', reports: own ? clockList(clockData && clockData.choicesAny && clockData.choicesAny.chugs).filter(clockIsReported) : [], sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(choices, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null,
     onPick: function (c) { dr.pick = clockKey(c); redraw(); } });
   clockReasonEl(parent, dr);
   if (many) {
@@ -5844,7 +5860,7 @@ function renderClockSheet() {
     var cur = ctx.mode === 'switch' ? clockView().open : null;
     clockChoicesEl(sheet, choices, {
       skip: cur ? function (c) { return cur.purpose ? clockKey(c) === clockKey(cur) : String(c.label) === String(cur.label); } : null,
-      sel: '', noteFor: clockNoteFor, dr: clockDraft.tap, disabled: !!clockSending,
+      reports: clockData && clockData.reports, sel: '', noteFor: clockNoteFor, dr: clockDraft.tap, disabled: !!clockSending,
       onPick: function (c) { clockChoose(c); },
       noteGo: function (c) {
         return clockBtn('btn clock-note-go', '▶ כניסה', function () {
