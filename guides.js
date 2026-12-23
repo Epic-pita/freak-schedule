@@ -53,7 +53,7 @@
   var MGR = null, unsure = {}, ownPop = 0, down = 0, owed = 0;   // the managers' part · presses with no clear answer, by what was asked · a step back that this file made itself · a finger on a button since, and the drawing that waits for it
 
   function fresh() {
-    return { tab: 'groups', boot: null, bootState: '', bootErr: '', alerts: [], duty: null, focus: 0, gid: '', g: null, gState: '', gErr: '', gAt: 0, d: null, stale: false, newDate: '', hours: null, gigs: null,
+    return { tab: 'groups', boot: null, bootState: '', bootErr: '', alerts: [], duty: null, dutyAt: 0, focus: 0, gid: '', g: null, gState: '', gErr: '', gAt: 0, d: null, stale: false, newDate: '', hours: null, gigs: null,
              links: null, all: false, grid: false, notes: {}, edit: false, msg: null, busy: '', cat: '', err: {}, forget: false, mode: '' };
   }
 
@@ -327,11 +327,13 @@
       if (!S.gid) draw();
     });
   }
+  var DUTY_MS = 120000;               // as long as the server's own copy of the alerts lives
   /** The person's alerts. duty = their sessions with no report, as the groups' server has them now (null = not read in this opening). */
   function loadAlerts() {
     return call('alerts', {}).then(function (a) {
       if (!a.ok) return;
       S.alerts = a.list || [];
+      S.dutyAt = Date.now();
       S.duty = S.alerts.filter(function (x) { return x.report; }).map(function (x) { return x.report; });
       if (host.onDuty) try { host.onDuty(); } catch (e) {}
       if (!S.gid) draw();
@@ -527,7 +529,7 @@
     h += '</tbody></table></div>' + ws.map(function (w) {
       var cur = has(S.d.gst, w) ? S.d.gst[w] : g.statuses[w - 1] || '';
       return '<label class="gd-gs"><span>' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</span><select data-f="gst_' + w + '">' + opt('', 'לא דווח', cur) + STATUSES.filter(function (s) { return !ahead(w) || s !== STATUSES[0] || s === cur; }).map(function (s) { return opt(s, s, cur); }).join('') + '</select></label>' +
-        (g.act && !ahead(w) && g.statuses[w - 1] && g.statuses[w - 1] !== STATUSES[0] ? '<button type="button" class="gd-b2" data-a="makeup" data-id="' + w + '">הייתה השלמה ל-' + esc(g.dates[w - 1]) + '</button>' : '');
+        (g.act && !ahead(w) && g.statuses[w - 1] ? '<button type="button" class="gd-b2" data-a="makeup" data-id="' + w + '">' + (g.statuses[w - 1] !== STATUSES[0] ? 'הייתה השלמה ל-' : 'לתקן את משך המפגש של ') + esc(g.dates[w - 1]) + '</button>' : '');
     }).join('');
     return h + '<button type="button" class="gd-b1" data-a="saveGrid">לשמור את התיקונים</button></div>';
   }
@@ -746,8 +748,8 @@
       }
       el = null; host = {};
     },
-    /** The sessions with no report as they are now: [{gid, week, group, date}], the earliest first; null = not known in this opening. */
-    duty: function () { return S.duty; },
+    /** The sessions with no report as they are now: [{gid, week, group, date}], the earliest first; null = not known, or read more than two minutes ago: then the server's alert decides. */
+    duty: function () { return S.duty && Math.abs(Date.now() - S.dutyAt) < DUTY_MS ? S.duty : null; },
     /** Straight to the report of one session (the app's alert, a tap on the phone's alert). Its tab is open already. */
     report: function (gid, week) {
       if (!el) return;

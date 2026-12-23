@@ -8,7 +8,7 @@
  * app.js does not know it. A login or a logout is seen by loginGen within a second; the strip sits inside #mainScreen, so a logout hides it at once.
  *
  * A guide's missing report (23/12/2026) is in the same strip, on that guide's screen only: "לדווח" opens that session's report. It has no "ראיתי" and goes
- * when the session is reported. Once the guides' screen read its own list in this opening, that list decides (it is newer than the server's copy).
+ * when the session is reported. For two minutes after the guides' screen read its own list, that list decides (it is newer than the server's copy); later the server's alert does.
  *
  * Rules kept here:
  * - A press is written to the phone's storage BEFORE it is sent (freak_alerts_queue, per person by an identity hash, never the key) and leaves it only on
