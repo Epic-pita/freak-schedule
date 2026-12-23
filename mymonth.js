@@ -459,7 +459,7 @@
     return ask('hoursFixList', {}, false, true).then(function (r) {
       if (dead(r) || seq !== S.queueSeq) return;      // a newer read, or a decision, was sent meanwhile
       if (r.lost) { S.queueState = 'net'; if (S.queue) S.qMsg[''] = { ok: false, text: 'אין חיבור. ייתכן שהרשימה לא מעודכנת.' }; }
-      else if (r.success) { S.queue = { items: Array.isArray(r.items) ? r.items : [], stale: !!r.stale }; S.queueState = 'ok'; if (S.qMsg[''] && !S.qMsg[''].ok) delete S.qMsg['']; }
+      else if (r.success) { S.queue = { items: Array.isArray(r.items) ? r.items : [], stale: !!r.stale }; S.queueState = 'ok'; if (S.qMsg[''] && !S.qMsg[''].ok && !S.qMsg[''].keep) delete S.qMsg['']; }
       else { S.queue = null; S.queueState = r.code === 'NOT_ALLOWED' ? '' : 'net'; }
       var a = typeof document !== 'undefined' && document.activeElement;
       if (!(a && a.id === 'mmQ')) drawQueue();
@@ -467,7 +467,8 @@
   }
   function qDecide(fix, verdict, note) {
     var f = ((S.queue && S.queue.items) || []).filter(function (x) { return x.fix === fix; })[0];
-    if (!f || S.qBusy) return;
+    if (S.qBusy) return;
+    if (!f) { S.qOpen = ''; S.qMsg = { '': { ok: false, text: 'לא נשלח. הבקשה כבר לא ברשימה: מישהו ענה עליה, העובד ביטל אותה או שהרשימה לא נקראה.' } }; drawQueue(); return; }
     var key = [fix, verdict, note].join('|');
     if (!S.qTap || S.qTap.key !== key) S.qTap = { key: key, tap: tapId() };
     S.queueSeq = (S.queueSeq || 0) + 1;               // a read that is under way does not bring the answered request back
@@ -477,7 +478,7 @@
       S.qBusy = '';
       if (r.success || r.code === 'DONE') {
         S.qOpen = ''; S.qTap = null; delete S.qNote[fix];
-        S.qMsg[''] = r.code === 'DONE' ? { ok: true, text: 'על הבקשה הזאת כבר ענו, או שהשעות כבר תוקנו.' } : r.clock === 'fail' ? { ok: false, text: 'התיקון אושר. השעון שבאפליקציה לא התעדכן, צריך לתקן אותו ב"ניהול".' } : { ok: true, text: verdict === 'ok' ? 'התיקון אושר.' : verdict === 'close' ? 'התיקון נסגר. העובד יראה למה.' : 'העובד יראה שהתיקון לא אושר ולמה.' };
+        S.qMsg[''] = r.code === 'DONE' ? { ok: true, text: 'על הבקשה הזאת כבר ענו, או שהשעות כבר תוקנו.' } : r.clock === 'fail' ? { ok: false, keep: true, text: 'התיקון אושר. השעון שבאפליקציה לא התעדכן, צריך לתקן אותו ב"ניהול".' } : { ok: true, text: verdict === 'ok' ? 'התיקון אושר.' : verdict === 'close' ? 'התיקון נסגר. העובד יראה למה.' : 'העובד יראה שהתיקון לא אושר ולמה.' };
         return loadQueue();
       }
       S.qMsg[fix] = r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב.' : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה כבר נסגר.' : T.FAIL;
