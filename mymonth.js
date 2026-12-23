@@ -179,7 +179,7 @@
   }
   /** Under a shift that already has a correction: where it stands. */
   function fixState(f, p) {
-    var d = S.busy ? ' disabled' : '', h = '<div class="mm-fix"><div class="mm-line">ביקשת ' + range(f.tin, f.tout) + ', ' + esc(hrs(f.hours)) + ' שעות. ' + esc(f.note) + '</div>';
+    var d = S.busy ? ' disabled' : '', h = '<div class="mm-fix"><div class="mm-line">ביקשת ' + range(f.tin, f.tout) + ', ' + '<b>' + esc(hrs(f.hours)) + ' שעות</b>.</div><div class="mm-small">' + esc(f.note) + '</div>';
     if (f.moved && f.state !== 'no' && f.state !== 'closed') h += '<div class="mm-small">השעות של המשמרת בכספית השתנו בינתיים, אבל לא למה שביקשת.</div>';
     if (f.state === 'open') h += '<div class="mm-small">הבקשה ברשימת המשימות של המנהל.</div>' + (S.fixMsg ? '<div class="mm-msg no" role="status">' + esc(S.fixMsg) + '</div>' : '') +
       '<div class="mm-acts">' + (p ? '<button type="button" class="btn btn-secondary" data-act="fixEdit"' + d + '>לשנות את הבקשה</button>' : '') + '<button type="button" class="btn btn-secondary" data-act="fixDrop" data-fix="' + esc(f.fix) + '"' + d + '>לבטל את הבקשה</button></div>';
@@ -190,7 +190,7 @@
   function daysList() {
     var list = shifts(), o = S.fix, cut = S.days ? list.length : 5;
     if (!list.length) return '';
-    var h = '<div class="mm-small">שעה לא נכונה? לוחצים על המשמרת ומתקנים.</div><div class="mm-days">';
+    var h = '<div class="mm-hint">שעה לא נכונה? לוחצים על המשמרת ומתקנים.</div><div class="mm-days">';
     list.forEach(function (x, i) {
       var open = o && o.key === x.key;
       if (i >= cut && !open && !x.fix) return;
@@ -198,6 +198,7 @@
       h += '<button type="button" class="mm-day' + (open ? ' on' : '') + '" data-act="shift" data-key="' + esc(x.key) + '" aria-expanded="' + !!open + '"><span class="mm-d">' + esc(dayName(x.date)) + '</span><span class="mm-t">' +
            (p ? range(p.tin, p.tout) : range(f.tin, f.tout)) + '</span><b>' + esc(hrs(p ? p.hours : f.hours)) + '</b>';
       if (ch) h += '<i class="mm-mk ' + ch[0] + '">' + ch[1] + '</i>';
+      else if (!p.tin || !p.tout) h += '<i class="mm-mk warn">' + (p.tin ? 'חסרה יציאה' : 'חסרה כניסה') + '</i>';
       else if (p.manual) h += '<i class="mm-mk">עודכן ידנית</i>';
       if (p && p.over12) h += '<i class="mm-mk warn">מעל 12 שעות</i>';
       h += '</button>';
@@ -229,11 +230,12 @@
     }
     var sh = m.shown || {}, st = m.state || {}, self = st.self || {}, mine = self.v && !self.old ? self.v : '', done = st.overall === 'approved', dis = S.busy ? ' disabled' : '';
     h = '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div>';
-    h += '<div class="mm-line">לפי הקופה עבדת ב' + esc(mn) + (m.running ? ' עד עכשיו ' : ' ') + esc(hrs(sh.hours)) + ' שעות ב-' + esc(num(sh.days)) + ' ימים.</div>';
+    h += '<div class="mm-line">לפי הקופה עבדת ב' + esc(mn) + (m.running ? ' עד עכשיו ' : ' ') + '<b class="mm-sum">' + esc(hrs(sh.hours)) + ' שעות</b> ב-' + esc(num(sh.days)) + ' ימים.</div>';
     if (sh.isGuide && sh.dnd) h += '<div class="mm-line">ביומן החוגים רשומות לך ' + esc(hrs(sh.dnd.hours)) + ' שעות.</div>';
     if (m.running && m.asOf) h += '<div class="mm-small">מתעדכן פעם ביום בבוקר. נכון ל-' + esc(dm(m.asOf)) + ' בשעה ' + esc(str(m.asOf).slice(11, 16)) + '.</div>';
     h += daysList() + addShift();
     if (S.fix) return h + msgLine() + '</div>';        // one thing at a time: the hours of a shift are being corrected
+    h += '<div class="mm-end">';
     if (fixing() && !done) {
       h += '<div class="mm-small">את כל החודש מאשרים אחרי שהתיקון נסגר.</div>';
     } else if (done) {
@@ -258,10 +260,10 @@
            '<div class="mm-acts"><button type="button" class="btn" data-act="sendNo"' + dis + '>לשלוח</button>' +
            '<button type="button" class="btn btn-secondary" data-act="cancelNo"' + dis + '>ביטול</button></div>';
     } else {
-      h += '<div class="mm-acts">' + (done || mine === 'ok' || fixing() ? '' : '<button type="button" class="btn" data-act="sayOk"' + dis + '>השעות נכונות</button>') +
-           '</div><button type="button" class="mm-link" data-act="openNo"' + dis + '>משהו אחר לא נכון</button>' + (S.busy ? '' : swap(m, 'month'));
+      h += (done || mine === 'ok' || fixing() ? '' : '<div class="mm-acts"><button type="button" class="btn" data-act="sayOk"' + dis + '>השעות נכונות</button></div>') +
+           '<button type="button" class="mm-link" data-act="openNo"' + dis + '>משהו אחר לא נכון</button>' + (S.busy ? '' : swap(m, 'month'));
     }
-    return h + msgLine() + '</div>';
+    return h + msgLine() + '</div></div>';
   }
   function helpBtn(part) { return '<button type="button" class="hq-q mm-q" data-act="help" data-part="' + part + '" aria-label="עזרה">?</button>'; }
   function reload(which) { return '<button type="button" class="mm-reload" data-act="reload" data-which="' + which + '" aria-label="רענון">↻</button>'; }
@@ -372,6 +374,8 @@
     var x = key === 'add' ? null : shiftOf(key), f = x && x.fix, p = x && x.p;
     S.fix = { key: key, edit: !!edit, date: p ? p.date : '', tin: pad(f && edit ? f.tin : p ? p.tin : ''), tout: pad(f && edit ? f.tout : p ? p.tout : ''), note: f && edit && f.state === 'open' ? f.note : '' };
     S.fixMsg = ''; S.fixTap = null; S.noting = false; S.month = str(S.mine.month); say(true, ''); drawCard();
+    // a form that closes above moves the list: the form, then the shift that was pressed, are brought back into view
+    if (els.card.querySelector) ['.mm-fix', '.mm-day.on'].forEach(function (q) { var el = els.card.querySelector(q); if (el) el.scrollIntoView({ block: 'nearest' }); });
   }
   function fixClose() { S.fix = null; S.fixMsg = ''; S.fixTap = null; }
   /** One write of the correction screen: the answer holds the corrections as they are now. */

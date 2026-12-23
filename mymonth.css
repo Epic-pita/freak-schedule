@@ -4,16 +4,24 @@
 .mm-reload { min-height: 44px; min-width: 44px; margin: 0; flex: none; background: var(--border); color: var(--text); border: 0; border-radius: 8px; font-size: 18px; cursor: pointer; }
 .mm-line { font-size: 15px; line-height: 1.6; margin-bottom: 6px; word-break: break-word; }
 .mm-link { display: block; min-height: 44px; margin: 4px 0 6px; padding: 0; background: none; border: 0; color: var(--info); font-size: 14px; text-decoration: underline; cursor: pointer; text-align: right; }
-.mm-days { margin-bottom: 8px; }
-.mm-day { width: 100%; min-height: 48px; margin: 0; background: none; border: 0; color: var(--text); font-family: inherit; text-align: right; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.5; }
-.mm-d { min-width: 74px; }
-.mm-t { color: var(--text-muted); direction: ltr; unicode-bidi: plaintext; }
-.mm-day b { margin-inline-start: auto; }
-.mm-mk { font-style: normal; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--info); }
+.mm-days { margin-bottom: 4px; border-top: 1px solid var(--border); }
+/* a shift: the day, the times and the hours in columns; the state in words under the times; the arrow says that it opens */
+.mm-day { position: relative; width: 100%; min-height: 48px; margin: 0; background: none; border: 0; border-bottom: 1px solid var(--border); color: var(--text); font-family: inherit; text-align: right; cursor: pointer; display: grid; grid-template-columns: 82px 1fr auto; align-items: center; gap: 4px 8px; padding: 10px 0 10px 22px; font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.mm-day::after { content: ''; position: absolute; left: 4px; top: 17px; width: 8px; height: 8px; border: solid var(--text-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.mm-day.on::after { top: 21px; transform: rotate(-135deg); }
+.mm-t { color: var(--text-muted); direction: ltr; unicode-bidi: plaintext; text-align: right; }
+.mm-day b { grid-column: 3; }
+.mm-day > b:first-child { grid-column: 1 / -1; }
+div.mm-day { cursor: default; }
+div.mm-day::after { content: none; }
+.mm-mk { grid-column: 2 / -1; justify-self: start; font-style: normal; font-size: 13px; padding: 1px 10px; border-radius: 12px; border: 1px solid var(--border); color: var(--info); }
 .mm-mk.warn { color: var(--warning); border-color: #78350f; }
-.mm-day.on { border-bottom-color: transparent; }
-.mm-fix { padding: 4px 12px 14px; margin-bottom: 8px; border-radius: 10px; background: var(--card-inner); }
-.mm-fix .mm-line { padding-top: 8px; }
+/* the open shift and its form are one panel */
+.mm-day.on, .mm-fix { width: calc(100% + 16px); margin-inline: -8px; background: var(--card-inner); scroll-margin: 72px 0 80px; }
+.mm-day.on { padding-inline: 8px 30px; border-bottom: 0; border-radius: 10px 10px 0 0; }
+.mm-day.on::after { left: 12px; }
+.mm-fix { padding: 1px 8px 14px; margin-bottom: 8px; border-radius: 0 0 10px 10px; }
+.mm-fix .mm-small { overflow-wrap: anywhere; }
 .mm-two { display: flex; gap: 12px; }
 .mm-two .mm-lab { flex: 1; min-width: 0; }
 .mm-in { display: block; width: 100%; min-height: 48px; margin: 4px 0 0; font-size: 17px; box-sizing: border-box; color-scheme: dark; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; }
@@ -45,4 +53,15 @@
 .mm-chip.no { color: #fca5a5; border-color: #7f1d1d; }
 .mm-chip.warn { color: var(--warning); border-color: #78350f; }
 .mm-p .mm-acts .btn { min-height: 44px; }
+/* the hours card alone; the documents, the approvers' lists and the tasks keep theirs */
+.mm-sum { font-size: 20px; white-space: nowrap; }
+.mm-hint { margin: 14px 0 8px; font-size: 15px; line-height: 1.5; }
+.mm-end { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+#myMonthRoot .mm-q { margin-inline-start: auto; }
+#myMonthRoot .mm-link { margin: 0; font-size: 15px; }
+#myMonthRoot .mm-in { font-size: 17px; scroll-margin: 100px 0 150px; }
+#myMonthRoot .mm-in::placeholder { color: var(--text-muted); opacity: 1; }
+#myMonthRoot .mm-acts .btn-secondary { font-size: 15px; }
+#myMonthRoot .mm-end > .mm-msg, #myMonthRoot .mm-end > .mm-small { margin-top: 0; margin-bottom: 8px; font-size: 15px; }
+#myMonthRoot :focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
 @media (min-width: 900px) { #myMonthRoot, #mgrHoursOk, #tskFixes { max-width: 640px; } }
