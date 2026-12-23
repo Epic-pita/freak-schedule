@@ -65,3 +65,20 @@ div.mm-day::after { content: none; }
 #myMonthRoot .mm-end > .mm-msg, #myMonthRoot .mm-end > .mm-small { margin-top: 0; margin-bottom: 8px; font-size: 15px; }
 #myMonthRoot :focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
 @media (min-width: 900px) { #myMonthRoot, #mgrHoursOk, #tskFixes { max-width: 640px; } }
+/* lines that were prepared from the clock (APP-41): the three totals, the ready lines, what is to be checked */
+.mm-tot { display: flex; gap: 8px; margin: 4px 0 8px; }
+.mm-tot > div { flex: 1; min-width: 0; padding: 8px 6px; border-radius: 8px; background: var(--card-inner); text-align: center; font-size: 13px; line-height: 1.4; color: var(--text-muted); }
+.mm-tot b { display: block; font-size: 20px; color: var(--text); font-variant-numeric: tabular-nums; }
+.mm-tot i { display: block; font-style: normal; }
+.mm-rdy { margin: 12px 0; padding: 12px; border: 1px solid var(--info); border-radius: 10px; }
+.mm-rh, .mm-sub { font-size: 16px; font-weight: 700; }
+.mm-sub { margin: 18px 0 6px; }
+.mm-rdy > .mm-small { margin-top: 2px; }
+.mm-rl { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.mm-rl .mm-fix { margin-inline: 0; width: 100%; }
+.mm-rl .mm-fix0 { margin-bottom: 0; padding-bottom: 0; border-radius: 10px 10px 0 0; }
+.mm-rt { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 15px; line-height: 1.5; }
+.mm-rt span, .mm-from { color: var(--text-muted); font-size: 14px; overflow-wrap: anywhere; }
+.mm-full { width: 100%; min-height: 48px; margin-top: 12px; }
+.mm-log .mm-w { min-width: 0; overflow-wrap: anywhere; }
+.mm-day + .mm-fix0 { margin-bottom: 0; padding-bottom: 0; border-radius: 0; }
