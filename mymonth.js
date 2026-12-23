@@ -242,7 +242,7 @@
     } else if (mine === 'no') {
       h += '<div class="mm-msg no">כתבת שמשהו לא נכון. מנהל יבדוק ויחזור אליך.</div>';
       (self.notes || (self.note ? [{ at: self.at, note: self.note }] : [])).forEach(function (n) { h += '<div class="mm-own">' + esc(dm(n.at)) + ': ' + esc(n.note) + '</div>'; });
-      if (self.moved) h += '<div class="mm-small">השעות השתנו מאז שכתבת. לבדוק בימים אם זה תוקן.</div>';
+      if (self.moved) h += '<div class="mm-small">השעות השתנו מאז שכתבת. לבדוק במשמרות אם זה תוקן.</div>';
       h += '<div class="mm-small">אחרי שהעניין מסתדר מאשרים כאן את השעות' + (m.running ? ', עד ' + esc(dm(m.until)) : '') + '.</div>';
     } else {
       if (self.v && self.old) h += '<div class="mm-msg warn">השעות עודכנו מאז שענית. צריך לבדוק ולאשר שוב' + (m.running ? ' עד ' + esc(dm(m.until)) : '') + '.</div>';
@@ -382,7 +382,7 @@
       S.busy = false;
       if (r.success) { S.mine.fixes = r.fixes || []; fixClose(); say(true, saved); drawCard(); return; }
       if (r.code === 'CHANGED') { fixClose(); say(false, 'השעות של המשמרת השתנו בינתיים. הרשימה התעדכנה, צריך לבדוק שוב.'); loadMine(true); return; }
-      S.fixMsg = r.lost ? 'אין חיבור, ולא ידוע אם זה נשמר. אפשר ללחוץ שוב, הבקשה לא תישלח פעמיים.' : r.code === 'TIME' ? str(r.text) : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה נסגר. לפנות למנהל.' : r.code === 'NONE' ? 'השעות לא זמינות כרגע. לנסות שוב מאוחר יותר.' : T.FAIL;
+      S.fixMsg = r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב, הבקשה לא תישלח פעמיים.' : r.code === 'TIME' ? str(r.text) : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה נסגר. לפנות למנהל.' : r.code === 'NONE' ? 'השעות לא זמינות כרגע. לנסות שוב מאוחר יותר.' : T.FAIL;
       drawCard();
     });
   }
@@ -454,7 +454,7 @@
         S.qMsg[''] = r.code === 'DONE' ? { ok: true, text: 'על הבקשה הזאת כבר ענו, או שהשעות כבר תוקנו.' } : r.clock === 'fail' ? { ok: false, text: 'התיקון אושר. השעון שבאפליקציה לא התעדכן, צריך לתקן אותו ב"ניהול".' } : { ok: true, text: verdict === 'ok' ? 'התיקון אושר.' : 'העובד יראה שהתיקון לא אושר ולמה.' };
         return loadQueue();
       }
-      S.qMsg[fix] = r.lost ? 'אין חיבור, ולא ידוע אם זה נשמר. אפשר ללחוץ שוב.' : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה כבר נסגר.' : T.FAIL;
+      S.qMsg[fix] = r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב.' : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה כבר נסגר.' : T.FAIL;
       drawQueue();
     });
   }
