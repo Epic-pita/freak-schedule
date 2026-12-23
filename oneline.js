@@ -1,0 +1,242 @@
+/**
+ * FREAK TLV — the schedule app · the one line (24/12/2026, APP-59)
+ *
+ * For everybody: one line at the top of "שלי" and of the guides' tab: "הכול מעודכן" with the hour it was checked, or what is missing, a button for each
+ * thing, and the button opens the right place. For a manager: the fold "📋 מה חסר לצוות" on "ניהול", one row a person, by the same rule of the server
+ * (48_OneLine.gs: GET oneLineMe, GET mgrOneLine).
+ *
+ * Loaded after alerts.js (index.html). Uses api(), esc(), mgrEl(), switchTab(), KEY, AppState and loginGen of app.js. It starts itself: a login, a logout
+ * and another person are seen by loginGen within a second. app.js tells it one thing: a press reached the server (touched), so the line is read again.
+ *
+ * Rules kept here:
+ * - "הכול מעודכן" is written only when the server read every source, the answer came now, and no press waits on this phone.
+ * - What waits for a manager is said apart and is not counted as missing.
+ * - A server that does not know the action (an undo of a release): no line and no fold.
+ * - Everything from the server goes through esc(). Nothing is stored on the phone and nothing is written to the server.
+ */
+
+var OLN_WATCH_MS = 1000;       // how fast a login, a press that waits or another tab is noticed (no network)
+var OLN_AGAIN_MS = 1200;       // after a press reached the server: read again, once for a few presses
+var OLN_OLD_MS = 5 * 60000;    // an open screen, or one that is opened again, reads again when the answer is older than this
+var olnData = null, olnState = '', olnAt = 0, olnSeq = 0, olnGen = -1, olnTimer = 0, olnHtml = '';
+var olnTeam = null, olnTeamState = '', olnTeamErr = '', olnTeamSeq = 0, olnTeamAsked = false, olnTeamOpening = '';
+
+function olnOn() { return !!KEY && !!AppState.currentUserId; }
+function olnStr(v) { return String(v == null ? '' : v); }
+function olnList(v) { return Array.isArray(v) ? v : []; }
+function olnTab(id) { var t = document.getElementById(id); return !!t && t.style.display === 'block'; }
+/** Is the line on the screen now? */
+function olnHere() { return olnOn() && !!olnState && olnState !== 'off' && (olnTab('tabMyShifts') || olnTab('tabGuides')); }
+
+/* ---- the person's line ---- */
+function olnLoad() {
+  if (!olnOn() || document.hidden || olnState === 'load') return;
+  var gen = loginGen, seq = ++olnSeq;
+  olnState = 'load';
+  olnRender();
+  api('oneLineMe', {}, { ms: 45000 }).then(function (r) {
+    if (gen !== loginGen || seq !== olnSeq) return;
+    r = r || {};
+    olnAt = Date.now();
+    if (r.success) { olnData = r; olnState = 'ok'; }
+    else if (/^פעולה לא מוכרת/.test(olnStr(r.error))) { olnData = null; olnState = 'off'; }
+    else olnState = r.transport ? 'net' : 'err';
+    olnRender();
+  });
+}
+/** A press reached the server: what is missing may have changed. */
+function olnTouched(action) {
+  if (!/^(clock|task|alertSeen|hours|mgrClock|mgrRunningFix|mgrPublish)/.test(olnStr(action)) || olnTimer) return;
+  var gen = loginGen;
+  olnTimer = setTimeout(function () {
+    olnTimer = 0;
+    if (gen !== loginGen) return;
+    if (olnState !== 'off') { olnSeq++; olnState = ''; olnLoad(); }
+    if (olnTeamAsked) olnTeamLoad();
+  }, OLN_AGAIN_MS);
+}
+/** How many presses wait on this phone. One that is only on its way now does not count. */
+function olnWaiting() {
+  var n = 0, held = function (x) { return !!(x.wait || x.why || x.stuck); };
+  if (typeof clockQWaiting === 'function') n += clockQWaiting().filter(held).length;
+  if (typeof tskQ !== 'undefined') n += tskQ.filter(held).length;
+  if (typeof tspWaiting === 'function') n += tspWaiting();
+  if (typeof alrQueue === 'function') n += alrQueue().filter(held).length;
+  if (window.FreakGuides && window.FreakGuides.waiting) n += window.FreakGuides.waiting();
+  return n;
+}
+/** What is missing now: the server's list, with the reports as the guides' screen read them in the last two minutes (newer than the server's copy). */
+function olnMissing() {
+  var d = window.FreakGuides && window.FreakGuides.duty ? window.FreakGuides.duty() : null, list = olnList(olnData && olnData.missing);
+  if (!d) return list;
+  list = list.filter(function (m) { return m.kind !== 'report'; });
+  if (d.length) list.push({ kind: 'report', gid: d[0].gid, week: d[0].week,
+    text: (d.length === 1 ? 'חסר דיווח מפגש: ' : 'חסרים ' + d.length + ' דיווחי מפגש. הראשון: ') + olnStr(d[0].group) + ', ' + olnStr(d[0].date) });
+  return list;
+}
+/** Does the line show the missing report now? Then the alerts' strip leaves it to the line (alerts.js). */
+function olnShows(kind) { return olnHere() && !!olnData && olnMissing().some(function (m) { return m.kind === kind; }); }
+
+function olnBtn(what, text, i) {
+  return '<button type="button" class="oln-b" data-oln="' + what + '"' + (i === undefined ? '' : ' data-i="' + i + '"') + '><span>' + esc(text) + '</span><i aria-hidden="true">‹</i></button>';
+}
+function olnRender() {
+  var box = document.getElementById('oneLine'), h = '';
+  if (!box) return;
+  olnStyle();
+  if (olnHere()) {
+    var hm = olnStr(olnData && olnData.now).slice(11, 16), wait = olnWaiting(), list = olnMissing(), unread = olnList(olnData && olnData.unread), waits = olnList(olnData && olnData.waits);
+    var n = list.length + (wait ? 1 : 0), lost = olnState === 'net' || olnState === 'err';
+    var again = '<button type="button" class="oln-r" data-oln="again" aria-label="לבדוק שוב"' + (olnState === 'load' ? ' disabled' : '') + '>↻</button>';
+    var head = function (cls, text, small) { return '<div class="oln-h ' + cls + '"><b>' + text + '</b>' + (small ? '<span>' + small + '</span>' : '') + again + '</div>'; };
+    if (!olnData && olnState === 'load') h = head('', 'בודק מה חסר…');
+    else if (!olnData) h = head('bad', olnState === 'net' ? 'אין קליטה. עוד לא נבדק מה חסר.' : 'הבדיקה לא הצליחה. אפשר לנסות שוב.');
+    else if (n) h = head('miss', n === 1 ? 'דבר אחד מחכה לך' : n + ' דברים מחכים לך', 'נבדק ב־' + esc(hm));
+    else if (unread.length) h = head('bad', 'הבדיקה לא שלמה', 'נבדק ב־' + esc(hm));
+    else if (lost) h = head('bad', 'לא ידוע מה חסר עכשיו', 'נבדק ב־' + esc(hm));
+    else h = head('ok', '✓ הכול מעודכן', 'נבדק ב־' + esc(hm));
+    if (wait) h += olnBtn('send', wait === 1 ? 'לחיצה אחת עוד לא נשלחה מהטלפון' : wait + ' לחיצות עוד לא נשלחו מהטלפון');
+    if (olnData) {
+      h += list.map(function (m, i) { return olnBtn('go', m.text, i); }).join('');
+      if (waits.length) h += '<div class="oln-s">מחכה למנהל: ' + esc(waits.join(', ')) + '</div>';
+      if (unread.length) h += '<div class="oln-s bad">לא נבדק כרגע: ' + esc(unread.join(', ')) + '</div>';
+      if (lost) h += '<div class="oln-s bad">' + (olnState === 'net' ? 'אין קליטה' : 'הבדיקה האחרונה לא הצליחה') + '. זה מה שהיה נכון ב־' + esc(hm) + '.</div>';
+    }
+  }
+  if (h === olnHtml) return;   // nothing changed: a finger on a button and a screen reader are left alone
+  olnHtml = h;
+  box.innerHTML = h;
+  if (typeof alrRender === 'function') alrRender();   // the strip leaves the missing report to the line, or takes it back
+}
+function olnScroll(id) { var el = document.getElementById(id); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }
+function olnGo(m) {
+  if (!m) return;
+  if (m.kind === 'report') {
+    if (typeof openGuideReport !== 'function' || !openGuideReport(olnStr(m.gid), Number(m.week))) showToast('הלשונית של החוגים לא פתוחה אצלך. לפנות למנהל.', 'error');
+  } else if (m.kind === 'task') { switchTab('tabTasks'); olnScroll('tskMine'); }
+  else if (m.kind === 'alert') olnScroll('alrBox');
+  else if (m.kind === 'hours') { switchTab('tabMyShifts'); olnScroll('myMonthRoot'); }
+  else {
+    switchTab('tabMyShifts');
+    olnScroll('clockCard');
+    if (m.kind === 'day' && typeof clockData !== 'undefined' && clockData) {   // the form of a shift that was not recorded, on that day
+      clockOpenSheet('add');
+      clockDraft.add.date = olnStr(m.date);
+      renderClockSheet();
+    }
+  }
+}
+/** Send now what waits on the phone. */
+function olnSend() {
+  if (typeof clockFlush === 'function') clockFlush(clockQ[0] && clockQ[0].stuck ? clockQ[0].tapId : undefined);
+  if (typeof tskSendNext === 'function') { tskQ.forEach(function (x) { x.nextAt = 0; }); tskSendNext(); }
+  if (typeof alrSend === 'function') { alrQueue().forEach(function (x) { if (x.nextAt) { x.nextAt = 0; alrPut(x); } }); alrSend(); }
+  if (window.FreakGuides && window.FreakGuides.waiting && window.FreakGuides.waiting()) switchTab('tabGuides');   // it sends when it is opened
+}
+function olnStyle() {
+  if (document.getElementById('olnStyle')) return;
+  var st = document.createElement('style');
+  st.id = 'olnStyle';
+  st.textContent = '#oneLine{max-width:600px;margin:0 auto;padding:0 16px;font-size:15px;line-height:1.45}#oneLine:empty{display:none}' +
+    '.oln-h{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:10px}.oln-h b{flex:1 1 auto;min-width:0}.oln-h span{color:var(--text-muted);font-size:13px;white-space:nowrap}' +
+    '.oln-h.ok b{color:var(--success)}.oln-h.miss b,.oln-h.bad b{color:var(--warning)}' +
+    '.oln-r{flex:none;width:44px;height:44px;border-radius:10px;border:1px solid var(--border);background:var(--card-inner);color:var(--info);font:inherit;font-size:18px;cursor:pointer}.oln-r:disabled{opacity:.5}' +
+    '.oln-b{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin-top:6px;padding:9px 14px;border-radius:10px;border:1px solid var(--warning);background:var(--card-bg);color:var(--text);font:inherit;text-align:start;cursor:pointer}' +
+    '.oln-b span{flex:1;min-width:0;overflow-wrap:anywhere}.oln-b i{flex:none;font-style:normal;font-size:20px;color:var(--warning)}' +
+    '.oln-s{margin-top:8px;font-size:14px;color:var(--text-muted);overflow-wrap:anywhere}.oln-s.bad{color:var(--warning)}#oneLine :focus-visible{outline:3px solid var(--info);outline-offset:2px}' +
+    '#clockCard,#myMonthRoot,#tskMine,#alrBox{scroll-margin-top:70px}.oln-p .mgr-staff-rowh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.oln-p .mgr-staff-rowh span{white-space:nowrap}';
+  document.head.appendChild(st);
+  document.getElementById('oneLine').addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-oln]') : null, what = b && b.getAttribute('data-oln');
+    if (what === 'again') olnLoad();
+    else if (what === 'send') olnSend();
+    else if (what === 'go') olnGo(olnMissing()[Number(b.getAttribute('data-i'))]);
+  });
+}
+
+/* ---- the team, for a manager ---- */
+function olnTeamLoad() {
+  if (!olnOn()) return;
+  var gen = loginGen, seq = ++olnTeamSeq;
+  olnTeamAsked = true; olnTeamState = 'load';
+  olnTeamRender();
+  api('mgrOneLine', {}, { ms: 60000 }).then(function (r) {
+    if (gen !== loginGen || seq !== olnTeamSeq) return;
+    r = r || {};
+    olnTeamState = ''; olnTeamErr = '';
+    if (r.success && Array.isArray(r.rows)) olnTeam = r;
+    else if (r.transport) olnTeamErr = olnTeam ? 'לא התקבלה תשובה. זה מה שנטען קודם.' : 'לא התקבלה תשובה. אפשר לנסות שוב.';
+    else { olnTeam = null; olnTeamErr = /^פעולה לא מוכרת/.test(olnStr(r.error)) ? 'המסך הזה עוד לא מחובר.' : olnStr(r.error) || 'לא התקבלה תשובה. אפשר לנסות שוב.'; }
+    olnTeamRender();
+  });
+}
+/** "היום 09:25", "אתמול 15:58", "21.12 19:20". */
+function olnWhen(seen, now) {
+  var d = olnStr(seen).slice(0, 10), hm = olnStr(seen).slice(11, 16), today = olnStr(now).slice(0, 10);
+  if (!d) return 'אין רישום כניסה';
+  if (d === today) return 'כניסה אחרונה: היום ' + hm;
+  if (Date.parse(today) - Date.parse(d) === 86400000) return 'כניסה אחרונה: אתמול ' + hm;
+  return 'כניסה אחרונה: ' + Number(d.slice(8)) + '.' + Number(d.slice(5, 7)) + ' ' + hm;
+}
+function olnTeamRow(p) {
+  var miss = olnList(p.missing), b = mgrEl('button', 'mgr-cand mgr-staff-row oln-p' + (miss.length ? ' warn' : '')), chip = function (cls, t) { return '<em class="mgr-staff-b ' + cls + '">' + esc(t) + '</em>'; };
+  b.type = 'button';
+  b.innerHTML = '<div class="mgr-staff-rowh"><b>' + esc(p.name) + '</b>' + (olnTeam.seen ? '<span>' + esc(olnWhen(p.seen, olnTeam.now)) + '</span>' : '') + '</div><div class="mgr-staff-badges">' +
+    miss.map(function (m) { return chip('no', m.short); }).join('') +
+    olnList(p.waits).map(function (w) { return chip('info', 'מחכה למנהל: ' + w); }).join('') +
+    olnList(p.unread).map(function (u) { return chip('unk', 'לא נבדק: ' + u); }).join('') +
+    (miss.length || olnList(p.unread).length ? '' : chip('ok', 'הכול מעודכן')) + (olnTeamOpening === p.empId ? chip('info', 'נפתח…') : '') + '</div>';
+  b.onclick = function () { olnPerson(p); };
+  return b;
+}
+/** A person was pressed: the person's sheet of "נוכחות", as from that fold. Its data is read first when the fold was not opened yet. */
+function olnPerson(p) {
+  var open = function () { olnTeamOpening = ''; olnTeamRender(); if (mgrClk) mgrClockOpen({ mode: 'person', empId: p.empId, name: p.name, ym: olnStr(olnTeam && olnTeam.now).slice(0, 7) }); else showToast('השעות של העובד לא נטענו. אפשר לנסות שוב.', 'error'); };
+  if (mgrClk) { open(); return; }
+  if (olnTeamOpening) return;
+  var gen = loginGen, asked = loadMgrClock();
+  olnTeamOpening = p.empId;
+  olnTeamRender();
+  if (asked) asked.then(function () { if (gen === loginGen) open(); }); else open();
+}
+function olnTeamRender() {
+  var box = document.getElementById('mgrLine'), d = olnTeam, load = olnTeamState === 'load';
+  if (!box) return;
+  box.innerHTML = '';
+  if (!olnTeamAsked) return;
+  var rows = olnList(d && d.rows), n = rows.filter(function (p) { return olnList(p.missing).length; }).length, top = mgrEl('div', 'mgr-staff-top');
+  top.appendChild(mgrEl('span', 'mgr-legend mgr-staff-asof', !d ? (load ? 'בודק את כל הצוות…' : '') :
+    (n ? (n === 1 ? 'לאדם אחד חסר משהו' : 'ל־' + n + ' אנשים חסר משהו') + ' מתוך ' + rows.length : 'לאף אחד לא חסר כלום') + ' · נבדק ב־' + esc(olnStr(d.now).slice(11, 16))));
+  var rl = mgrEl('button', 'btn btn-sm btn-secondary mgr-staff-reload', load ? '⏳' : '↻');
+  rl.type = 'button'; rl.disabled = load; rl.setAttribute('aria-label', 'לבדוק שוב את כל הצוות');
+  rl.onclick = olnTeamLoad;
+  top.appendChild(rl);
+  box.appendChild(top);
+  olnList(d && d.notes).concat(olnTeamErr ? [olnTeamErr] : []).forEach(function (t) { box.appendChild(mgrEl('div', 'mgr-note', '⚠️ ' + esc(t))); });
+  if (!d && load) for (var i = 0; i < 4; i++) box.appendChild(mgrEl('div', 'mgr-skel mgr-staff-skel'));
+  rows.forEach(function (p) { box.appendChild(olnTeamRow(p)); });
+}
+
+/* ---- it starts itself ---- */
+/** A login, a logout, another person: nothing of the one before stays. */
+function olnWatch() {
+  if (olnGen !== loginGen) {
+    olnGen = loginGen;
+    olnData = null; olnState = ''; olnAt = 0; olnSeq++;
+    olnTeam = null; olnTeamState = ''; olnTeamErr = ''; olnTeamSeq++; olnTeamAsked = false; olnTeamOpening = '';
+    var det = document.getElementById('mgrDetLine');
+    if (det) { det.open = false; det.ontoggle = function () { if (det.open && !olnTeamAsked) olnTeamLoad(); }; }
+    olnTeamRender();
+    olnLoad();
+  }
+  olnWake();
+  olnRender();
+}
+function olnWake() {
+  if (olnOn() && !document.hidden && olnState !== 'load' && olnState !== 'off' && Date.now() - olnAt > (olnState === 'net' ? 60000 : OLN_OLD_MS)) olnLoad();
+}
+window.FreakOneLine = { touched: olnTouched, render: olnRender };
+setInterval(olnWatch, OLN_WATCH_MS);
+document.addEventListener('visibilitychange', olnWake);
+window.addEventListener('online', function () { if (olnState === 'net') olnLoad(); });
+olnWatch();

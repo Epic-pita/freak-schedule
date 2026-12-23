@@ -285,7 +285,10 @@ async function apiPost(action, body, ms) {
 function api(action, params, opts) {
   const p = (opts && opts.post) ? apiPost(action, params || {}, opts.ms)
                                 : apiGet(action, params || {}, opts && opts.ms);
-  return p.then(function (res) { return res; }, function (e) {
+  return p.then(function (res) {
+    if (opts && opts.post && res && res.success && window.FreakOneLine) window.FreakOneLine.touched(action);   // 24/12: the line at the top is read again
+    return res;
+  }, function (e) {
     const timeout = !!(e && e.name === 'AbortError');
     return {
       success: false,
@@ -525,7 +528,7 @@ function guidesMount() {
     owner: clockOwner(),
     getPass: function () { return api('guidePass', {}, { post: true }); },
     onWaiting: function (n) { var b = document.getElementById('guidesBadge'); if (b) { b.textContent = n || ''; b.style.display = n ? 'inline-block' : 'none'; } },
-    onDuty: function () { if (typeof alrRender === 'function') alrRender(); }   // 23/12: the strip follows what the guides' screen just read
+    onDuty: function () { if (window.FreakOneLine) window.FreakOneLine.render(); if (typeof alrRender === 'function') alrRender(); }   // 23/12: the strip follows what the guides' screen just read
   });
   window.FreakGuides.prepare();
 }
@@ -632,6 +635,7 @@ function switchTab(tabId) {
   if (tabId === 'tabSkills') loadMySkills();
   if (tabId === 'tabManager') openManagerTab();   // stage 7: the last answers at once, the fresh ones behind them
   if (tabId === 'tabGuides' && window.FreakGuides) window.FreakGuides.open();   // 21/12, guides.js
+  if (window.FreakOneLine) window.FreakOneLine.render();   // 24/12: the line is on "שלי" and on the guides' tab
   if (typeof alrRender === 'function') alrRender();   // 23/12: a guide's missing reports are on the guides' tab itself, so the strip leaves them to it there
   if (tabId === 'tabTasks' && typeof tasksOpen === 'function') tasksOpen();   // S-TSK (20/10, tasks.js): the daily tasks
   if (tabId === 'tabSkills' && typeof trnOpen === 'function') trnOpen();   // S-TRN (15/11, training.js): the procedure cards and approvals
@@ -5850,7 +5854,7 @@ function loadMgrClock() {
   var gen = loginGen, seq = ++mgrClkSeq;
   mgrClkLoaded = true; mgrClkState = 'loading';
   renderMgrClock();
-  api('mgrClock', {}, { ms: 45000 }).then(function (r) {
+  return api('mgrClock', {}, { ms: 45000 }).then(function (r) {
     if (gen !== loginGen || seq !== mgrClkSeq) return;   // logged out meanwhile (shared phone), or a newer answer is coming
     if (r && r.success) {
       mgrClk = r; mgrClkState = ''; mgrClkErr = '';

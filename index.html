@@ -844,6 +844,7 @@
 
   <!-- SCREEN 2: MAIN APP -->
   <section id="mainScreen" style="display: none;">
+    <div id="oneLine" aria-live="polite"></div>   <!-- 24/12: "הכול מעודכן", or what is missing (oneline.js) -->
     <div class="container">
 
       <!-- TAB 1: המשמרות שלי -->
@@ -985,6 +986,7 @@
         <div id="mgrFresh" style="display:none;"></div>
         <div id="mgrStrip"></div>
         <div id="mgrFixLead"></div>
+        <details class="mgr-fold" id="mgrDetLine"><summary>📋 מה חסר לצוות</summary><div id="mgrLine"></div></details>
         <div id="mgrAssign"></div>
         <details class="mgr-fold"><summary>📬 הגשות</summary><div id="mgrSubmit"></div></details>
         <details class="mgr-fold" id="mgrDetBuild"><summary>🔨 בנייה</summary><div id="mgrBuild"></div><div id="mgrStatus"></div></details>
@@ -1043,6 +1045,7 @@
   <script src="./app.js?v=p46"></script>
   <script src="./tasks.js?v=p46"></script>
   <script src="./alerts.js?v=p46"></script>
+  <script src="./oneline.js?v=p46"></script>
   <script src="./training.js?v=p46"></script>
   <script src="./guides-en.js?v=p46"></script>
   <script src="./guides.js?v=p46"></script>
