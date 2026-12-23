@@ -147,6 +147,8 @@
     if (has(t)) return D[t];
     if (t.indexOf(' · ') > 0) return t.split(' · ').map(function (x) { return MONTH.test(x) ? x : tr(x); }).map(ltr).join(' · ');
     for (i = 0; i < RULES.length; i++) if ((m = RULES[i][0].exec(t))) return RULES[i][1](m);
+    if ((m = /^(.+) ·$/.exec(t))) return ltr(tr(m[1])) + ' ·';                 // the part before a typed name
+    if ((m = /^([^\wא-ת"'(]+ )(.+)$/.exec(t))) return m[1] + tr(m[2]);           // an icon before the text
     i = t.indexOf(': ');                                   // "the group: what happened"
     if (i > 0) { out = ltr(tr(t.slice(0, i))) + ': ' + tr(t.slice(i + 2)); if (out !== t) return out; }
     PHRASES.forEach(function (p) { if (t.indexOf(p) >= 0) t = t.split(p).join(D[p]); });    // a message made of several sentences
