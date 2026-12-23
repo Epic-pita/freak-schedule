@@ -378,9 +378,16 @@
     if (down && Date.now() - down < 600) { clearTimeout(owed); owed = setTimeout(draw, 80); return; }
     clearTimeout(owed);
     var put = keep();
-    el.innerHTML = '<div class="gd' + (managing() ? ' gm' : '') + '">' + message() + queueBox() + (managing() ? MGR.html() : S.gid ? groupHtml() : homeHtml()) + '</div>';
+    var en = english();
+    el.innerHTML = '<div class="gd' + (managing() ? ' gm' : '') + '"' + (en ? ' dir="ltr" lang="en"' : '') + '>' + message() + queueBox() + (managing() ? MGR.html() : S.gid ? groupHtml() : homeHtml()) + '</div>';
+    if (en) EN.apply(el);
     put();
   }
+  /* ---------- English (23/12/2026, APP-57): guides-en.js changes the words that were drawn; what is kept and what is sent stays as it is. The managers' part has no English ---------- */
+  var EN = root.FreakGuidesEn, LANG_KEY = 'freak_guides_lang', lang = '';
+  try { lang = localStorage.getItem(LANG_KEY) || ''; } catch (e0) {}
+  function english() { return !!EN && lang === 'en' && !managing(); }
+  function langBtn() { return EN ? '<button type="button" class="gd-q gd-lang" data-a="lang" translate="no" aria-label="' + (english() ? 'עברית' : 'English') + '">' + (english() ? 'עב' : 'EN') + '</button>' : ''; }
   /** The page is drawn whole each time: what was typed in the free fields, the focus and the cursor come back after it. */
   function keep() {
     var vals = {}, sk = {}, a = document.activeElement, f = a && el.contains(a) ? a.getAttribute('data-f') : '', at = null;
@@ -435,7 +442,8 @@
       '<li>לוחצים על קבוצה כדי לדווח עליה.</li>' +
       '<li>מחליפים מנחה אחר? פותחים "◂ החלפה של מנחה אחר", לוחצים "אני מחליף/ה" ליד הקבוצה ואז "לאשר החלפה". ההחלפה נרשמת על שמך ופתוחה עד סוף מחר.</li>' +
       '<li>התראה מההנהלה מופיעה ככרטיס. קוראים ולוחצים "ראיתי".</li>' +
-      '<li>"חסרים לנו פרטים שלך": ממלאים טלפון או מייל ולוחצים "לשמור", כדי שנוכל לעדכן אותך על גיגים.</li></ol>'],
+      '<li>"חסרים לנו פרטים שלך": ממלאים טלפון או מייל ולוחצים "לשמור", כדי שנוכל לעדכן אותך על גיגים.</li>' +
+      '<li>הכפתור "EN" ליד סימן השאלה מחליף את הלשונית לאנגלית. עוד לחיצה מחזירה לעברית.</li></ol>'],
     ['group', 'דיווח מפגש', '<ol><li>בראש הכרטיס כתוב איזה מפגש זה ואם הוא כבר דווח. ביום עם קוד Companion הקוד מופיע כאן.</li>' +
       '<li>לוחצים על כל שחקן שהגיע. ליד השם מופיע ✓ ו"מי הגיע" סופר כמה סומנו.</li>' +
       '<li>"הערה" פותח שדה להערה על השחקן. ההערה מגיעה למנהל החוגים.</li>' +
@@ -485,6 +493,7 @@
       list.map(function (x) { return '<section class="gd-card" id="gd-help-' + x[0] + '"><h4>' + x[1] + '</h4>' + x[2] + '</section>'; }).join('') +
       '<p class="gd-dim">מדריך מלא עם תמונות: <a target="_blank" rel="noopener" href="' + GUIDES_AT + page + '-guide.html">' + page + '-guide</a> · דף מהיר: <a target="_blank" rel="noopener" href="' + GUIDES_AT + page + '-quickstart.html">' + page + '-quickstart</a></p></div>';
     helpEl.hidden = false; helpEl.scrollTop = 0;
+    if (english()) { helpEl.dir = 'ltr'; helpEl.lang = 'en'; EN.apply(helpEl); } else { helpEl.removeAttribute('dir'); helpEl.removeAttribute('lang'); helpEl.setAttribute('aria-label', 'עזרה'); }
     var s = helpEl.querySelector('#gd-help-' + at);
     if (s && list[0][0] !== at) s.scrollIntoView({ block: 'start' });
     helpEl.querySelector('[data-h="x"]').focus({ preventScroll: true });
@@ -501,7 +510,7 @@
     if (MGR && b.me.all) h += '<button type="button" class="gd-back" data-a="toAll">→ לכל החוגים</button>';
     h += '<div class="gd-tabrow"><div class="gd-tabs" role="tablist">' + tabs.map(function (t) {
       return '<button type="button" role="tab" aria-selected="' + (S.tab === t[0]) + '" data-a="tab" data-id="' + t[0] + '">' + t[1] + '</button>';
-    }).join('') + '</div>' + qBtn(S.tab, (helpPart(S.tab) || [])[1]) + '</div>';
+    }).join('') + '</div>' + qBtn(S.tab, (helpPart(S.tab) || [])[1]) + langBtn() + '</div>';
     return h + (S.tab === 'hours' ? hoursHtml() : S.tab === 'gigs' ? gigsHtml() : S.tab === 'links' ? linksHtml() : groupsHtml());
   }
   function card(g) {
@@ -552,7 +561,7 @@
     if (!g.players.length) h += '<p>אין שחקנים בקבוצה.</p>';
     g.players.forEach(function (p) {
       var on = !!tick(p, w), n = str(d.notes[p.pid]), id = esc(p.pid);
-      h += '<div class="gd-pl"><div class="gd-pr"><button type="button" class="gd-t" role="checkbox" aria-checked="' + on + '" data-a="tick" data-id="' + id + '"' + (g.act && !S.stale ? '' : ' disabled') + '><i aria-hidden="true">' + (on ? '✓' : '') + '</i><span>' + esc(p.name) +
+      h += '<div class="gd-pl"><div class="gd-pr"><button type="button" class="gd-t" role="checkbox" aria-checked="' + on + '" data-a="tick" data-id="' + id + '"' + (g.act && !S.stale ? '' : ' disabled') + '><i aria-hidden="true">' + (on ? '✓' : '') + '</i><span><bdi translate="no">' + esc(p.name) + '</bdi>' +
         p.flags.map(function (f) { return ' <em>' + esc(f) + '</em>'; }).join('') + (p.trial ? ' <em class="new">ניסיון</em>' : '') + '</span></button>' +
         (g.act && !S.stale ? '<button type="button" class="gd-n' + (n.trim() ? ' on' : '') + '" data-a="note" data-id="' + id + '" aria-expanded="' + !!S.notes[p.pid] + '">הערה</button>' : '') + '</div>';
       if (S.notes[p.pid] && !S.stale) h += '<div class="gd-nb"><textarea data-f="n_' + id + '" maxlength="600" rows="2" aria-label="הערה על ' + esc(p.name) + '" placeholder="ההערה מגיעה למנהל החוגים">' + esc(n) + '</textarea>' +
@@ -587,7 +596,7 @@
     var g = S.g, ws = gridWeeks();
     var h = '<div class="gd-card"><div class="gd-gw"><table class="gd-grid"><thead><tr><th scope="col">' + esc(g.monthName) + '</th>' + ws.map(function (w) { return '<th scope="col">' + esc(g.dates[w - 1] || w) + '</th>'; }).join('') + '</tr></thead><tbody>';
     g.players.forEach(function (p) {
-      h += '<tr><th scope="row">' + esc(p.name) + '</th>' + ws.map(function (w) {
+      h += '<tr><th scope="row" translate="no">' + esc(p.name) + '</th>' + ws.map(function (w) {
         var on = !!tick(p, w);
         return '<td><button type="button" role="checkbox" aria-checked="' + on + '" aria-label="' + esc(p.name + ' ' + (g.dates[w - 1] || w)) + '"' + (ahead(w) ? ' disabled' : '') + ' data-a="cell" data-id="' + esc(p.pid + '|' + w) + '">' + (on ? '✓' : '') + '</button></td>';
       }).join('') + '</tr>';
@@ -663,10 +672,11 @@
   function turn(bag, key, p, w) { if (far()) { refresh(); return; } var v = tick(p, w) ? 0 : 1; if (v === p.w[w - 1]) delete bag[key]; else bag[key] = v; dSave(); draw(); }
   var DO = {
     msgClose: function () { say(); draw(); },
+    lang: function () { lang = english() ? '' : 'en'; try { localStorage.setItem(LANG_KEY, lang); } catch (e) {} draw(); },
     help: function (id) {
       if (managing() && MGR.helpList) { help(MGR.helpList(), id, 'groups-tab'); return; }
       var me = S.boot ? S.boot.me : {};
-      help(HELP.filter(function (x) { return me.guide || (x[0] !== 'hours' && x[0] !== 'gigs'); }), id, 'guides-tab');
+      help((english() ? EN.help : HELP).filter(function (x) { return me.guide || (x[0] !== 'hours' && x[0] !== 'gigs'); }), id, 'guides-tab');
     },
     tab: function (id) { S.tab = id; say(); if (id !== 'groups') { S[id] = null; loadPart(id); } draw(); },
     boot: function () { loadBoot(); },

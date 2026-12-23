@@ -117,3 +117,10 @@
 .gd-help ol { margin: 6px 0 0; padding-inline-start: 22px; }
 .gd-help li { margin: 6px 0; }
 .gd-help-in > p a { display: inline-block; min-height: 44px; line-height: 44px; }
+/* English (23/12/2026, APP-57): the same screen from left to right. */
+.gd[dir="ltr"] { direction: ltr; text-align: left; }
+.gd[dir="ltr"] .gd-fold, .gd[dir="ltr"] .gd-grp, .gd[dir="ltr"] .gd-t, .gd[dir="ltr"] .gd-grid tbody th { text-align: left; }
+.gd[dir="ltr"] .gd-back { padding-right: 12px; padding-left: 2px; }
+.gd[dir="ltr"] label.gd-ck.sub { padding-right: 0; padding-left: 22px; }
+.gd[dir="ltr"] .gd-grid tbody th { padding-left: 0; padding-right: 6px; }
+.gd[dir="ltr"] .gd-dr b { unicode-bidi: isolate; }
