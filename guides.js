@@ -230,7 +230,7 @@
     if (!g || body.gid !== g.gid || body.month !== g.month) return;
     body.ticks.forEach(function (x) { t[x[0]] = x[1]; });
     g.players.forEach(function (p) { if (has(t, p.pid)) p.w[body.week - 1] = t[p.pid]; });
-    if (typeof body.status === 'string') g.statuses[body.week - 1] = body.status;
+    if (typeof body.status === 'string') { if (g.makeups && body.status !== g.statuses[body.week - 1]) g.makeups[body.week - 1] = ''; g.statuses[body.week - 1] = body.status; }
     if (body.makeup && g.makeups) g.makeups[body.week - 1] = body.makeup;
   }
   /** week: the session to report, when it is not the group's last one (a missing report, a make-up). A quiet read keeps the one that is open. */

@@ -293,6 +293,10 @@
       miss.slice(0, 6).forEach(function (g) { a += todo(esc(g.name), mark('bad', 'חסר דיווח של ' + missDays(g)), '', act ? remind(g, 'לתזכר') + btn('mReport', g.gid, 'לדווח') : '', 'groups|' + g.gid); });
       d.groups.forEach(function (g) { (g.odd || []).forEach(function (m) { a += todo(esc(g.name), mark('bad', 'לבדוק את הדיווח של ' + esc(bare(m.date))), esc(m.text), act ? btn('mFix', g.gid + '.' + m.w, 'לפתוח את הדיווח') : '', 'groups|' + g.gid); }); });
       if (miss.length > 6) a += '<div class="gd-row"><button type="button" class="gd-b2" data-a="mMissing" data-id="">לכל הדיווחים החסרים (' + miss.length + ' קבוצות)</button></div>';
+      (d.makeups || []).forEach(function (m) {
+        a += todo(esc(m.group), m.state === 'late' ? mark('bad', 'חסר דיווח על השלמה') : m.state === 'closed' && m.due ? mark('bad', 'השלמה של חודש שנסגר') : mark(m.state === 'closed' ? 'bad' : 'now', 'חסר תאריך להשלמה'),
+          dot(['המפגש שבוטל: ' + esc(m.date), m.due && 'ההשלמה נקבעה ל-' + esc(m.due), m.state === 'closed' && 'החודש נסגר. לברר עם המנחה אם ההשלמה התקיימה', m.group.indexOf(m.dm) < 0 && esc(m.dm)]), '', 'groups|' + m.gid);
+      });
       (d.guests || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'הגיע ולא ברשימה'), dot([esc(x.group), esc(x.days), esc(x.note), esc(x.dm)]), act ? K.two('mGuestDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', x.gid ? 'groups|' + x.gid : ''); });
       firsts().forEach(function (t) { var g = grp(t.gid); a += todo(esc(t.name), mark('now', 'מפגש ראשון היום'), esc(dot([g && g.hour, g ? short(g) : t.group])), act ? waLink(t.phone, t.wa, 'להזכיר למשפחה') : '', 'trial|' + t.pid); });
       due.forEach(function (x) { a += todo(esc(x.name), mark('now', 'לחזור היום'), dot([waitSub(x), x.last && esc(x.last.note)]), '', 'place|' + x.wid); });
