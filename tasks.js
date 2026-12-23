@@ -417,19 +417,6 @@ function tskTick(list, id, state, reason, found) {
   tskPick = '';
   tskPress('taskTick', p, (state === TSK_ST.DONE ? '✓ ' : '✗ ') + (card ? card.text : id) + (found ? ' · נמצא: ' + found : ''));
 }
-/** The cards of a list nobody has marked and that no press waits for. */
-function tskLeftOf(list) {
-  var l = tskListOf(tskData, list);
-  return tskList(l && l.cards).filter(function (c) { return TSK_CARD_RE.test(tskStr(c.id)) && !c.retired && !c.state && !tskPendingOf('card', list, c.id); });
-}
-/** One press for all that is left in a list, after a question that says how many. Each card is its own press in the queue, as if it was marked by itself. */
-function tskAllDone(list) {
-  var ids = tskLeftOf(list).map(function (c) { return c.id; });
-  if (!ids.length) return;
-  openAppModal('לסמן ' + ids.length + ' סעיפים כבוצעו?', 'הסימון נרשם על השם שלך. סעיף שלא נעשה מסמנים קודם ב"לא בוצע" ובוחרים למה.', false, 'לסמן הכול', function () {
-    tskLeftOf(list).forEach(function (c) { if (ids.indexOf(c.id) !== -1) tskTick(list, c.id, TSK_ST.DONE); });
-  });
-}
 /** From an alert, the line at the top or a closed phone: the tasks tab, on that list, open. */
 function tskOpenList(key) {
   if (['opening', 'closing', 'late'].indexOf(key) === -1) return;
@@ -856,7 +843,7 @@ function tskChoice(list, id, i) {
   return c && c.choices ? tskStr(c.choices[i]) : '';
 }
 function tskListHtml(d, list) {
-  var l = tskListOf(d, list), key = list === TSK_LIST.OPEN ? 'opening' : list === TSK_LIST.LATE ? 'late' : 'closing', left = tskLeftOf(list).length;
+  var l = tskListOf(d, list), key = list === TSK_LIST.OPEN ? 'opening' : list === TSK_LIST.LATE ? 'late' : 'closing';
   var cards = tskList(l.cards);
   var done = cards.filter(function (c) { var p = tskPendingOf('card', list, c.id); return (p ? p.params.state : c.state) === TSK_ST.DONE; }).length;
   var h = '<details class="mgr-fold tsk-list"' + (tskFold[key] ? ' open' : '') + ' ontoggle="tskFoldSet(\'' + key + '\', this.open)">' +
@@ -866,7 +853,6 @@ function tskListHtml(d, list) {
     if (forClose.length) h += '<div class="tsk-sec-h">משימות למי שסוגר היום</div>' + forClose.map(function (t) { return tskTaskHtml(t); }).join('');
   }
   cards.forEach(function (c, i) { h += tskCardHtml(d, list, c, i + 1); });
-  if (left > 1) h += '<button class="btn tsk-yes tsk-all" type="button" onclick="tskAllDone(\'' + list + '\')">✓ לסמן את כל מה שנשאר (' + left + ')</button>';
   if (list === TSK_LIST.CLOSE) h += tskSummaryHtml(d);
   return h + '</details>';
 }
