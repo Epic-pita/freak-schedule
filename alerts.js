@@ -204,7 +204,7 @@ function alrRender() {
   if (alrOn()) {
     var q = alrQueue();
     alrList.forEach(function (a) {
-      if (a.report && !(a = alrDuty(a))) return;
+      if (a.report && ((typeof olnShows === 'function' && olnShows('report')) || !(a = alrDuty(a)))) return;   // the line at the top says it already (oneline.js)
       var it = q.filter(function (x) { return x.id === a.id; })[0], done = Number(alrDone[a.id]) > now;
       if (a.mine === 'must' || done) rows.push({ a: a, title: a.title, item: a.mine === 'must' ? it : null, done: done && a.mine !== 'must' });
     });
@@ -240,7 +240,7 @@ function alrFoldHtml(shown) {
     alrNotes.map(function (n) { return alrLine('alr-s', n); }).join('') +
     (ALR_PUSH_PAGE ? '<a class="alr-push" href="./push/">🔔 התראות גם כשהאפליקציה סגורה</a>' : '') + '</details>';
 }
-/** The strip's place: the first thing inside #mainScreen, made once with its style. */
+/** The strip's place: inside #mainScreen under the one line (oneline.js), above every tab, made once with its style. */
 function alrBox() {
   var box = document.getElementById('alrBox'), main = document.getElementById('mainScreen');
   if (box || !main) return box;
@@ -260,7 +260,8 @@ function alrBox() {
   box = document.createElement('div');
   box.id = 'alrBox';
   box.setAttribute('aria-live', 'polite');
-  main.insertBefore(box, main.firstChild);
+  var line = document.getElementById('oneLine');   // 24/12: the one line stays first, the alerts are under it
+  main.insertBefore(box, line ? line.nextSibling : main.firstChild);
   box.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-alr]') : null;
     if (!b) return;
