@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p38';
+const BUILD = 'p42';
 
 /* ==================================================================
    The key (personal link)
@@ -2914,7 +2914,6 @@ function mgrPendAdd(row, day, cell, p, time, repeat) {
   var pe = mgrPendEntry(row, day, cell);
   pe.ops = pe.ops.filter(function (o) { return o.src !== 'proposal'; });   // B-WS-3: a pick in a proposed cell REPLACES the proposed name; a second person is the pick after it
   if (!mgrMulti(row)) pe.ops = pe.ops.filter(function (o) { return o.op !== 'add'; });   // an event takes one person: the new pick replaces the mark
-  else if (pe.ops.length >= 8) { showToast('אפשר לסמן עד 8 שינויים בתא אחד.', 'error'); mgrPendPrune(mgrKey(row.label, day.short)); return; }
   // "every week" only on a row the manager added, and only on a weekday the store knows (the server refuses it anywhere else)
   var rep = !!repeat && row.kind === 'custom' && !!mgrDowOf(day);
   if (!pe.ops.some(function (o) { return o.op === 'add' && o.empId === p.id; })) pe.ops.push({ op: 'add', empId: p.id, name: p.name, time: time, repeat: rep });
@@ -2930,7 +2929,6 @@ function mgrToggleRemove(row, day, cell, pt) {
   var ix = -1;
   pe.ops.forEach(function (o, i) { if (o.op === 'remove' && o.empId === pt.id) ix = i; });
   if (ix >= 0) pe.ops.splice(ix, 1);
-  else if (pe.ops.length >= 8) showToast('אפשר לסמן עד 8 שינויים בתא אחד.', 'error');
   else pe.ops.push({ op: 'remove', empId: pt.id, name: String((mgrBoardData.people || {})[pt.id] || pt.text), time: '' });
   pe.reason = '';
   mgrPendPrune(key);
@@ -2986,7 +2984,7 @@ function mgrSavePending() {
   var keys = Object.keys(mgrPending).filter(function (k) { return mgrPending[k].ops.length; });
   if (!keys.length) return;
   var more = keys.length > 60 ? keys.length - 60 : 0;
-  keys = keys.slice(0, 60);   // the server takes up to 60 cells in one request; the rest stay marked for the next save
+  keys = keys.slice(0, 60);   // one request carries 60 cells, so that it ends in time; the rest stay marked for the next save
   var lines = [], nOps = 0;
   var propOn = !!(mgrProposal && mgrProposal.week === mgrPendingWeek);   // B-WS-3: the proposal of this week marks its cells (src) and the body (proposal)
   keys.forEach(function (k) {
