@@ -217,7 +217,8 @@
 
     function html() {
       var s = K.state(), d = M.d, h = '<div class="gm-top"><h3>🎲 חוגים</h3>' + (M.guide ? '<button type="button" class="gd-b2" data-a="mMine">הקבוצות שלי</button>' : '') +
-        '<button type="button" class="gm-fresh" data-a="mReload">' + (M.state === 'loading' || (!M.started && !M.err) ? 'מתעדכן…' : '↻ רענון' + (d && !M.old ? ' · ' + esc(d.at) : '')) + '</button></div>';
+        '<button type="button" class="gm-fresh" data-a="mReload">' + (M.state === 'loading' || (!M.started && !M.err) ? 'מתעדכן…' : '↻ רענון' + (d && !M.old ? ' · ' + esc(d.at) : '')) + '</button>' +
+        (K.qBtn ? K.qBtn(M.tab === 'more' ? 'today' : M.tab, 'המסך הזה').replace('data-a="help"', 'data-a="mHelp"') : '') + '</div>';
       if (!d) return h + (M.err ? K.failed(M.err, 'mReload') : '<div class="gm-skel"></div><div class="gm-skel tall"></div><div class="gm-skel"></div><p class="gd-dim" role="status">טוען את החוגים…</p>');
       h += '<div class="gd-tabs gm-tabs" role="tablist" aria-label="חוגים">' + TABS.map(function (t, i) {
         var n = t[0] === 'place' ? d.waiting.length : t[0] === 'gigs' ? d.gigs.open : 0;
@@ -303,7 +304,7 @@
     function todayHtml() {
       var d = M.d, w = week(), h = '<section aria-label="השבוע">' + (wide() ? weekWide(w) : weekPhone(w)) + '</section>';
       if (M.old) return h + '<div class="gm-skel tall"></div>';
-      if (d.late) h = '<div class="gd-card gd-note"><b>' + esc(d.monthName) + ' עוד לא נסגר</b><p>החודש החדש נפתח בבוקר, אחרי שכל המפגשים של ' + esc(d.monthName) + ' דווחו.</p></div>' + h;
+      if (d.late) h = '<div class="gd-card gd-note"><b>' + esc(d.monthName) + ' עוד לא נסגר</b><p>החודש החדש נפתח אחרי שכל המפגשים של ' + esc(d.monthName) + ' דווחו ומנהל סוגר אותו.</p></div>' + h;
       var room = d.groups.filter(function (g) { return g.status !== 'מוקפאת' && g.cap; }).sort(function (x, y) { return (y.cap - y.active) / y.cap - (x.cap - x.active) / x.cap; });
       var seatsOf = function (t, l) { return l.length ? '<h5>' + t + '</h5>' + l.map(function (g) { return '<button type="button" class="gm-line" data-a="mOpen" data-id="groups|' + esc(g.gid) + '"><b>' + esc(g.name) + tag(g) + '</b>' + seats(g) + '</button>'; }).join('') : ''; };
       return h + '<div class="gm-two">' + card('מחכה לטיפול', todoHtml() || empty('הכול מטופל. אין דיווח חסר, אין מי שמחכה לשיבוץ ואין ניסיון להחליט עליו.')) +
@@ -505,7 +506,55 @@
     function player(pid, what, more, then) { K.act('mPlayer', Object.assign({ pid: pid, do: what }, more), done(what === 'phone' ? 'p' + pid + ':' : null, then), who(pid)); }
     function shiftOf(n) { var r = M.parts.guides, g = by(r.list, 'name', n); return g && g.shift || by(r.orphans, 'dm', n); }
     function sayNo(t) { K.say(false, t); K.draw(); K.scrollUp(); }
+    /* ---------- the "?" (SCR-26, 22/12/2026): the steps of each part, from the buttons on this screen. Text only ---------- */
+    var HELP = [
+      ['today', 'היום', '<ol><li>למעלה השבוע: כל קבוצה, השעה שלה ואם המפגש דווח. בטלפון רואים יום אחד ולוחצים על אות כדי לעבור יום.</li>' +
+        '<li>"מחכה לטיפול" אוסף את מה שמחכה למישהו: דיווח חסר, מפגש ראשון היום, למי לחזור היום, ניסיון שצריך להחליט עליו, שעון שנשאר פתוח, גיג דחוף ומי שמחכה לשיבוץ.</li>' +
+        '<li>ליד דיווח חסר: "לתזכר" פותח וואטסאפ למנחה עם הודעה מוכנה ו"לדווח" פותח את הקבוצה לדיווח.</li>' +
+        '<li>לחיצה על שם פותחת אותו במקום שלו: קבוצה, ממתין או שחקן בניסיון.</li>' +
+        '<li>"מקום בקבוצות": כמה מקומות פנויים יש בכל קבוצה. "כמעט ריקות" הן קבוצות שחצי מהמקומות בהן או יותר פנויים.</li></ol>'],
+      ['groups', 'קבוצות', '<ol><li>הקבוצות לפי יום ושעה. "סינון" מצמצם ל"יש מקום", "כמעט ריקות" או "חסר דיווח".</li>' +
+        '<li>לוחצים על קבוצה: רואים את הנוכחות של החודש, ילד ילד ואת כמות המקומות.</li>' +
+        '<li>"לדווח או לתקן נוכחות" פותח את מסך הדיווח של המנחים. ההסבר שלו נמצא בחלק "דיווח מפגש".</li>' +
+        '<li>"לתזכר את המנחה" פותח וואטסאפ. "הוואטסאפ של הקבוצה" פותח את הקבוצה בוואטסאפ.</li>' +
+        '<li>"שעה, מקום ומנחה": משנים שעה ומקום ולוחצים "לשמור שעה ומקום". מנחה אחר: בוחרים ברשימה, לוחצים "להעביר ל..." ושוב לאישור.</li></ol>' +
+        '<p class="gd-dim">יום, קהל, מחיר ומספר המפגשים משנים בגיליון.</p>'],
+      ['place', 'שיבוץ', '<ol><li>"ממתינים": מי שנרשם באתר ומחכה לקבוצה. לוחצים על שם.</li>' +
+        '<li>בכרטיס רואים מה המשפחה ביקשה. "לאן לשבץ" מציג קודם את הקבוצות שמתאימות לגיל ולימים ויש בהן מקום.</li>' +
+        '<li>בוחרים קבוצה ולוחצים "לשבץ למפגש ניסיון". "רק להמליץ" שומר את הקבוצה ליד השם בלי לשבץ.</li>' +
+        '<li>אחרי שיבוץ מופיע כרטיס עם שתי הודעות מוכנות: "הודעה למשפחה" ו"עדכון למנחה". הכרטיס נשאר עד ששתיהן נפתחו בוואטסאפ או עד שסוגרים אותו.</li>' +
+        '<li>"לשאול בוואטסאפ אם עדיין רלוונטי" נרשם ביומן השיחות. אחרי שיחה בוחרים תחת "לרשום שיחה" מה היה ולוחצים "לרשום". "דיברנו, לחזור ביום" צריך תאריך.</li>' +
+        '<li>"הערת צוות" נשארת ליד השם בתור. "לא רלוונטי, להוריד מהתור" ולחיצה נוספת מוציאים מהתור.</li>' +
+        '<li>"בניסיון": "להפוך לפעיל" ולחיצה נוספת מכניסים לחיוב. "לא ממשיכים" מוציא מהקבוצה.</li>' +
+        '<li>"שחקן חדש": מי שהגיע לדלת או התקשר. שם, גיל או קהל, טלפון וקבוצה ואז "לשבץ".</li></ol>'],
+      ['players', 'שחקנים', '<ol><li>מקלידים שם של שחקן, של הורה או כמה ספרות מהטלפון. הרשימה מתקצרת תוך כדי הקלדה.</li>' +
+        '<li>הכפתורים שמעל הרשימה מסננים: פעילים, בניסיון, בהקפאה.</li>' +
+        '<li>בכרטיס: הקבוצות, המפגשים החודש והטלפונים, עם כפתור וואטסאפ.</li>' +
+        '<li>"להקפיא", "להחזיר לפעיל" ו"עזיבה" מבקשים לחיצה נוספת לאישור.</li>' +
+        '<li>"עדכון טלפון": בוחרים של מי, מקלידים מספר חדש ולוחצים "לשמור טלפון".</li></ol>' +
+        '<p class="gd-dim">חיוב ותשלומים נמצאים באפליקציית השיבוץ.</p>'],
+      ['guides', 'מנחים', '<ol><li>כל מנחה: הקבוצות שלו והשעות החודש.</li>' +
+        '<li>"שעון פתוח": מנחה ששכח לצאת. מקלידים כמה שעות היו ולוחצים "לסגור ולרשום", או "למחוק בלי שעות" ושוב לאישור.</li>' +
+        '<li>"עדכון פרטים": טלפון, מייל וכישורים.</li></ol>' +
+        '<p class="gd-dim">מנחה חדש מוסיפים באפליקציית השיבוץ, כי צריך לקבוע לו תעריף.</p>'],
+      ['gigs', 'גיגים', '<ol><li>"+ גיג חדש": סוג, שם, תאריך, שעות, כמה מנחים, מקום ומה צריך לדעת. כישורים שמסמנים כאן נדרשים מכל מי שנרשם.</li>' +
+        '<li>"לפרסם למנחים" מציג את הגיג אצל כל המנחים.</li>' +
+        '<li>בגיג קיים: "לערוך את הגיג", "לבטל את הגיג", שמוריד אותו גם מהיומן, או "להוריד" מנחה ושוב לאישור.</li>' +
+        '<li>"◂ גם גיגים שעברו או בוטלו" מראה את כל הגיגים.</li></ol>' +
+        '<p class="gd-dim">בונוס למנחה קובעים באפליקציית השיבוץ.</p>'],
+      ['links', 'קישורים', '<ol><li>הקבצים והדפים שכל המנחים רואים. "להציג" מסנן לפי קטגוריה.</li>' +
+        '<li>קישור חדש: כותרת, כתובת, הערה וקטגוריה ואז "להוסיף".</li>' +
+        '<li>ב"עוד" יש גם את "גיליון החוגים ↗" ואת "אפליקציית השיבוץ ↗" לגבייה, לתשלומים, למחירים, לקבוצה חדשה ולמנחה חדש.</li></ol>']
+    ];
+    function helpList() {
+      var out = HELP.slice(), g = K.helpPart && K.helpPart('group'), q = K.helpPart && K.helpPart('queue');
+      if (g) out.splice(2, 0, g);
+      if (q) out.push(q);
+      if (M.d && !M.d.act) out.unshift(['view', 'צפייה בלבד', '<p>הכניסה שלך רואה את כל המסך ולא משנה כלום. אין כאן כפתורים שכותבים.</p>']);
+      return out;
+    }
     var DO = {
+      mHelp: function (id) { K.help(helpList(), id, 'groups-tab'); },
       mReload: function () { load(); },
       mMine: function () { K.leave(M.trail.length); M.trail = []; moved(); M.page = ''; K.state().mode = 'dm'; root.FreakGuides.open(); },
       mNoted: function (i) { M.notes.splice(+i, 1); K.draw(); },
@@ -585,7 +634,7 @@
 
     WIDE.addEventListener('change', function () { if (M.d && K.el()) K.draw(); });
     return {
-      html: html, load: load, pop: pop, DO: DO, may: may,
+      html: html, load: load, pop: pop, DO: DO, may: may, helpList: helpList,
       guides: function () { return M.d ? M.d.guides : []; },
       input: function (f, x) {
         var k = f.slice(2);

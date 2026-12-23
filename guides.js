@@ -402,6 +402,69 @@
   function off() { return S.busy ? ' disabled' : ''; }
   function loader(t) { return '<div class="gd-load">' + (t || 'טוען…') + '</div>'; }
   function failed(t, a) { return '<div class="gd-card"><p>' + esc(t) + '</p><button type="button" class="gd-b2" data-a="' + a + '">לנסות שוב</button></div>'; }
+
+  /* ---------- the "?" (SCR-26, 22/12/2026): a sheet over the screen with the steps of each part. Text only: it reads nothing and sends nothing ---------- */
+  var GUIDES_AT = 'https://epic-pita.github.io/freak-pos/';
+  var HELP = [
+    ['groups', 'קבוצות', '<ol><li>"היום" מראה את הקבוצות שלך שנפגשות היום. מתחת יש את שאר הקבוצות שלך.</li>' +
+      '<li>לוחצים על קבוצה כדי לדווח עליה.</li>' +
+      '<li>מחליפים מנחה אחר? פותחים "◂ החלפה של מנחה אחר", לוחצים "אני מחליף/ה" ליד הקבוצה ואז "לאשר החלפה". ההחלפה נרשמת על שמך ופתוחה עד סוף מחר.</li>' +
+      '<li>התראה מההנהלה מופיעה ככרטיס. קוראים ולוחצים "ראיתי".</li>' +
+      '<li>"חסרים לנו פרטים שלך": ממלאים טלפון או מייל ולוחצים "לשמור", כדי שנוכל לעדכן אותך על גיגים.</li></ol>'],
+    ['group', 'דיווח מפגש', '<ol><li>בראש הכרטיס כתוב איזה מפגש זה ואם הוא כבר דווח. ביום עם קוד Companion הקוד מופיע כאן.</li>' +
+      '<li>לוחצים על כל שחקן שהגיע. ליד השם מופיע ✓ ו"מי הגיע" סופר כמה סומנו.</li>' +
+      '<li>"הערה" פותח שדה להערה על השחקן. ההערה מגיעה למנהל החוגים.</li>' +
+      '<li>שחקן שעזב: בתוך ההערה לוחצים "עזב את הקבוצה" ושוב לאישור.</li>' +
+      '<li>"מה היה": התקיים, בוטל - פיצוי בשעות או חופשה. "משך": כמה זמן נמשך המפגש.</li>' +
+      '<li>לוחצים "סיימתי, לשמור". השעות שלך נרשמות עם הדיווח.</li>' +
+      '<li>שכחת מפגש קודם? "◂ תיקון מפגשים אחרים בחודש": מסמנים בטבלה, בוחרים מה היה בכל תאריך ולוחצים "לשמור את התיקונים".</li></ol>' +
+      '<p class="gd-dim">מפגש שעוד לא היה אפשר רק לבטל. מדווחים עליו אחרי שהוא מתקיים.</p>'],
+    ['queue', 'בלי קליטה', '<ol><li>דיווח ששמרת בלי קליטה מחכה בטלפון במסגרת כתומה, "עוד לא נשמר במערכת". הוא נשלח לבד כשיש קליטה והאפליקציה פתוחה.</li>' +
+      '<li>"לשלוח עכשיו" מנסה מיד.</li>' +
+      '<li>מסגרת אדומה "לא נשמר" אומרת למה. "לנסות שוב" שולח שוב. "לוותר על הדיווח" ולחיצה נוספת מוחקים אותו מהטלפון.</li>' +
+      '<li>מישהו אחר שינה בינתיים את אותו מפגש? בוחרים "לשמור את הסימון שלי" או מוותרים.</li></ol>' +
+      '<p class="gd-dim">לא סוגרים את האפליקציה כשכתוב שהטלפון לא מצליח לשמור את הסימונים.</p>'],
+    ['hours', 'שעות', '<ol><li>שעות של קבוצה נרשמות לבד עם הדיווח.</li>' +
+      '<li>אירוע, יום פעילות או וואן-שוט: בוחרים סוג, כותבים תיאור קצר ולוחצים "כניסה" כשמתחילים.</li>' +
+      '<li>בסוף לוחצים "יציאה". השעון עובד רק עם קליטה.</li>' +
+      '<li>מתחת לשעון: כל השעות שנרשמו לך החודש.</li></ol>'],
+    ['gigs', 'גיגים', '<ol><li>"הכישורים שלי לגיגים": לוחצים "לערוך", מסמנים ולוחצים "לשמור כישורים".</li>' +
+      '<li>בגיג פתוח לוחצים "אני בפנים" ושוב לאישור. בגיג עם דרישות, הלחיצה השנייה אומרת שקראת אותן.</li>' +
+      '<li>חסר לך כישור לגיג? "מעניינת אותי הכשרה".</li>' +
+      '<li>לצאת מגיג: "לבטל השתתפות" ושוב לאישור. פחות משבוע לפני הגיג יש במקומו כפתור וואטסאפ לחנות.</li></ol>'],
+    ['links', 'קישורים', '<ol><li>קבצים ודפים לכל המנחים. "להציג" מסנן לפי קטגוריה.</li>' +
+      '<li>קישור חדש: כותרת, כתובת שמתחילה ב-https, הערה וקטגוריה ואז "להוסיף".</li></ol>']
+  ];
+  var helpEl = null, helpFrom = null;
+  function qBtn(id, what) { return '<button type="button" class="gd-q" data-a="help" data-id="' + esc(id) + '" aria-label="עזרה' + (what ? ' על ' + esc(what) : '') + '">?</button>'; }
+  function helpPart(id) { return HELP.filter(function (x) { return x[0] === id; })[0]; }
+  /** list: [[id, title, html]] (html is ours, never from the server) · at: the part to show first · page: the name of the guide's pages on freak-pos */
+  function help(list, at, page) {
+    if (!helpEl) {
+      helpEl = document.createElement('div');
+      helpEl.className = 'gd gd-help'; helpEl.hidden = true;
+      helpEl.setAttribute('role', 'dialog'); helpEl.setAttribute('aria-modal', 'true'); helpEl.setAttribute('aria-label', 'עזרה');
+      helpEl.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-h]') : null;
+        if (!b) return;
+        if (b.getAttribute('data-h') === 'x') { helpClose(); return; }
+        var s = helpEl.querySelector('#gd-help-' + b.getAttribute('data-id'));
+        if (s) s.scrollIntoView({ block: 'start' });
+      });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && helpEl && !helpEl.hidden) helpClose(); });
+      document.body.appendChild(helpEl);
+    }
+    if (helpEl.hidden) helpFrom = document.activeElement;
+    helpEl.innerHTML = '<div class="gd-help-in"><div class="gd-help-top"><b>עזרה</b><button type="button" class="gd-b2" data-h="x">סגור</button></div>' +
+      '<nav class="gd-row" aria-label="חלקים">' + list.map(function (x) { return '<button type="button" class="gd-b2" data-h="go" data-id="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</nav>' +
+      list.map(function (x) { return '<section class="gd-card" id="gd-help-' + x[0] + '"><h4>' + x[1] + '</h4>' + x[2] + '</section>'; }).join('') +
+      '<p class="gd-dim">מדריך מלא עם תמונות: <a target="_blank" rel="noopener" href="' + GUIDES_AT + page + '-guide.html">' + page + '-guide</a> · דף מהיר: <a target="_blank" rel="noopener" href="' + GUIDES_AT + page + '-quickstart.html">' + page + '-quickstart</a></p></div>';
+    helpEl.hidden = false; helpEl.scrollTop = 0;
+    var s = helpEl.querySelector('#gd-help-' + at);
+    if (s && list[0][0] !== at) s.scrollIntoView({ block: 'start' });
+    helpEl.querySelector('[data-h="x"]').focus({ preventScroll: true });
+  }
+  function helpClose() { if (!helpEl || helpEl.hidden) return; helpEl.hidden = true; if (helpFrom && helpFrom.focus && document.contains(helpFrom)) helpFrom.focus({ preventScroll: true }); helpFrom = null; }
   function opt(v, t, cur) { return '<option value="' + esc(v) + '"' + (str(v) === str(cur) ? ' selected' : '') + '>' + esc(t) + '</option>'; }
   function sub(g) { return [LETTERS[g.day] ? 'יום ' + LETTERS[g.day] : g.day, g.hour, g.loc].filter(Boolean).join(' · '); }
 
@@ -411,9 +474,9 @@
     if (b.me.guide) tabs.push(['hours', 'שעות'], ['gigs', 'גיגים' + (b.gigsOpen ? ' <i>' + (+b.gigsOpen) + '</i>' : '')]);
     tabs.push(['links', 'קישורים']);
     if (MGR && b.me.all) h += '<button type="button" class="gd-back" data-a="toAll">→ לכל החוגים</button>';
-    h += '<div class="gd-tabs" role="tablist">' + tabs.map(function (t) {
+    h += '<div class="gd-tabrow"><div class="gd-tabs" role="tablist">' + tabs.map(function (t) {
       return '<button type="button" role="tab" aria-selected="' + (S.tab === t[0]) + '" data-a="tab" data-id="' + t[0] + '">' + t[1] + '</button>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' + qBtn(S.tab, (helpPart(S.tab) || [])[1]) + '</div>';
     return h + (S.tab === 'hours' ? hoursHtml() : S.tab === 'gigs' ? gigsHtml() : S.tab === 'links' ? linksHtml() : groupsHtml());
   }
   function card(g) {
@@ -442,7 +505,7 @@
   }
 
   function groupHtml() {
-    var h = '<button type="button" class="gd-back" data-a="back">→ חזרה ל' + (managing() ? 'קבוצה' : 'קבוצות') + '</button>';
+    var h = '<div class="gd-tabrow"><button type="button" class="gd-back" data-a="back">→ חזרה ל' + (managing() ? 'קבוצה' : 'קבוצות') + '</button>' + qBtn('group', 'הדיווח') + '</div>';
     if (S.gState === 'loading') return h + loader('טוען את הקבוצה…');
     if (S.gState === 'error') return h + failed(S.gErr, 'groupAgain');
     var g = S.g, d = S.d, w = g.week;
@@ -455,7 +518,7 @@
       '<button type="button" class="gd-b2" data-a="save">לשמור ל-' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</button>' + two('staleDrop', '', 'לוותר על הסימונים', 'למחוק? עוד לחיצה') + '</div></div>';
     if (table() && !g.late) return h + '<div class="gd-card gd-note"><b>המפגש הזה עוד לא היה</b><p>מדווחים עליו אחרי שהוא מתקיים.</p></div>' + (g.grid ? gridHtml() : '');
     if (table()) return h + '<div class="gd-card gd-note"><b>' + esc(g.monthName) + ' עוד לא נסגר</b><p>' + (g.grid ? 'משלימים בטבלה את המפגשים של ' + esc(g.monthName) + ' שעוד לא דווחו.' : 'את המפגשים של ' + esc(g.monthName) + ' משלים המנחה של הקבוצה או מנהל החוגים.') +
-      ' מפגש של ' + esc(g.realMonth) + ' מדווחים אחרי ש' + esc(g.monthName) + ' נסגר: בבוקר, אחרי שכל הקבוצות דיווחו.</p></div>' + (g.grid && gridWeeks().length ? gridHtml() : '');
+      ' מפגש של ' + esc(g.realMonth) + ' מדווחים אחרי ש' + esc(g.monthName) + ' נסגר. מנהל סוגר אותו אחרי שכל הקבוצות דיווחו.</p></div>' + (g.grid && gridWeeks().length ? gridHtml() : '');
     var here = g.players.filter(function (p) { return tick(p, w); }).length;
     h += '<div class="gd-card"><div class="gd-hd"><b class="gd-h">מי הגיע</b><span>' + here + ' מתוך ' + g.players.length + '</span></div>';
     if (!g.players.length) h += '<p>אין שחקנים בקבוצה.</p>';
@@ -567,6 +630,11 @@
   function turn(bag, key, p, w) { if (far()) { refresh(); return; } var v = tick(p, w) ? 0 : 1; if (v === p.w[w - 1]) delete bag[key]; else bag[key] = v; dSave(); draw(); }
   var DO = {
     msgClose: function () { say(); draw(); },
+    help: function (id) {
+      if (managing() && MGR.helpList) { help(MGR.helpList(), id, 'groups-tab'); return; }
+      var me = S.boot ? S.boot.me : {};
+      help(HELP.filter(function (x) { return me.guide || (x[0] !== 'hours' && x[0] !== 'gigs'); }), id, 'guides-tab');
+    },
     tab: function (id) { S.tab = id; say(); if (id !== 'groups') { S[id] = null; loadPart(id); } draw(); },
     boot: function () { loadBoot(); },
     start: start,
@@ -704,7 +772,7 @@
       send();
     },
     reset: function () {
-      gen++; clearTimeout(timer); sending = false; pass = null; passing = null; armed = null; tries = 0; unsure = {}; ownPop = 0; S = fresh();
+      gen++; clearTimeout(timer); sending = false; helpClose(); pass = null; passing = null; armed = null; tries = 0; unsure = {}; ownPop = 0; S = fresh();
       if (MGR) MGR.reset(!!el);
       if (el) {
         el.removeEventListener('keydown', onKey); el.removeEventListener('pointerdown', onDown); clearTimeout(owed); down = 0;
@@ -718,7 +786,7 @@
     unsaved: function () { return dirty(); },
     part: function (make) {
       MGR = make({ str: str, esc: esc, url: url, has: has, call: call, act: act, say: say, words: words, draw: draw, two: two, off: off, opt: opt, failed: failed, scrollUp: scrollUp, group: groupHtml,
-        openGroup: openGroup, links: linksHtml, loadPart: loadPart, waitsFor: function (gid) { return mine().some(function (x) { return x.body.gid === gid; }); }, letters: LETTERS, leave: leave, start: start, owner: owner,
+        openGroup: openGroup, links: linksHtml, help: help, helpPart: helpPart, qBtn: qBtn, loadPart: loadPart, waitsFor: function (gid) { return mine().some(function (x) { return x.body.gid === gid; }); }, letters: LETTERS, leave: leave, start: start, owner: owner,
         state: function () { return S; }, el: function () { return el; } });
     }
   };

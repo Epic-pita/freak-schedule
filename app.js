@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p38';
+const BUILD = 'p40';
 
 /* ==================================================================
    The key (personal link)
@@ -470,6 +470,7 @@ function performLogin(empId, me) {
   // phone's storage and go; the tab's screen is read in the background (the badge)
   if (typeof tasksReset === 'function') { tasksReset(); tskQLoad(); tasksPrefetch(); }
   guidesMount();
+  if (typeof trnReset === 'function') { trnReset(); trnPrefetch(); }   // S-TRN: the previous person's cards leave; the new person's are read in the background
   loadMyShifts();
   loadOpenSwaps();
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
@@ -549,6 +550,7 @@ function doLogout(sure) {
   AppState.isManager = false; AppState.isViewer = false; AppState.canEdit = true;
   clockReset();   // stage 10: the card, the timers and the queue in memory leave with the person — their stored taps stay theirs (FIX_ROUND2)
   if (typeof tasksReset === 'function') tasksReset();   // S-TSK: the same for the tasks — their stored presses stay theirs
+  if (typeof trnReset === 'function') trnReset();   // S-TRN: nothing of the person stays in memory or on the screen (nothing is stored)
   var navMgrOut = document.getElementById('navManager');
   if (navMgrOut) navMgrOut.style.display = 'none';
 
@@ -591,6 +593,7 @@ function switchTab(tabId) {
   if (tabId === 'tabManager') openManagerTab();   // stage 7: the last answers at once, the fresh ones behind them
   if (tabId === 'tabGuides' && window.FreakGuides) window.FreakGuides.open();   // 21/12, guides.js
   if (tabId === 'tabTasks' && typeof tasksOpen === 'function') tasksOpen();   // S-TSK (20/10, tasks.js): the daily tasks
+  if (tabId === 'tabSkills' && typeof trnOpen === 'function') trnOpen();   // S-TRN (15/11, training.js): the procedure cards and approvals
   clockTimersSync();   // stage 10: the clock's minutes tick only while "המשמרות שלי" is in view
   if (tabId === 'tabMyShifts') clockTickRun();
   if (window.FreakMyMonth && tabId === 'tabMyShifts') window.FreakMyMonth.open();        // 22/12, mymonth.js
@@ -4047,7 +4050,7 @@ var mgrStaffLoaded = false;   // the fold asked once since the login: opening it
 var mgrStaffBusy = '';        // the tag of the write on its way ('' = none): its button shows the hourglass, every write button is disabled
 var mgrStaffFilter = 'all';   // 'all' | 'open' | 'store' | 'dnd' | 'left'
 var mgrStaffIds = null;       // the list narrowed by a line of "לטיפול": {key, text, ids}
-var mgrStaffCtx = null;       // the open sheet: {mode: 'person'|'dnd', id} or {mode: 'add'|'alias', key}
+var mgrStaffCtx = null;       // the open sheet: {mode: 'person'|'dnd', id} or {mode: 'add'|'alias'|'wait', key}
 var mgrStaffKind = 'staff';   // what is chosen in the "add from a 101 form" sheet (survives a redraw)
 var mgrStaffSheetScroll = 0;  // the sheet's scroll position, kept over a redraw (a write redraws it: the ⏳ stays where the finger was)
 var mgrStaffSheetCtx = null;  // the context the sheet was drawn for last: a new one (another person, a picker, its card again) starts at the top
@@ -4065,7 +4068,8 @@ var MGR_DRIVE_PH = 'https://drive.google.com/drive/folders/…';   // the paste 
 var MGR_STAFF_SRC = { onboarding: 'טופסי 101 לא נקראו', dnd: 'קובץ החוגים לא נקרא', feed: 'סיכום התלושים לא נקרא' };
 var MGR_STAFF_JOINS = [['club', 'מועדון'], ['companion', 'MTG Companion'], ['dmApp', 'אפ׳ מנחים'], ['guild', 'שולחן עגול']];
 var MGR_STAFF_WA = 'שלום, זה הקישור לטופס הקליטה של פריק (טופס 101 והסכם עבודה): ';
-var MGR_STAFF_ICON = { f101New: '📄', f101Link: '🔗', dndNoStaff: '🎲', statusMismatch: '⚠️', noFolder: '📁', no101: '📄', police: '🚓' };   // leads each line of "לטיפול"
+var MGR_STAFF_WA_APP = 'ברוכים הבאים לצוות של פריק! נכנסים לאפליקציית הצוות מהקישור הזה, עם חשבון הגוגל של המייל שרשמתם בטופס 101: ';
+var MGR_STAFF_ICON = { waiting: '🙋', f101New: '📄', f101Link: '🔗', dndNoStaff: '🎲', statusMismatch: '⚠️', noFolder: '📁', no101: '📄', police: '🚓' };   // leads each line of "לטיפול"
 
 /** Login / logout: the cards, the sheet and the fold belong to the previous user. The fold is closed, so the next open asks again. */
 function mgrStaffReset() {
@@ -4160,6 +4164,14 @@ function mgrStaffWaEl() {
   a.href = 'https://wa.me/?text=' + encodeURIComponent(MGR_STAFF_WA + u);
   a.target = '_blank'; a.rel = 'noopener noreferrer';
   a.textContent = '📲 שלח קישור לטופס 101';
+  return a;
+}
+/** 22/12: the staff app's address for a person who was let in. WhatsApp with no number: the manager picks the chat and sends. */
+function mgrStaffWaAppEl() {
+  var a = mgrEl('a', 'btn btn-secondary btn-sm mgr-staff-a mgr-staff-waapp');
+  a.href = 'https://wa.me/?text=' + encodeURIComponent(MGR_STAFF_WA_APP + APP_PAGE);
+  a.target = '_blank'; a.rel = 'noopener noreferrer';
+  a.textContent = '📲 שלח קישור לאפליקציה';
   return a;
 }
 
@@ -4294,7 +4306,14 @@ function mgrStaffTodoEl(t) {
   var icon = Object.prototype.hasOwnProperty.call(MGR_STAFF_ICON, kind) ? MGR_STAFF_ICON[kind] + ' ' : '';
   var line = mgrEl('div', 'mgr-staff-todo' + (kind === 'statusMismatch' ? ' mgr-staff-info' : ''), '<span class="mgr-staff-todo-t">' + icon + mgrStaffBidi(t.text) + '</span>');
   var acts = mgrEl('div', 'mgr-acts');
-  if (kind === 'f101New') {
+  if (kind === 'waiting') line.appendChild(mgrStaffWhoEl(t));
+  if (kind === 'waiting') {   // 22/12: the row came from the 101 form by itself; a manager lets the person in, or not
+    acts.appendChild(mgrStaffBtn('btn btn-sm mgr-staff-wait', 'לבדוק ולאשר', '', function () {
+      var wh = String(t.kindHint || '');
+      mgrStaffKind = MGR_STAFF_KINDS.some(function (k) { return k[0] === wh; }) ? wh : 'staff';
+      mgrStaffOpen({ mode: 'wait', key: key });
+    }));
+  } else if (kind === 'f101New') {
     // the server thinks the form may be of someone already on the staff: linking it to that row comes first, a new row second
     var fp = t.suggestEmp ? mgrStaffPerson(t.suggestEmp) : null;
     if (fp) {
@@ -4363,6 +4382,7 @@ function renderMgrStaffSheet() {
     if (ctx.mode === 'person' || ctx.mode === 'dnd') p = mgrStaffPerson(ctx.id);
     else if (ctx.mode === 'add') t = mgrStaffTodoOf(ctx.key, 'f101New');
     else if (ctx.mode === 'alias') t = mgrStaffTodoOf(ctx.key, 'dndNoStaff');
+    else if (ctx.mode === 'wait') t = mgrStaffTodoOf(ctx.key, 'waiting');
   }
   if (!p && !t) { mgrStaffCtx = null; box.style.display = 'none'; return; }   // gone from a fresh answer, or logged out: the sheet closes
   if (ctx !== mgrStaffSheetCtx) mgrStaffSheetScroll = 0;   // a sheet that is not the one drawn last starts at its top
@@ -4372,7 +4392,7 @@ function renderMgrStaffSheet() {
   var sheet = mgrEl('div', 'mgr-sheet mgr-staffsheet');
   sheet.onscroll = function () { mgrStaffSheetScroll = sheet.scrollTop; };
   var title = ctx.mode === 'person' ? '👤 ' + esc(p.name) : ctx.mode === 'dnd' ? '🔗 ' + esc(p.name) + ' — איזה שם בחוגים?' :
-    ctx.mode === 'add' ? '+ הוסף לצוות: ' + esc(t.name) : '🔗 ' + esc(t.dndName) + ' — מי זה בצוות?';
+    ctx.mode === 'wait' ? '🙋 ' + esc(t.name) : ctx.mode === 'add' ? '+ הוסף לצוות: ' + esc(t.name) : '🔗 ' + esc(t.dndName) + ' — מי זה בצוות?';
   var head = mgrEl('div', 'mgr-sheet-h', '<b>' + title + '</b>');
   var xb = mgrEl('button', 'mgr-x mgr-staff-x'); xb.type = 'button'; xb.textContent = '✕'; xb.setAttribute('aria-label', 'סגור');
   xb.onclick = closeMgrStaffSheet;
@@ -4382,6 +4402,7 @@ function renderMgrStaffSheet() {
   if (ctx.mode === 'person') mgrStaffPersonEl(sheet, p);
   else if (ctx.mode === 'dnd') mgrStaffDndPickEl(sheet, p);
   else if (ctx.mode === 'add') mgrStaffAddEl(sheet, t);
+  else if (ctx.mode === 'wait') mgrStaffWaitEl(sheet, t);
   else mgrStaffAliasEl(sheet, t);
   box.appendChild(sheet);
   sheet.scrollTop = mgrStaffSheetScroll;   // a redraw (a write on its way, its answer, a chip) keeps the place: the ⏳ stays in view
@@ -4403,6 +4424,9 @@ function mgrStaffPersonEl(sheet, p) {
   var st = String(p.status || '');
   sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-meta', [p.id, p.role, p.group].filter(function (x) { return mgrFold(x); }).map(esc).join(' · ') +
     (st && st !== 'פעיל' ? ' <em class="mgr-staff-st">' + esc(st) + '</em>' : '')));
+
+  if (st === 'פעיל') sheet.appendChild(mgrStaffWaAppEl());
+  else if (st === 'מתלמד') sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-trnoapp', 'הכניסה לאפליקציה תיפתח כשהסטטוס בטאב עובדים ישתנה לפעיל. אז יופיע כאן הקישור לשליחה.'));
 
   // 📄 the 101 form
   var s1 = mgrStaffSec(sheet, '📄 טופס 101', 'mgr-staff-s101');
@@ -4550,9 +4574,8 @@ function mgrStaffPasteAsk(p) {
   if (inp) { inp.dir = 'ltr'; inp.placeholder = MGR_DRIVE_PH; inp.inputMode = 'url'; }
 }
 
-/** "+ הוסף לצוות" from a new 101 form: the name, what the person is (the form's team preselected), one tap. */
-function mgrStaffAddEl(sheet, t) {
-  sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-addline', mgrStaffBidi(t.text)));
+/** The role chips of the add sheet and of the waiting sheet. */
+function mgrStaffKindsEl(sheet) {
   sheet.appendChild(mgrEl('div', 'mgr-sub', 'מה התפקיד?'));
   var kinds = mgrEl('div', 'mgr-staff-kinds');
   var desc = '';
@@ -4566,6 +4589,12 @@ function mgrStaffAddEl(sheet, t) {
   });
   sheet.appendChild(kinds);
   if (desc) sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-kinddesc', esc(desc)));
+}
+
+/** "+ הוסף לצוות" from a new 101 form: the name, what the person is (the form's team preselected), one tap. */
+function mgrStaffAddEl(sheet, t) {
+  sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-addline', mgrStaffBidi(t.text)));
+  mgrStaffKindsEl(sheet);
   var fp = t.suggestEmp ? mgrStaffPerson(t.suggestEmp) : null;   // the server thinks the form may be of someone already on the staff
   if (fp) {
     sheet.appendChild(mgrEl('div', 'mgr-note mgr-staff-addwarn', '💡 ייתכן שזה ' + esc(fp.name) + ' שכבר בצוות' + (t.suggestWhy ? ' (לפי ' + esc(t.suggestWhy) + ')' : '') +
@@ -4576,6 +4605,32 @@ function mgrStaffAddEl(sheet, t) {
   sheet.appendChild(mgrStaffBtn('btn mgr-staff-addgo', 'הוסף', 'add:' + t.key, function () {
     var kind = MGR_STAFF_KINDS.some(function (k) { return k[0] === mgrStaffKind; }) ? mgrStaffKind : 'staff';
     mgrStaffRun('add:' + t.key, 'mgrStaffAddFrom101', { ref: String(t.ref || ''), kind: kind }, 'נוסף לצוות: ' + String(t.name || ''));
+  }));
+}
+
+/** The form's date and the masked mail: a form somebody else sent in the name of an expected worker is seen here. */
+function mgrStaffWhoEl(t) {
+  return mgrEl('div', 'mgr-legend mgr-staff-who', 'טופס מ-<bdi>' + esc(t.formDate || '?') + '</bdi> · ' + (t.mailMask ? 'מייל <bdi dir="ltr">' + esc(t.mailMask) + '</bdi>' : 'בלי מייל'));
+}
+
+/** 22/12: a person who filled form 101 and waits (43_AutoJoin.gs). Until a manager presses, they cannot sign in and are on no list of the schedule. */
+function mgrStaffWaitEl(sheet, t) {
+  var id = String(t.empId || ''), nm = String(t.name || ''), tag = 'wait:' + id;
+  sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-addline', mgrStaffBidi(t.text)));
+  sheet.appendChild(mgrStaffWhoEl(t));
+  sheet.appendChild(mgrEl('div', 'mgr-legend', 'לא מכירים את המייל? לשאול את העובד לפני שמאשרים. מי שמחזיק במייל הזה ייכנס לאפליקציה בשם הזה.'));
+  mgrStaffKindsEl(sheet);
+  if (mgrStaffKind === 'trainee') sheet.appendChild(mgrEl('div', 'mgr-note mgr-staff-waittr', 'בסטטוס מתלמד הכניסה לאפליקציה עוד סגורה. היא תיפתח כשהסטטוס בטאב עובדים ישתנה לפעיל.'));
+  sheet.appendChild(mgrEl('div', 'mgr-legend', 'התפקיד סומן לפי מה שנבחר בטופס. אפשר לשנות. עד האישור אי אפשר להיכנס לאפליקציה בשם הזה.'));
+  if (mgrStaffKind === 'instructor' || mgrStaffKind === 'both') sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-waitdm', 'למנחים: את ההרשאה "מנחה" פותחים בנפרד במסך ההרשאות.'));
+  sheet.appendChild(mgrStaffBtn('btn mgr-staff-waitgo', 'לאשר', tag, function () {
+    var kind = MGR_STAFF_KINDS.some(function (k) { return k[0] === mgrStaffKind; }) ? mgrStaffKind : 'staff';
+    mgrStaffRun(tag, 'mgrStaffDecide', { empId: id, name: nm, join: true, kind: kind }, 'אושר: ' + nm);
+  }));
+  sheet.appendChild(mgrStaffBtn('btn btn-secondary mgr-staff-waitno', 'לא מצטרפים', '', function () {
+    openAppModal('לא מצטרפים', 'לרשום ש' + nm + ' לא בצוות?\nהשורה נשארת ברשימת העובדים בסטטוס עזב. שום דבר לא נמחק.', false, 'לרשום', function () {
+      mgrStaffRun(tag, 'mgrStaffDecide', { empId: id, name: nm, join: false }, 'נרשם');
+    });
   }));
 }
 
@@ -4642,6 +4697,10 @@ function mgrStaffRun(tag, action, params, okText) {
       // a picker that did its job closes (a chugim-name picker goes back to its card); a person's card stays open, drawn fresh
       if (ctxAt && mgrStaffCtx === ctxAt && ctxAt.mode !== 'person') mgrStaffCtx = ctxAt.mode === 'dnd' ? { mode: 'person', id: ctxAt.id } : null;
       if (action === 'mgrStaffAddFrom101' || action === 'mgrAddPerson') loadMgrBoard();   // the week table's people list gets the new person
+      if (action === 'mgrStaffDecide' && params.join) {
+        loadMgrBoard();
+        if (ctxAt && mgrStaffCtx === null) mgrStaffCtx = { mode: 'person', id: params.empId };   // the card: the app's link waits there to be sent
+      }
       if (r.cards && typeof r.cards === 'object' && r.cards.success !== false && Array.isArray(r.cards.people)) {
         mgrStaffSeq++;   // a read still on its way is older than this write
         mgrStaff = r.cards; mgrStaffState = ''; mgrStaffErr = '';
@@ -6715,7 +6774,7 @@ function loadMySkills() {
             if (sk.trainingStatus) {
               var st = document.createElement('div');
               st.style.cssText = 'margin-top:8px;font-size:12px;color:var(--muted)';
-              st.textContent = 'בקשת הכשרה: ' + sk.trainingStatus;
+              st.textContent = 'בקשת הכשרה: ' + sk.trainingStatus + (sk.trainingWhen ? ' · ' + sk.trainingWhen : '');
               card.appendChild(st);
             } else {
               var btn = document.createElement('button');

@@ -99,3 +99,18 @@
 .gd-lk a { min-height: 44px; display: flex; align-items: center; }
 
 @media (min-width: 900px) { .gd { max-width: 720px; margin: 0 auto; } }
+/* The "?" and its sheet (SCR-26, 22/12/2026). The sheet sits on the page, outside the tab, so a redraw of the tab never closes it. */
+.gd-tabrow { display: flex; gap: 8px; align-items: center; }
+.gd-tabrow > .gd-tabs { flex: 1; min-width: 0; }
+.gd-tabrow > .gd-back { flex: 0 1 auto; margin-inline-end: auto; }
+.gd .gd-q { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #6366f1; background: none; color: #a5b4fc; font-size: 18px; font-weight: 700; padding: 0; }
+.gd.gd-help { position: fixed; inset: 0; z-index: 300; display: block; overflow-y: auto; background: var(--bg, #090d16); padding: 0 0 40px; }
+.gd.gd-help[hidden] { display: none; }
+.gd-help-in { max-width: 640px; margin: 0 auto; padding: 0 16px; display: flex; flex-direction: column; gap: 12px; }
+.gd-help-top { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding: 10px 0; background: var(--bg, #090d16); border-bottom: 1px solid var(--border, #23304c); }
+.gd-help-top b { font-size: 18px; color: #a5b4fc; }
+.gd-help-top .gd-b2 { align-self: center; }
+.gd-help section { scroll-margin-top: 70px; }
+.gd-help ol { margin: 6px 0 0; padding-inline-start: 22px; }
+.gd-help li { margin: 6px 0; }
+.gd-help-in > p a { display: inline-block; min-height: 44px; line-height: 44px; }

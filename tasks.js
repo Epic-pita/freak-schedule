@@ -309,6 +309,7 @@ function tasksReset() {
 /** The tab opened: draw what is known at once, read again when it is older than a minute. */
 function tasksOpen() {
   tasksRender();
+  if (typeof trnPrefetch === 'function') trnPrefetch();   // S-TRN: the procedure cards for the "איך?" buttons
   if (!tskData || Date.now() - tskAt > TSK_STALE_MS) tasksLoad();
   tskSendNext();
   if (!tskPollT) tskPollT = setInterval(tasksPoll, TSK_POLL_MS);   // runs until the logout (tasksReset); a hidden page does not read
@@ -749,6 +750,8 @@ function tskCardHtml(d, list, c, n) {
   var state = pend ? pend.params.state : c.state;
   var cls = state === TSK_ST.DONE ? ' done' : state === TSK_ST.NOT_DONE ? ' notdone' : '';
   var h = '<div class="tsk-card' + cls + (pend ? ' pend' : '') + '"><div class="tsk-card-t">' + n + '. ' + esc(c.text) + '</div>';
+  // S-TRN (15/11, training.js): "איך?" opens the procedure card that explains this task card (nothing when none does, or until the cards are here)
+  if (typeof trnHowHtml === 'function' && !c.retired) h += trnHowHtml(c.id);
   if (pend) h += '<div class="tsk-card-s">⏳ ' + esc(state) + ' · נשמר בטלפון, נשלח…</div>';
   else if (c.state) h += '<div class="tsk-card-s">' + (c.state === TSK_ST.DONE ? '✓ ' : '✗ ') + esc(c.state) + (c.reason ? ' · ' + esc(c.reason) : '') +
                          (c.note ? ' · ' + esc(c.note) : '') + ' · ' + esc(c.by) + ' ' + esc(c.at) + '</div>';
