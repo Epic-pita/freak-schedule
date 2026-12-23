@@ -545,7 +545,7 @@
       h += '<div class="mm-p"><div class="mm-pl"><b class="mm-pn">' + esc(f.name) + '</b><span>' + esc(dayName(f.date)) + '</span></div>' +
            '<div class="mm-line">' + (f.oldIn || f.oldOut ? (f.moved ? 'השעות בכספית השתנו מאז הבקשה. היה רשום ' : 'רשום ') + range(f.oldIn, f.oldOut) + ', ' + esc(hrs(f.was)) + ' שעות.<br>' : 'המשמרת לא רשומה.<br>') + (f.logged ? 'בחוגים כבר רשומות ביום הזה ' + esc(hrs(f.logged)) + ' שעות.<br>' : '') + '<b>מבקש ' + range(f.tin, f.tout) + ', ' + esc(hrs(f.hours)) + ' שעות.</b></div><div class="mm-own">' + esc(f.note) + '</div>';
       (Array.isArray(f.held) ? f.held : []).forEach(function (t) { h += '<div class="mm-small mm-held">' + esc(t) + '</div>'; });
-      if (f.stop && !f.own) h += '<div class="mm-small">צריך לבדוק לבד. לא נכלל ב״לאשר הכול״.</div>';
+      if (f.stop && !f.own) h += '<div class="mm-small">את הבקשה הזאת בודקים בנפרד. ״לאשר הכול״ לא כולל אותה.</div>';
       if (S.qMsg[f.fix]) h += '<div class="mm-msg no" role="status">' + esc(S.qMsg[f.fix]) + '</div>';
       if (f.own) h += '<div class="mm-small">את השעות שלך מאשר מנהל אחר.</div>';
       else if (S.qOpen === f.fix) h += noteField(f, 'למה לא? העובד יראה את זה.', 'qNoSend');

@@ -6060,7 +6060,7 @@ function renderMgrClock() {
   if (easy.length > 1 && mgrCanEdit()) {
     var rest = reqs.filter(function (q) { return q.stop && q.own !== true; }).length;
     var allB = mgrClkBtn('btn mgr-clk-all', 'לאשר הכול (' + easy.length + ')', 'all', function () {
-      openAppModal('לאשר ' + easy.length + ' בקשות?', 'כל בקשה שברשימה תאושר בשמך.' + (rest ? '\n' + (rest === 1 ? 'בקשה אחת צריך לבדוק לבד, והיא נשארת.' : rest + ' בקשות צריך לבדוק לבד, והן נשארות.') : ''), false, 'לאשר הכול', function () {
+      openAppModal('לאשר ' + easy.length + ' בקשות?', 'הבקשות יאושרו בשמך.' + (rest ? '\n' + (rest === 1 ? 'בקשה אחת נשארת לבדיקה בנפרד.' : rest + ' בקשות נשארות לבדיקה בנפרד.') : ''), false, 'לאשר הכול', function () {
         mgrClkRun('all', 'mgrClockDecideAll', { reqIds: easy.map(function (q) { return String(q.reqId); }) }, 'אושר ✓');
       });
     });
@@ -6126,7 +6126,7 @@ function mgrClkReqEl(q) {
   w.appendChild(mgrEl('div', 'mgr-clk-rowt', '<b>' + esc(q.name) + '</b> · ' + esc(CLOCK_KIND_LABEL[k] || k) + (q.at ? ' · <bdi>' + clockWhen(q.at) + '</bdi>' : '')));
   w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-ba', 'לפני: ' + mgrClkSide(q.before) + '<br>אחרי: ' + mgrClkSide(q.after) + (Number(q.hours) > 0 ? ' · <b><bdi>' + clockNum(q.hours) + '</bdi></b> שעות' : '')));
   clockHeld(q.held).forEach(function (t) { w.appendChild(mgrEl('div', 'mgr-note mgr-clk-held', esc(t))); });
-  if (q.stop === true) w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-stop', 'צריך לבדוק לבד. לא נכלל ב״לאשר הכול״.'));
+  if (q.stop === true) w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-stop', 'את הבקשה הזאת בודקים בנפרד. ״לאשר הכול״ לא כולל אותה.'));
   if (mgrFold(q.reason)) w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-why', 'סיבה: ' + esc(q.reason)));
   if (q.own === true) { w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-own', 'שלך — מנהל אחר מאשר')); return w; }
   var on = !!mgrClkInline && mgrClkInline.kind === 'reject' && mgrClkInline.id === id;
