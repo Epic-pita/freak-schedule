@@ -36,7 +36,7 @@
 (function (root) {
   'use strict';
   var MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
-  var NOTE_MIN = 2, NOTE_MAX = 300, ITEMS_MAX = 80, WRITE_MS = 45000;
+  var NOTE_MIN = 2, NOTE_MAX = 300, WRITE_MS = 45000;
   var T = {
     LOADING: 'טוען…',
     NET: 'אין חיבור. לנסות שוב.',
@@ -624,7 +624,6 @@
   }
   function decide(items) {
     if (S.mbusy || !items.length) return;
-    if (items.length > ITEMS_MAX) { S.bulkAsk = false; S.listMsg = { ok: false, text: 'אפשר לאשר יחד עד ' + ITEMS_MAX + ' עובדים. צריך לאשר אותם אחד אחד.' }; drawMgr(); return; }
     var key = JSON.stringify(items);
     var tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
     S.lastM = { key: key, tap: tap };

@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p40';
+const BUILD = 'p41';
 
 /* ==================================================================
    The key (personal link)
@@ -1458,7 +1458,6 @@ function mgrBuildRun(week, expect, plan) {
    {key, hidden}. Offered only when the server's answer says canHide (an older server would not know it); the hidden events of each
    day are listed under the day (`hidden`), each with its way back. Nothing is deleted and the calendar is not touched.
    ================================================================== */
-var MGR_PLAN_MAX_OV = 60, MGR_PLAN_MAX_EV = 30, MGR_PLAN_MAX_NOTE = 30;
 var MGR_KIND_LABEL = { oneshot: 'וואן-שוט', community: 'ערב קהילה' };
 var MGR_OV_KEY_RE = /^\d{4}-\d{2}-\d{2}\|/;
 
@@ -1503,19 +1502,19 @@ function mgrPlanClean(raw, week) {
   if (!raw || typeof raw !== 'object') return p;
   var ov = raw.overrides && typeof raw.overrides === 'object' && !Array.isArray(raw.overrides) ? raw.overrides : {};
   Object.keys(ov).forEach(function (k) {
-    if (typeof ov[k] === 'boolean' && k.length <= 200 && MGR_OV_KEY_RE.test(k) && Object.keys(p.overrides).length < MGR_PLAN_MAX_OV) p.overrides[k] = ov[k];
+    if (typeof ov[k] === 'boolean' && k.length <= 200 && MGR_OV_KEY_RE.test(k)) p.overrides[k] = ov[k];
   });
   var hd = raw.hides && typeof raw.hides === 'object' && !Array.isArray(raw.hides) ? raw.hides : {};
   Object.keys(hd).forEach(function (k) {
-    if (MGR_OV_KEY_RE.test(k) && k.length <= 200 && typeof hd[k] === 'boolean' && mgrPlanOvCount(p) < MGR_PLAN_MAX_OV) p.hides[k] = hd[k];
+    if (MGR_OV_KEY_RE.test(k) && k.length <= 200 && typeof hd[k] === 'boolean') p.hides[k] = hd[k];
   });
   (Array.isArray(raw.events) ? raw.events : []).forEach(function (e) {
-    if (!e || typeof e !== 'object' || p.events.length >= MGR_PLAN_MAX_EV) return;
+    if (!e || typeof e !== 'object') return;
     var day = String(e.day == null ? '' : e.day), title = mgrFold(e.title), from = String(e.from == null ? '' : e.from).trim(), to = String(e.to == null ? '' : e.to).trim();
     if (/^\d{2}\/\d{2}$/.test(day) && !mgrEventProblem(title, from, to)) p.events.push({ n: ++mgrBsN, day: day, title: title, from: from, to: to, staff: e.staff !== false });
   });
   (Array.isArray(raw.notes) ? raw.notes : []).forEach(function (n) {
-    if (!n || typeof n !== 'object' || p.notes.length >= MGR_PLAN_MAX_NOTE) return;
+    if (!n || typeof n !== 'object') return;
     var day = String(n.day == null ? '' : n.day), text = mgrFold(n.text);
     if (/^\d{2}\/\d{2}$/.test(day) && !mgrNoteProblem(text)) p.notes.push({ n: ++mgrBsN, day: day, text: text });
   });
@@ -1585,16 +1584,16 @@ function mgrPlanSummary(p) {
 
 function mgrBsDraftReset() { mgrBsDraft = { title: '', from: '', to: '', staff: true, text: '' }; }
 
-/** The server's warnings about the list (a calendar it could not read, an override store it ignored...): the non-empty texts, at most 8. */
+/** The server's warnings about the list (a calendar it could not read, an override store it ignored...): every non-empty text. */
 function mgrBsWarnings(bs) {
   var w = bs && bs.data && Array.isArray(bs.data.warnings) ? bs.data.warnings : [];
-  return w.map(function (x) { return mgrFold(x); }).filter(function (x) { return x; }).slice(0, 8);
+  return w.map(function (x) { return mgrFold(x); }).filter(function (x) { return x; });
 }
 
-/** The chugim file's own warnings (stage 8): a file not read, an hour or day it has in a format that cannot be read, chugs that fit no row. Apart from the calendars'. At most 8. */
+/** The chugim file's own warnings (stage 8): a file not read, an hour or day it has in a format that cannot be read, an instructor nobody knows. Apart from the calendars'. */
 function mgrBsChugWarnings(bs) {
   var w = bs && bs.data && Array.isArray(bs.data.chugWarnings) ? bs.data.chugWarnings : [];
-  return w.map(function (x) { return mgrFold(x); }).filter(function (x) { return x; }).slice(0, 8);
+  return w.map(function (x) { return mgrFold(x); }).filter(function (x) { return x; });
 }
 
 /** "dd/MM" of the Sunday of the week and of its Friday. */
@@ -1661,7 +1660,6 @@ function mgrBsPrune(r) {
 function mgrBsSetHide(key, v) {
   var p = mgrBsPlan, has = Object.prototype.hasOwnProperty.call(p.hides, key);
   if (v === null) delete p.hides[key];
-  else if (!has && !Object.prototype.hasOwnProperty.call(p.overrides, key) && mgrPlanOvCount(p) >= MGR_PLAN_MAX_OV) { showToast('יותר מדי שינויים בבנייה אחת (עד ' + MGR_PLAN_MAX_OV + ').', 'error'); return; }
   else p.hides[key] = v;   // the event's staff choice stays in the plan, aside (not sent): the undo brings it back as it was
   mgrPlanSave();
   renderMgrBuildSheet();
@@ -1678,7 +1676,6 @@ function mgrBsEvName(h) { return '<b>' + esc(h.title) + '</b>' + (h.time ? ' <bd
 function mgrBsSetStaff(ev, v) {
   var p = mgrBsPlan, key = String(ev.key == null ? '' : ev.key), has = Object.prototype.hasOwnProperty.call(p.overrides, key);
   if (v === !!ev.staff) delete p.overrides[key];   // back to what the calendar said: no change to send
-  else if (!has && mgrPlanOvCount(p) >= MGR_PLAN_MAX_OV) { showToast('יותר מדי שינויי צוות בבנייה אחת (עד ' + MGR_PLAN_MAX_OV + ').', 'error'); return; }
   else p.overrides[key] = v;
   mgrPlanSave();
   renderMgrBuildSheet();
@@ -1689,7 +1686,6 @@ function mgrBsAddEvent(day) {
   var title = mgrFold(d.title), from = String(d.from || '').trim(), to = String(d.to || '').trim();
   var bad = mgrEventProblem(title, from, to);
   if (!bad && d.staff) bad = mgrWorkerKindProblem(title);   // a worker row for a one-shot / release: the server would refuse the whole build
-  if (!bad && p.events.length >= MGR_PLAN_MAX_EV) bad = 'יותר מדי אירועים חדשים בבנייה אחת (עד ' + MGR_PLAN_MAX_EV + ').';
   if (!bad && p.events.some(function (e) { return e.day === day && e.title === title && e.from === from && e.to === to; })) bad = 'האירוע הזה כבר ברשימה.';
   // 14/12: the hide is kept by day and title - a new event with the title of a hidden one on that day would be hidden with it
   if (!bad && d.staff && mgrBsHiddenOf(day).some(function (h) { return h && String(h.title) === title && mgrBsPlan.hides[String(h.key)] !== false; })) bad = 'אירוע בשם הזה מוסתר ביום הזה — ללחוץ "להחזיר" ליד האירוע המוסתר.';
@@ -1706,7 +1702,6 @@ function mgrBsAddEvent(day) {
 function mgrBsAddNote(day) {
   var p = mgrBsPlan, text = mgrFold(mgrBsDraft.text);
   var bad = mgrNoteProblem(text);
-  if (!bad && p.notes.length >= MGR_PLAN_MAX_NOTE) bad = 'יותר מדי הערות בבנייה אחת (עד ' + MGR_PLAN_MAX_NOTE + ').';
   if (!bad && p.notes.some(function (n) { return n.day === day && n.text === text; })) bad = 'ההערה הזאת כבר ברשימה.';
   if (bad) { showToast(bad, 'error'); return; }
   p.notes.push({ n: ++mgrBsN, day: day, text: text });
@@ -2922,7 +2917,6 @@ function mgrPendAdd(row, day, cell, p, time, repeat) {
   var pe = mgrPendEntry(row, day, cell);
   pe.ops = pe.ops.filter(function (o) { return o.src !== 'proposal'; });   // B-WS-3: a pick in a proposed cell REPLACES the proposed name; a second person is the pick after it
   if (!mgrMulti(row)) pe.ops = pe.ops.filter(function (o) { return o.op !== 'add'; });   // an event takes one person: the new pick replaces the mark
-  else if (pe.ops.length >= 8) { showToast('אפשר לסמן עד 8 שינויים בתא אחד.', 'error'); mgrPendPrune(mgrKey(row.label, day.short)); return; }
   // "every week" only on a row the manager added, and only on a weekday the store knows (the server refuses it anywhere else)
   var rep = !!repeat && row.kind === 'custom' && !!mgrDowOf(day);
   if (!pe.ops.some(function (o) { return o.op === 'add' && o.empId === p.id; })) pe.ops.push({ op: 'add', empId: p.id, name: p.name, time: time, repeat: rep });
@@ -2938,7 +2932,6 @@ function mgrToggleRemove(row, day, cell, pt) {
   var ix = -1;
   pe.ops.forEach(function (o, i) { if (o.op === 'remove' && o.empId === pt.id) ix = i; });
   if (ix >= 0) pe.ops.splice(ix, 1);
-  else if (pe.ops.length >= 8) showToast('אפשר לסמן עד 8 שינויים בתא אחד.', 'error');
   else pe.ops.push({ op: 'remove', empId: pt.id, name: String((mgrBoardData.people || {})[pt.id] || pt.text), time: '' });
   pe.reason = '';
   mgrPendPrune(key);
@@ -2994,7 +2987,7 @@ function mgrSavePending() {
   var keys = Object.keys(mgrPending).filter(function (k) { return mgrPending[k].ops.length; });
   if (!keys.length) return;
   var more = keys.length > 60 ? keys.length - 60 : 0;
-  keys = keys.slice(0, 60);   // the server takes up to 60 cells in one request; the rest stay marked for the next save
+  keys = keys.slice(0, 60);   // one request carries 60 cells, so that it ends in time; the rest stay marked for the next save
   var lines = [], nOps = 0;
   var propOn = !!(mgrProposal && mgrProposal.week === mgrPendingWeek);   // B-WS-3: the proposal of this week marks its cells (src) and the body (proposal)
   keys.forEach(function (k) {
@@ -3210,13 +3203,12 @@ function mgrProposalCardEl(res) {
   var empty = P.empty || [];
   if (empty.length) {
     h += line('mgr-prop-l', '<b>נשארו ריקות (' + esc(empty.length) + '):</b>');
-    empty.slice(0, 8).forEach(function (e) {
+    empty.forEach(function (e) {
       var row = null;
       (res.rows || []).forEach(function (x) { if (e && x.label === e.label) row = x; });
       var title = row ? mgrRowTitle(row).name : String((e && e.label) || '');
       h += line('mgr-legend', esc((e && e.dayName) || '') + ' ' + esc((e && e.day) || '') + ' · ' + esc(title) + ' — ' + esc((e && e.why) || ''));
     });
-    if (empty.length > 8) h += line('mgr-legend', 'ועוד ' + esc(empty.length - 8));
   }
   var names = function (v) { return (Array.isArray(v) ? v : []).map(function (x) { return esc(x); }).join(' · '); };
   if (Array.isArray(s.notSubmitted) && s.notSubmitted.length) h += line('mgr-legend', 'לא הגישו (' + esc(s.notSubmitted.length) + '): ' + names(s.notSubmitted));
@@ -3820,7 +3812,6 @@ function mgrTypeAddRun() {
    "refresh now" (mgrChugRefresh -> {success, changed:[…], clashes:[…], board}). Both POST, one request at a time, no automatic retry.
    The block sits in the build area and in the shift-types sheet; every server text goes through esc().
    ================================================================== */
-var MGR_CHUG_LINES = 10;   // how many lines of a list are printed; the rest is counted
 
 /** One line of a server list — a string, or an object with a text — on one line; '' when there is nothing to print. */
 function mgrChugLine(x) {
@@ -3869,8 +3860,7 @@ function mgrChugResultEl() {
   else if (r.check === 'skipped') el.appendChild(mgrEl('div', 'mgr-note mgr-chug-head mgr-chug-nothing', 'ℹ️ הלוח לא נבדק ולא שונה בו דבר — ראו את ההערות'));
   else el.appendChild(mgrEl('div', 'mgr-ok mgr-chug-head', '✅ החוגים בלוח כבר תואמים לקובץ'));
   var lines = function (arr, cls) {
-    arr.slice(0, MGR_CHUG_LINES).forEach(function (t) { el.appendChild(mgrEl('div', cls, esc(t))); });
-    if (arr.length > MGR_CHUG_LINES) el.appendChild(mgrEl('div', cls + ' mgr-chug-more', 'ועוד ' + (arr.length - MGR_CHUG_LINES) + '…'));
+    arr.forEach(function (t) { el.appendChild(mgrEl('div', cls, esc(t))); });
   };
   lines(r.changed, 'mgr-legend mgr-chug-line');
   lines(r.notes || [], 'mgr-legend mgr-chug-note');   // what the server skipped or could not read (it sends notes, not a message)
