@@ -99,6 +99,7 @@
     [/^יום ([א-ו])['׳] (.+)$/, function (m) { return DAY[m[1]] + ' ' + m[2]; }],
     [/^יום שבת (.+)$/, function (m) { return 'Saturday ' + m[1]; }],
     [/^טבלה (\d+) - (חנות|מועדון)$/, function (m) { return 'Table ' + m[1] + ', ' + D[m[2]].toLowerCase(); }],
+    [new RegExp('^מפגש (\\d) של ' + M + '$'), function (m) { return 'Session ' + m[1] + ' of ' + tr(m[2]); }],
     [/^מפגש (\d)$/, function (m) { return 'Session ' + m[1]; }],
     [/^(\d+) מתוך (\d+)(?:: (.*))?$/, function (m) { return m[1] + ' of ' + m[2] + (m[3] ? ': ' + m[3] : ''); }],
     [/^(\d+(?:\.\d+)?) שעות$/, function (m) { return hours(m[1]); }],
