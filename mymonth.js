@@ -55,6 +55,7 @@
       tag: null, month: '', lmonth: '', mine: null, mineState: '', days: false, note: '', noting: false, busy: false, msg: null, last: null, fix: null, fixMsg: '', fixTap: null, rdyTap: null, logAll: false,
       queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null,
       docs: null, docsState: '', docsAsked: false,
+      year: null, yearState: '', yearAt: 0,
       list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false
     };
   }
@@ -123,6 +124,7 @@
     S = fresh();
     if (els.card) els.card.innerHTML = '';
     if (els.docs) els.docs.innerHTML = '';
+    if (els.year) els.year.innerHTML = '';
     if (els.mgr) els.mgr.innerHTML = '';
     if (els.fix) els.fix.innerHTML = '';
     if (els.lead) els.lead.innerHTML = '';
@@ -625,6 +627,38 @@
     else drawQueue();
   }
 
+  /* ---------- the person's own hours by month (MNY-50, 23/12/2026): read only when the button is pressed ---------- */
+  function yearCard() {
+    if (!S.yearState) return '<button type="button" class="btn btn-secondary" data-act="year">השעות שלי בכל השנה</button>';
+    if (S.yearState === 'load') return '<div class="mm-skel">' + T.LOADING + '</div>';
+    var again = '<button type="button" class="btn btn-secondary btn-sm" data-act="year">לנסות שוב</button>';
+    if (S.yearState !== 'ok' || !S.year) return '<div class="mm-msg no">' + (S.yearState === 'net' ? 'אין חיבור.' : 'השעות של השנה לא נקראו.') + '</div>' + again;
+    var ys = Array.isArray(S.year.years) ? S.year.years : [], y = ys[S.yearAt] || ys[0];
+    if (!y) return '<div class="mm-msg no">השעות של השנה לא נקראו.</div>' + again;
+    var h = '<div class="mgr-sub clock-month-h">השעות שלי ב-<bdi>' + esc(y.year) + '</bdi> · סה״כ <b><bdi>' + n2(y.total) + '</bdi></b> שעות</div>';
+    if (ys.length > 1) h += '<div class="mm-years">' + ys.map(function (x, i) { return '<button type="button" class="btn btn-sm ' + (x === y ? 'btn-primary' : 'btn-secondary') + '" aria-pressed="' + (x === y) + '" data-act="yearAt" data-v="' + i + '">' + esc(x.year) + '</button>'; }).join('') + '</div>';
+    var rows = (Array.isArray(y.months) ? y.months : []).filter(function (m) { return m.total === null || m.total > 0 || m.waiting > 0; });
+    if (!rows.length) return h + '<div class="mm-small">אין שעות רשומות בשנה הזאת.</div>';
+    h += '<table class="mgr-staff-hrs clock-groups">' + rows.map(function (m) {
+      return '<tr><td>' + esc(MONTHS[+str(m.ym).slice(5) - 1] || m.ym) + '</td><td>' + (m.total === null ? 'לא נקרא' : '<bdi>' + n2(m.total) + '</bdi>') + (m.waiting > 0 ? '<br><span class="mm-small">עוד <bdi>' + n2(m.waiting) + '</bdi> שעות מחכות לאישור</span>' : '') + '</td></tr>';
+    }).join('') + '</table>';
+    return h + '<div class="mm-small">עד נובמבר 2026 השעות הן כמו בכספית. מדצמבר 2026 הן לפי האפליקציה.</div>';
+  }
+  function n2(v) { return typeof v === 'number' && isFinite(v) ? String(Math.round(v * 100) / 100) : '0'; }
+  function drawYear() { if (els.year) els.year.innerHTML = host ? yearCard() : ''; }
+  function onYear(e) {
+    if (changed()) { drawYear(); return; }
+    var t = e.target && e.target.closest ? e.target.closest('[data-act]') : null, a = t && t.getAttribute('data-act');
+    if (a === 'yearAt') { S.yearAt = +t.getAttribute('data-v') || 0; drawYear(); }
+    if (a !== 'year' || S.yearState === 'load') return;
+    S.yearState = 'load'; S.yearAt = 0; drawYear();
+    ask('hoursYearMine', {}, false, true).then(function (r) {
+      if (dead(r)) return;
+      S.year = r.success ? r : null; S.yearState = r.lost ? 'net' : r.success ? 'ok' : 'no';
+      drawYear();
+    });
+  }
+
   /* ---------- screen 3: reading ---------- */
   function loadDocs() {
     S.docsAsked = true; S.docsState = 'load'; drawCard();
@@ -884,7 +918,8 @@
 
   /* ---------- the app's calls ---------- */
   function mount(el, h) {
-    host = h || host; els.card = el; els.docs = (host && host.docs) || null;
+    host = h || host; els.card = el; els.docs = (host && host.docs) || null; els.year = (host && host.year) || null;
+    if (els.year && !els.year._mm) { els.year._mm = true; els.year.addEventListener('click', onYear); }
     [els.card, els.docs].forEach(function (x) { if (x && !x._mm) { x._mm = true; x.addEventListener('click', onCard); x.addEventListener('input', onCardInput); } });
   }
   function mountManager(el) {
@@ -895,6 +930,7 @@
   function open() {
     if (!host || !els.card) return;
     changed();
+    drawYear();
     var my = gen;
     loadMine(!!S.mine).then(function () { if (my !== gen) return; if (!S.docsAsked) loadDocs(); else drawCard(); });
   }

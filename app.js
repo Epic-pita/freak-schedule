@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p44';
+const BUILD = 'p45';
 
 /* ==================================================================
    The key (personal link)
@@ -518,7 +518,7 @@ function myMonthMount() {
   M.reset();
   M.mount($('myMonthRoot'), { api: api, isManager: function () { return AppState.isManager; },
     toFixes: function () { switchTab('tabTasks'); var el = document.getElementById('tskFixes'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); },
-    docs: $('myDocsRoot'), onFixes: function () { if (typeof tskBadge === 'function') tskBadge(); }, tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
+    docs: $('myDocsRoot'), year: $('myYearRoot'), onFixes: function () { if (typeof tskBadge === 'function') tskBadge(); }, tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
   M.mountManager($('mgrHoursOk'));
   M.mountFixes($('tskFixes'));
   M.mountLead($('mgrFixLead'));
