@@ -45,6 +45,11 @@
 .gd-back { align-self: flex-start; background: none; color: #a5b4fc; padding-right: 2px; }
 .gd-fold { width: 100%; text-align: right; background: var(--card-inner, #0d1322); border-color: var(--border, #23304c); color: var(--text, #f8fafc); }
 
+.gd-gu { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border, #23304c); }
+.gd-gu > .gd-b2 { margin-top: 10px; }
+.gd-gu .gd-row { margin-top: 10px; }
+.gd .gd-go { background: var(--primary, #4f46e5); border-color: var(--primary, #4f46e5); font-weight: 700; }
+.gd .gd-late { color: #fcd34d; }
 .gd-tabs { display: flex; gap: 6px; }
 .gd-tabs button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--border, #23304c); background: var(--card-inner, #0d1322); color: var(--text-muted, #94a3b8); }
 .gd-tabs button[aria-selected="true"] { background: #312e81; border-color: #6366f1; color: #fff; font-weight: 700; }
@@ -91,7 +96,7 @@
 .gd-grid td button[aria-checked="true"] { background: #047857; border-color: #34d399; }
 .gd label.gd-gs { flex-direction: row; align-items: center; gap: 10px; }
 .gd-gs > span { flex: 0 0 64px; }
-.gd-gs > select { flex: 1; min-width: 0; }
+.gd-gs > select, .gd-gs > input { flex: 1; min-width: 0; }
 
 .gd-hr, .gd-lk { padding: 10px 0; border-top: 1px solid var(--border, #23304c); }
 .gd-hr { display: flex; justify-content: space-between; gap: 10px; }

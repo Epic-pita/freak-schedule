@@ -5260,6 +5260,20 @@ function clockBtn(cls, html, fn) {
   return b;
 }
 
+/**
+ * Whoever guides a group today: straight to the report of its session, whose hours are written by the report (24/12/2026, APP-59). Only for a person with the
+ * guides' tab. The clock-in on a group stays beside it: decision APP-14 has everyone's hours pass through the clock.
+ */
+function clockReportEl(card, plan) {
+  var nav = document.getElementById('navGuides');
+  if (!nav || nav.style.display === 'none' || !window.FreakGuides) return;
+  plan.forEach(function (c) {
+    if (!/^chug:/.test(String(c.purpose || ''))) return;
+    card.appendChild(clockBtn('btn btn-secondary clock-report', '📝 לדווח על המפגש · ' + esc(c.label), function () {
+      if (/^[A-Za-z0-9_-]{1,20}$/.test(String(c.ref || ''))) openGuideReport(String(c.ref), ''); else switchTab('tabGuides');
+    }));
+  });
+}
 /** A choice from the card or the sheet: "אחר" first asks for its note (in the sheet); every other one is ONE tap. */
 function clockChoose(c) {
   if (clockNeedsNote(c)) {
@@ -5309,12 +5323,14 @@ function renderClock() {
     acts.appendChild(clockBtn('btn clock-out', '⏹ יציאה', function () { clockTap('clockOut', o.pairId ? { pairId: String(o.pairId) } : {}, ''); }));
     acts.appendChild(clockBtn('btn btn-secondary clock-switch', '🔁 עברתי ל…', function () { clockOpenSheet('switch'); }));
     card.appendChild(acts);
+    clockReportEl(card, clockList(d && d.plan));
   } else {
     if (v.last && v.last.action === 'clockOut') card.appendChild(mgrEl('div', 'clock-now clock-left', '⏹ יציאה ב-<bdi>' + clockHM(v.last.deviceAt) + '</bdi> ' + clockTapMark(v.last)));
     var plan = clockList(d && d.plan).filter(function (c) { return c.purpose; });
     if (plan.length) {
       card.appendChild(mgrEl('div', 'mgr-sub clock-plan-h', 'היום אצלך:'));
       plan.forEach(function (c) { card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה עכשיו · ' + clockChoiceHtml(c), function () { clockChoose(c); })); });
+      clockReportEl(card, plan);
       card.appendChild(clockBtn('btn btn-secondary clock-other', '▶ משהו אחר…', function () { clockOpenSheet('pick'); }));
     } else {
       card.appendChild(clockBtn('btn clock-go clock-any', '▶ כניסה עכשיו…', function () { clockOpenSheet('pick'); }));

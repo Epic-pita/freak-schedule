@@ -33,6 +33,19 @@
     'התקיים ביום אחר? באיזה תאריך': 'Took place on another day? On which date', 'מי העביר': 'Who ran it', 'המנחה של הקבוצה': 'The group\'s guide', 'סיימתי, לשמור': 'Done, save', 'הסימונים עוד לא נשמרו.': 'The marks are not saved yet.',
     'לשמור את התיקונים': 'Save the corrections', 'אין שינויים לשמור.': 'There are no changes to save.', 'הסימונים מהפעם הקודמת כאן. הם עוד לא נשמרו.': 'Your marks from last time are here. They are not saved yet.',
     'עוד לא נבחר מה היה במפגש. בוחרים ב"מה היה" ושומרים.': 'You have not chosen what happened in the session. Choose under "What happened" and save.',
+    // the day of a make-up, and someone who is not on the list
+    'חסר תאריך להשלמה': 'The make-up date is missing', '📅 חסר תאריך להשלמה': '📅 The make-up date is missing', 'המפגשים האלה בוטלו עם פיצוי בשעות. מתי ההשלמה?': 'These sessions were cancelled with a make-up. When is it?', 'לכתוב תאריך': 'Add the date',
+    'מתי ההשלמה?': 'When is the make-up?', 'לא תהיה השלמה': 'There will be no make-up', 'עוד אין תאריך? אפשר לשמור ולכתוב אותו אחר כך. תישאר התראה עד שיהיה תאריך.': 'No date yet? You can save now and add it later. An alert stays until there is a date.',
+    'המפגש לא התקיים ואין לו השלמה. לא נרשמות שעות.': 'The session did not take place and has no make-up. No hours are written.', 'חסר דיווח על השלמה': 'A make-up report is missing', 'השלמה של חודש שנסגר': 'A make-up of a month that is closed',
+    'ביום הזה לקבוצה יש מפגש רגיל. לבחור להשלמה יום אחר.': 'The group has a regular session on that day. Choose another day for the make-up.', 'את התאריך של ההשלמה כותבים בטבלה שלמטה.': 'Write the make-up date in the table below.',
+    'ביום הזה לקבוצה יש מפגש רגיל משלה. לבחור להשלמה יום אחר.': 'The group has a regular session on that day. Choose another day for the make-up.', 'התאריך של ההשלמה לא תקין.': 'The make-up date is not right.', 'התאריך של ההשלמה רחוק מדי. לבדוק את החודש ואת השנה.': 'The make-up date is too far away. Check the month and the year.',
+    'להגיד למנהל החוגים את התאריך ואת מספר השעות, והוא ירשום אותן כפעילות בחודש הפתוח.': 'Tell the groups manager the date and the number of hours, and they will write them as an activity in the open month.',
+    'הגיע מישהו שלא ברשימה': 'Someone came who is not on the list', 'עבר למנהל החוגים ומחכה לטיפול:': 'Passed on to the groups manager, waiting:', 'שם': 'Name', 'באיזה תאריך הגיע': 'Which date they came', 'הגיע גם בתאריך': 'Also came on', 'עוד תאריך': 'Another date',
+    'הערה, לא חובה': 'Note, optional', 'למשל טלפון או שם של הורה': 'For example a phone or a parent\'s name', 'הפרטים עוברים למנהל החוגים. זה לא מסמן נוכחות ולא מחייב אף אחד.': 'The details go to the groups manager. This marks no attendance and charges nobody.', 'להעביר למנהל החוגים': 'Send to the groups manager',
+    'הפרטים של מי שלא ברשימה עוד לא נשלחו. לשלוח או לסגור אותם ואז לשמור.': 'The details of the person who is not on the list were not sent yet. Send or close them, then save.', 'חסר שם.': 'The name is missing.', 'חסר תאריך.': 'The date is missing.',
+    'בלי שעות': 'no hours', 'אף אחד לא סומן, לכן לא נרשמו שעות': 'nobody was marked, so no hours were written',
+    'השעות של המפגש נרשמו או תוקנו ביד, לכן הן לא שונו. אם יש הבדל, המנהלים רואים אותו לבדיקה': 'the hours of this session were written or corrected by hand, so they were not changed. If there is a difference, the managers see it',
+    'הפרטים עברו למנהל החוגים.': 'The details went to the groups manager.', 'אפשר לכתוב רק תאריך שכבר היה.': 'You can only write a date that has passed.', 'השם הזה כבר ברשימת הקבוצה. מסמנים אותו ב"מי הגיע".': 'This name is already on the group\'s list. Mark it under "Who came".',
     // what waits on the phone
     'שומר…': 'Saving…', 'שולח…': 'Sending…', 'לשלוח עכשיו': 'Send now', 'עוד לא נשמר במערכת': 'Not saved in the system yet', 'לשמור את הסימון שלי': 'Save my marks', 'לוותר על הדיווח': 'Drop the report',
     'הסימונים שמורים בטלפון ויישלחו לבד כשהאפליקציה פתוחה.': 'The marks are kept on the phone and will be sent by themselves while the app is open.',
@@ -103,6 +116,12 @@
     [/^הסימונים של (.+) עוד לא נשמרו$/, function (m) { return 'The marks of ' + tr(m[1]) + ' are not saved yet'; }],
     [/^מאז היה מפגש חדש, (.+)\. קודם מחליטים מה עושים עם הסימונים האלה\.$/, function (m) { return 'There was a new session since, ' + m[1] + '. First decide what to do with these marks.'; }],
     [/^לשמור ל-(.+)$/, function (m) { return 'Save to ' + tr(m[1]); }],
+    [/^ההשלמה נקבעה ל-(\d\d\.\d\d)$/, function (m) { return 'The make-up was set for ' + m[1]; }],
+    [/^ההשלמה נקבעה ל-(\d\d\.\d\d) ואין עליה דיווח\. אם היא התקיימה, בוחרים "התקיים"\. אם היא נדחתה, כותבים תאריך חדש\.$/, function (m) { return 'The make-up was set for ' + m[1] + ' and has no report. If it took place, choose "Took place". If it was put off, write a new date.'; }],
+    [/^השלמה ב-(\d\d\.\d\d)$/, function (m) { return 'make-up on ' + m[1]; }],
+    [/^מתי ההשלמה של (.+)$/, function (m) { return 'When is the make-up of ' + m[1]; }],
+    [/^אם ההשלמה התקיימה: (.+)$/, function (m) { return 'If the make-up took place: ' + tr(m[1]); }],
+    [/^הפרטים של (.+) עברו למנהל החוגים\.$/, function (m) { return 'The details of ' + m[1] + ' went to the groups manager.'; }],
     [/^הייתה השלמה ל-(.+)$/, function (m) { return 'There was a make-up for ' + m[1]; }],
     [/^לתקן את משך המפגש של (.+)$/, function (m) { return 'Correct the length of ' + m[1]; }],
     [/^ריק = ביום הרגיל, (.*)\. השעות נרשמות ביום שבו המפגש התקיים\.$/, function (m) { return 'Empty = the regular day, ' + m[1] + '. The hours are written on the day the session took place.'; }],
@@ -172,7 +191,9 @@
       '<li>Tap every player who came. A ✓ shows next to the name and "Who came" counts them.</li>' +
       '<li>"Note" opens a field for a note on the player. It goes to the groups manager.</li>' +
       '<li>A player who left: inside the note tap "Left the group" and tap again to confirm.</li>' +
+      '<li>Someone came who is not on the list? Tap "Someone came who is not on the list", write a name and a date and tap "Send to the groups manager". This marks no attendance and charges nobody.</li>' +
       '<li>"What happened": Took place, Cancelled with a make-up in hours, or Holiday. "Length": how long the session was.</li>' +
+      '<li>Cancelled with a make-up in hours? Write when the make-up is. If there will be none, tap "There will be no make-up". If the date passes with no report, an alert shows.</li>' +
       '<li>Tap "Done, save". Your hours are written with the report.</li>' +
       '<li>Forgot an earlier session? "▸ Correct other sessions of the month": mark in the table, choose what happened on each date and tap "Save the corrections".</li></ol>' +
       '<p class="gd-dim">A session that has not happened yet can only be cancelled. Report it after it takes place.</p>'],
