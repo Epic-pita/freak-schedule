@@ -4840,7 +4840,7 @@ function clockDraftNew() {
   return { stale: {}, tap: { note: '' }, fix: clockFormDraft(), add: clockFormDraft() };
 }
 /** One form's typed text: the kind chip, a time, the picked choice ("purpose|ref"), its note, the reason, and the add's date and hours. */
-function clockFormDraft() { return { kind: 'end', time: '', pick: '', note: '', reason: '', date: '', from: '', to: '', days: [] }; }
+function clockFormDraft() { return { kind: 'end', time: '', pick: '', note: '', reason: '', date: '', from: '', to: '', days: [], edit: null }; }
 clockDraft = clockDraftNew();
 
 /* ---- time: every wall time is "yyyy-MM-dd HH:mm" (Israel); a difference reads both sides the same way ---- */
@@ -5497,7 +5497,7 @@ function clockDayPush(dr, win, choices) {
   b = b.body;
   var hit = dr.days.filter(function (x) { return clockMs(x.body.start) < clockMs(b.end) && clockMs(b.start) < clockMs(x.body.end); })[0];
   if (hit) return 'השעות האלה כבר ברשימה: ' + clockDM(hit.body.start) + ', ' + clockHM(hit.body.start) + ' עד ' + clockHM(hit.body.end) + '.';
-  var keep = Object.assign({}, dr); delete keep.days;
+  var keep = Object.assign({}, dr); delete keep.days; delete keep.edit; dr.edit = null;
   dr.days.push({ body: b, what: String(c.label || '') + (clockNeedsNote(c) ? ', ' + mgrFold(dr.note) : ''), draft: keep, err: '' });
   dr.date = '';
   if (/^(event|oneshot):/.test(dr.pick)) { dr.pick = ''; dr.note = ''; }   // the events are those of one day
@@ -5676,7 +5676,11 @@ function clockOpenSheet(mode, pairId) {
   clockSheet = { mode: mode, pairId: pairId || '' };
   clockNoteFor = ''; clockFixErr = null;
   if (mode === 'fix') clockDraft.fix = clockFormDraft();
-  if (mode === 'add') { clockDraft.add = clockFormDraft(); clockDraft.add.date = clockYesterday(); }
+  if (mode === 'add') {   // the days that were collected stay until they are sent or removed, also the one that is being changed; the fields start anew
+    var days = clockDraft.add.days.concat(clockDraft.add.edit || []);
+    clockDraft.add = clockFormDraft(); clockDraft.add.days = days;
+    if (!days.length) clockDraft.add.date = clockYesterday();
+  }
   renderClockSheet();
 }
 
@@ -5780,7 +5784,7 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) 
     days.forEach(function (x, i) {
       var r = mgrEl('div', 'clock-dayrow' + (x.err ? ' no' : ''), '<div class="clock-pair-t"><bdi>' + clockDM(x.body.start) + '</bdi> · ' + esc(x.what) + ' · <bdi>' + clockHM(x.body.start) + '–' + clockHM(x.body.end) + '</bdi></div>' + (x.err ? '<div class="clock-fix-err">' + esc(x.err) + '</div>' : ''));
       var a = mgrEl('div', 'mgr-acts');
-      [['לשנות', function () { dr.days.splice(i, 1); Object.assign(dr, x.draft); }], ['להסיר', function () { dr.days.splice(i, 1); }]].forEach(function (y) {
+      [['לשנות', function () { dr.days.splice(i, 1); if (dr.edit) dr.days.push(dr.edit); Object.assign(dr, x.draft); dr.edit = x; }], ['להסיר', function () { dr.days.splice(i, 1); }]].forEach(function (y) {
         var b = mgrEl('button', 'btn btn-sm btn-secondary'); b.type = 'button'; b.textContent = y[0]; b.disabled = !!busy;
         b.onclick = function () { y[1](); clockFixErr = null; redraw(); };
         a.appendChild(b);
