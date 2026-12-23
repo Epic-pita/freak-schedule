@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p41';
+const BUILD = 'p42';
 
 /* ==================================================================
    The key (personal link)
@@ -3198,7 +3198,7 @@ function mgrProposalCardEl(res) {
     if (Number(b.overByTotal) > 0) h += line('mgr-note', '⚠️ עם המנהל השעתי: מעל התקרה ב-' + esc(b.overByTotal) + ' שעות');
     if (b.mtdText) h += line('mgr-legend', esc(b.mtdText));
     if (b.ruleText) h += line('mgr-legend', esc(b.ruleText));
-    if (b.big12 && Number(b.big12.pairs) > 0) h += line('mgr-note', '⚠️ בכספית יש ' + esc(b.big12.pairs) + ' משמרות של 12 שעות ומעלה (' + esc(b.big12.hours) + ' שעות) — כנראה יציאה שנשכחה. מתקנים בכספית.');
+    if (b.big12 && Number(b.big12.pairs) > 0) h += line('mgr-note', '⚠️ בכספית יש ' + esc(b.big12.pairs) + ' משמרות של 12 שעות ומעלה (' + esc(b.big12.hours) + ' שעות) — כנראה יציאה שנשכחה. מתקנים באפליקציה.');
   } else if (s.budgetNote) h += line('mgr-legend', esc(s.budgetNote));
   var empty = P.empty || [];
   if (empty.length) {
@@ -4734,6 +4734,8 @@ var CLOCK_QUEUE_OLD = 'freak_clock_queue';    // p16's store ({owner, items}): r
 // the report groups in the server's fixed order (CFG.CLOCK.GROUPS) — only to sort what the server sends
 var CLOCK_GROUPS = ['משמרת חנות', 'חוגים', 'אירועים', 'וואן-שוטים', 'קייטנה ומחוץ לחנות', 'התלמדות והדרכה', 'גרפיקה', 'מלאי', 'ניהול', 'אחר'];
 var CLOCK_CHOICE_GROUPS = [['plan', 'היום אצלך'], ['shifts', 'משמרות'], ['chugs', 'חוגים'], ['events', 'אירועים'], ['extras', 'עוד']];
+var CLOCK_PAST = 'לדווח על יום קודם';
+var CLOCK_EVENT_OTHER = { purpose: 'event:other', ref: '', label: 'אירוע שלא ברשימה' };   // its name is typed, and goes to the server as event:<name>
 var CLOCK_FIX_KINDS = [['end', 'שעת יציאה'], ['start', 'שעת כניסה'], ['purpose', 'ייעוד'], ['void', 'לא עבדתי — בטל']];
 // a request's kind as the server may name it (the clockFix kinds, or the record's own word)
 var CLOCK_KIND_LABEL = { end: 'שעת יציאה', start: 'שעת כניסה', purpose: 'ייעוד', 'void': 'ביטול', add: 'משמרת שנשכחה',
@@ -5267,11 +5269,13 @@ function renderClock() {
     var plan = clockList(d && d.plan).filter(function (c) { return c.purpose; });
     if (plan.length) {
       card.appendChild(mgrEl('div', 'mgr-sub clock-plan-h', 'היום אצלך:'));
-      plan.forEach(function (c) { card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה · ' + clockChoiceHtml(c), function () { clockChoose(c); })); });
+      plan.forEach(function (c) { card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה עכשיו · ' + clockChoiceHtml(c), function () { clockChoose(c); })); });
       card.appendChild(clockBtn('btn btn-secondary clock-other', '▶ משהו אחר…', function () { clockOpenSheet('pick'); }));
     } else {
-      card.appendChild(clockBtn('btn clock-go clock-any', '▶ כניסה…', function () { clockOpenSheet('pick'); }));
+      card.appendChild(clockBtn('btn clock-go clock-any', '▶ כניסה עכשיו…', function () { clockOpenSheet('pick'); }));
     }
+    card.appendChild(mgrEl('div', 'mgr-legend clock-is-now', 'הכניסה נרשמת להיום, לשעה של הלחיצה.'));
+    if (d) card.appendChild(clockBtn('btn btn-secondary clock-past', CLOCK_PAST, function () { clockOpenSheet('add'); }));
   }
   if (clockMsg) card.appendChild(mgrEl('div', 'clock-msg ' + (clockMsg.ok ? 'ok' : 'no'), (clockMsg.ok ? '' : '⚠️ ') + esc(clockMsg.text)));
   // the principle (FIX_ROUND2): a tap the server refused for good is said with what it was and when it was pressed, until the person dismisses it
@@ -5394,8 +5398,9 @@ function clockAddBody(dr, win, choices) {
   if (np) return { err: np };
   var reason = mgrFold(dr.reason), rp = clockReasonProblem(reason);
   if (rp) return { err: rp };
-  return { body: { kind: 'add', date: date, start: start, end: end, purpose: String(c.purpose), ref: String(c.ref == null ? '' : c.ref),
-                   note: clockNeedsNote(c) ? note : '', reason: reason } };
+  var named = c.purpose === CLOCK_EVENT_OTHER.purpose;
+  return { body: { kind: 'add', date: date, start: start, end: end, purpose: named ? 'event:' + note : String(c.purpose), ref: String(c.ref == null ? '' : c.ref),
+                   note: clockNeedsNote(c) && !named ? note : '', reason: reason } };
 }
 
 /** A correction answered "try again" (nothing written, nothing kept): the server's words, and "send again" only when they do not say it (N2). */
@@ -5425,7 +5430,8 @@ function clockFixRun(tag, body) {
       if (body.pairId) { clockFixSent[body.pairId] = true; delete clockDraft.stale[body.pairId]; }
       if (clockSheet && (clockSheet.mode === 'fix' || clockSheet.mode === 'add')) clockSheet = null;
       if (tag === 'add') clockDraft.add = clockFormDraft(); else if (tag.indexOf('fix:') === 0) clockDraft.fix = clockFormDraft();
-      showToast(r.message || 'נשלח לאישור ✓', 'success');
+      if (tag === 'add') clockMsg = { ok: true, text: 'נשלח לאישור מנהל' };
+      showToast(tag === 'add' ? 'נשלח לאישור מנהל' : r.message || 'נשלח לאישור ✓', 'success');
       loadClock();
     } else if (r && r.transport) {
       clockFixErr = { at: tag, text: CLOCK_NO_ANSWER };
@@ -5478,6 +5484,7 @@ function clockMarks(p, current, forMgr) {
   if (p.rejected && typeof p.rejected === 'object') add('no', '✖ נדחה' + (p.rejected.reason ? ': ' + esc(p.rejected.reason) : ''));
   if (clockFlag(p, 'edited')) add('ed', '✏️ תוקן');
   if (clockFlag(p, 'stale') || (p.status === 'open' && !current)) add('warn', '⚠️ חסרה יציאה');
+  if (clockFlag(p, 'short')) add('warn', 'קצר מאוד, לבדיקה');
   if (clockFlag(p, 'long')) add('warn', '⚠️ יותר מ-12 שעות');
   if (clockFlag(p, 'late-sent')) add('info', '📶 נשלח בלי רשת');
   if (forMgr && clockFlag(p, 'dst')) add('warn', '⚠️ ' + CLOCK_DST_TEXT);   // A3: the managers check it against Caspit; the person sees nothing new
@@ -5531,11 +5538,11 @@ function renderClockHours() {
   var d = clockData;
   if (!d) { box.appendChild(mgrEl('div', 'mgr-legend', clockState === 'loading' ? 'טוען…' : 'השעות לא נטענו — ↻ בכרטיס השעון.')); return; }
   clockMonthEl(box, d.month, 'החודש');
-  var add = mgrEl('button', 'btn btn-secondary clock-add'); add.type = 'button'; add.textContent = '＋ שכחתי לסמן משמרת';
+  var add = mgrEl('button', 'btn btn-secondary clock-add'); add.type = 'button'; add.textContent = CLOCK_PAST;
   add.onclick = function () { clockOpenSheet('add'); };
   box.appendChild(add);
   if (d.prevMonth && typeof d.prevMonth === 'object') clockMonthEl(box, d.prevMonth, 'החודש הקודם');
-  box.appendChild(mgrEl('div', 'mgr-legend clock-pilot', 'כל תיקון נשלח למנהל לאישור, והרישום המקורי נשמר. השעון רץ לצד כספית — התשלום עדיין לפי כספית.'));
+  box.appendChild(mgrEl('div', 'mgr-legend clock-pilot', 'כל תיקון נשלח למנהל לאישור, והרישום המקורי נשמר. מדצמבר השעות נקבעות כאן. אם בכספית רשום אחרת, מנהל מחליט.'));
 }
 
 /* ---- the sheet: what to clock in for, a switch, a correction, a forgotten shift ---- */
@@ -5543,8 +5550,21 @@ function clockOpenSheet(mode, pairId) {
   clockSheet = { mode: mode, pairId: pairId || '' };
   clockNoteFor = ''; clockFixErr = null;
   if (mode === 'fix') clockDraft.fix = clockFormDraft();
-  if (mode === 'add') { clockDraft.add = clockFormDraft(); clockDraft.add.date = clockData && clockData.today ? String(clockData.today) : clockNowText().slice(0, 10); }
+  if (mode === 'add') { clockDraft.add = clockFormDraft(); clockDraft.add.date = clockYesterday(); }
   renderClockSheet();
+}
+
+/** The day before, as long as it can still be reported; else today. */
+function clockYesterday() {
+  var win = clockWindow(), y = new Date(Date.parse(win.to + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+  return win.from && y < win.from ? win.to : y;
+}
+/** The choices for a day that passed: the events of that very day (today's list is not theirs), and one whose name is typed. */
+function clockDayChoices(any, date) {
+  var out = {}, past = (clockData && clockData.pastEvents) || {}, today = clockWindow().to;
+  Object.keys(any || {}).forEach(function (k) { out[k] = any[k]; });
+  out.events = (date === today ? clockList(out.events) : clockList(past[date])).concat([CLOCK_EVENT_OTHER]);
+  return out;
 }
 
 function closeClockSheet() {
@@ -5559,7 +5579,8 @@ function closeClockSheet() {
  */
 function clockChoicesEl(parent, choices, o) {
   var ch = choices && typeof choices === 'object' ? choices : {}, seen = {}, n = 0;
-  CLOCK_CHOICE_GROUPS.forEach(function (g) {
+  var gs = o.first ? CLOCK_CHOICE_GROUPS.slice().sort(function (a, b) { return (b[0] === o.first) - (a[0] === o.first); }) : CLOCK_CHOICE_GROUPS;
+  gs.forEach(function (g) {
     var items = clockList(ch[g[0]]).filter(function (c) {
       var k = clockKey(c);
       if (!c.purpose || seen[k] || (o.skip && o.skip(c))) return false;
@@ -5616,11 +5637,12 @@ function clockFixFormEl(parent, dr, p, choices, busy, err, onGo, redraw) {
 }
 
 /** The forgotten-shift form: date (inside the window), from, to, what it was, the reason. */
-function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw) {
+function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) {
   parent.appendChild(mgrEl('div', 'mgr-legend clock-add-win', 'אפשר להוסיף מ-<bdi>' + clockDM(win.from) + '</bdi> עד <bdi>' + clockDM(win.to) + '</bdi>.'));
   var dt = mgrToolInput('clock-add-date', '', 10, 'date', function () { return dr.date; }, function (x) { dr.date = x; });
   if (win.from) dt.min = win.from;
   if (win.to) dt.max = win.to;
+  if (own) dt.onchange = redraw;   // the events are those of the chosen day
   parent.appendChild(dt);
   var row = mgrEl('div', 'mgr-day-times');
   row.appendChild(mgrEl('label', 'mgr-day-lbl', 'מ-'));
@@ -5629,7 +5651,8 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw) {
   row.appendChild(mgrToolInput('clock-add-to', 'HH:MM', 5, 'time', function () { return dr.to; }, function (x) { dr.to = x; }));
   parent.appendChild(row);
   parent.appendChild(mgrEl('div', 'mgr-sub', 'על מה?'));
-  clockChoicesEl(parent, choices, { sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(choices, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null,
+  if (own && /^(event|oneshot):/.test(dr.pick)) parent.appendChild(mgrEl('div', 'mgr-note clock-game', 'לאירוע רושמים מתחילת המשחק עד סופו. ההגעה לפני המשחק לא נספרת.'));
+  clockChoicesEl(parent, choices, { first: own ? 'events' : '', sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(choices, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null,
     onPick: function (c) { dr.pick = clockKey(c); redraw(); } });
   clockReasonEl(parent, dr);
   clockGoEl(parent, busy, err, onGo);
@@ -5666,7 +5689,7 @@ function renderClockSheet() {
   box.style.display = 'flex';
   box.onclick = function (e) { if (e && e.target === box) closeClockSheet(); };   // a tap outside the sheet closes it
   var sheet = mgrEl('div', 'mgr-sheet clock-sheet');
-  var title = ctx.mode === 'pick' ? '▶ כניסה — על מה?' : ctx.mode === 'switch' ? '🔁 עברתי ל…' : ctx.mode === 'add' ? '＋ שכחתי לסמן משמרת' :
+  var title = ctx.mode === 'pick' ? '▶ כניסה — על מה?' : ctx.mode === 'switch' ? '🔁 עברתי ל…' : ctx.mode === 'add' ? CLOCK_PAST :
     '✏️ תיקון · <bdi>' + clockDM(pair.date || clockAt(pair, 'start')) + '</bdi> · ' + esc(pair.label);
   var head = mgrEl('div', 'mgr-sheet-h', '<b>' + title + '</b>');
   var xb = mgrEl('button', 'mgr-x clock-x'); xb.type = 'button'; xb.textContent = '✕'; xb.setAttribute('aria-label', 'סגור');
@@ -5698,11 +5721,12 @@ function renderClockSheet() {
       clockFixRun(tag, b.body);
     }, renderClockSheet);
   } else {
+    anyDay = clockDayChoices(anyDay, clockDraft.add.date);
     clockAddFormEl(sheet, clockDraft.add, clockWindow(), anyDay, clockFixBusy === 'add' ? 'mine' : clockFixBusy ? 'other' : '', clockFixErr && clockFixErr.at === 'add' ? clockFixErr.text : '', function () {
       var b = clockAddBody(clockDraft.add, clockWindow(), anyDay);
       if (b.err) { clockFixFail('add', b.err); return; }
       clockFixRun('add', b.body);
-    }, renderClockSheet);
+    }, renderClockSheet, true);
   }
   box.appendChild(sheet);
   if (clockNoteFocus && clockNoteFocus !== true) { var f = clockNoteFocus; try { f.scrollIntoView({ block: 'center' }); f.focus(); } catch (e) {} }
@@ -5874,7 +5898,7 @@ function renderMgrClock() {
     if (loading) for (var i = 0; i < 3; i++) box.appendChild(mgrEl('div', 'mgr-skel mgr-staff-skel'));
     return;
   }
-  box.appendChild(mgrEl('div', 'mgr-legend mgr-clk-pilot', 'השעון רץ לצד כספית ולצד החוגים: משווה ואומר כל הפרש. התשלום עדיין לפי כספית, עד החלטת הבעלים.'));
+  box.appendChild(mgrEl('div', 'mgr-legend mgr-clk-pilot', 'מדצמבר השעות נקבעות באפליקציה. כאן רואים את ההפרש מכספית ומהחוגים. מחליטים על כל הפרש בקטע אישור שעות.'));
   mgrClkFeedEl(box, d);
   (Array.isArray(d.notes) ? d.notes : []).filter(function (n) { return mgrFold(n); }).forEach(function (n) { box.appendChild(mgrEl('div', 'mgr-legend mgr-clk-note', 'ℹ️ ' + esc(n))); });
 
