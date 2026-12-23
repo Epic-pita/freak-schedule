@@ -204,7 +204,10 @@ function tspHandReady() {
 function tspAnswered(it, res) {
   var id = it.params && it.params.taskId;
   if (it.action !== 'taskSet' || !Array.isArray(it.params.pics)) return;
-  if (!res.success && !/כבר סגורה/.test(tskStr(res.error))) return;   // refused for another reason: all is still in the form
+  if (!res.success && !/כבר סגורה/.test(tskStr(res.error))) {   // refused for another reason: all is still in the form, also after the app was closed meanwhile
+    if (!tspAnswers[id]) tspAnswers[id] = tskStr(it.params.answer);
+    return;
+  }
   it.params.pics.forEach(function (ref) {
     Object.keys(tspPics).forEach(function (k) {
       if (tspPics[k].ref !== ref) return;
