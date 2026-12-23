@@ -53,6 +53,15 @@ var REPORT_ASKED = '';
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
+/** "?tab=guides": the button "חוגים" of the app's home. Opened once, after the sign-in; a person without that tab stays on the first one. */
+var TAB_ASKED = '';
+(function readTab() {
+  try {
+    if (new URLSearchParams(window.location.search).get('tab') !== 'guides') return;
+    TAB_ASKED = 'tabGuides';
+    window.history.replaceState(null, '', './');
+  } catch (e) {}
+})();
 /** One tap from an alert to the report of that session: the guides' tab, on it. False: this person has no guides' tab here. */
 function openGuideReport(gid, week) {
   var nav = document.getElementById('navGuides');
@@ -493,6 +502,7 @@ function performLogin(empId, me) {
   loadMyShifts();
   loadOpenSwaps();
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
+  if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') switchTab(tab); }
   if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
 }
 
