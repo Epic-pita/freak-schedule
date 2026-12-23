@@ -7,7 +7,9 @@
  *   2. the fold "✅ אישור שעות" on the managers' tab: the guides' manager and the final approver go over the list
  *      The corrections that wait for an approver stand on the tab "משימות" (mountFixes, #tskFixes)
  *   3. the card "המסמכים שלי" on the tab "שלי": a link to the person's own folder in Drive
- * The server is 41_HoursApproval.gs (hoursOkMine, hoursOkSay, hoursOkList, hoursOkDecide) and 42_MyDocuments.gs (myDocs) of the schedule server.
+ *   On the first card too: lines that the server prepared from the app's clock and the till does not hold (APP-41). The worker says "right" or "not right"; nothing
+ *      is counted before that. The approver sees them beside the hours of the month
+ * The server is 41_HoursApproval.gs (hoursOkMine, hoursOkSay, hoursOkList, hoursOkDecide), 47_HoursReady.gs (hoursReadySay) and 42_MyDocuments.gs (myDocs) of the schedule server.
  *
  * How the app mounts it (nothing runs before mount is called):
  *   FreakMyMonth.mount(element, { api, tag, docs })  the root of the hours card on the tab "שלי" (#myMonthRoot); docs = the root of the documents card, under
@@ -50,7 +52,7 @@
 
   function fresh() {
     return {
-      tag: null, month: '', lmonth: '', mine: null, mineState: '', days: false, note: '', noting: false, busy: false, msg: null, last: null, fix: null, fixMsg: '', fixTap: null,
+      tag: null, month: '', lmonth: '', mine: null, mineState: '', days: false, note: '', noting: false, busy: false, msg: null, last: null, fix: null, fixMsg: '', fixTap: null, rdyTap: null, logAll: false,
       queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null,
       docs: null, docsState: '', docsAsked: false,
       list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false
@@ -94,7 +96,7 @@
     if (/JSON|Unexpected|SyntaxError|<!DOCTYPE|<html/i.test(e)) return false;
     return /Failed to fetch|NetworkError|Load failed|Network request failed/i.test(e) || !online();
   }
-  var KNOWN = { CLOSED: 1, CHANGED: 1, DONE: 1, WAIT: 1, NOT_ALLOWED: 1, OWN: 1, BAD: 1, EARLY: 1, FIX: 1, TIME: 1, BUSY: 1, HEADER: 1, NONE: 1 };   // answers of the server that are not refusals
+  var KNOWN = { CLOSED: 1, CHANGED: 1, DONE: 1, WAIT: 1, NOT_ALLOWED: 1, OWN: 1, BAD: 1, EARLY: 1, FIX: 1, READY: 1, TIME: 1, BUSY: 1, HEADER: 1, NONE: 1 };   // answers of the server that are not refusals
   /** One request. Always resolves: the answer, {lost: true}, or {gone: true} (the answer is dropped: nobody drew it, nobody keeps it). */
   function ask(action, params, post, soft) {   // soft: a list beside the main ones; a refusal of it alone clears nothing
     var refuse = function () { if (soft) return { refused: true }; refuseAll(); return { gone: true }; };
@@ -160,7 +162,7 @@
   var WHY = ['שכחתי להחתים כניסה', 'שכחתי להחתים יציאה', 'נשארתי יותר'];
   /** The hours of the open panel in words: "7.5 שעות במקום 7". */
   function calc() {
-    var o = S.fix, n = between(o.tin, o.tout), was = o.key === 'add' ? 0 : num((shiftOf(o.key) || {}).p && shiftOf(o.key).p.hours);
+    var o = S.fix, n = between(o.tin, o.tout), was = o.key === 'rdy' ? num(o.was && o.was.hours) : o.key === 'add' ? 0 : num((shiftOf(o.key) || {}).p && shiftOf(o.key).p.hours);
     if (!n || (o.tin === o.tout)) return 'לבחור שעת כניסה ושעת יציאה.';
     return hrs(n) + ' שעות' + (was ? ' במקום ' + hrs(was) : '') + (o.tout < o.tin ? ', עד למחרת' : '') + '.';
   }
@@ -187,10 +189,10 @@
     else h += '<div class="mm-msg no">' + (f.state === 'closed' ? 'המנהל סגר את התיקון: ' : 'המנהל לא אישר: ') + esc(f.reason) + '</div>' + (p ? '<div class="mm-acts"><button type="button" class="btn btn-secondary" data-act="fixEdit"' + d + '>לבקש שוב</button></div>' : '');
     return h + '</div>';
   }
-  function daysList() {
+  function daysList(name) {
     var list = shifts(), o = S.fix, cut = S.days ? list.length : 5;
     if (!list.length) return '';
-    var h = '<div class="mm-hint">שעה לא נכונה? לוחצים על המשמרת ומתקנים.</div><div class="mm-days">';
+    var h = (name ? '<div class="mm-sub">בקופה</div>' : '') + '<div class="mm-hint">שעה לא נכונה? לוחצים על המשמרת ומתקנים.</div><div class="mm-days">';
     list.forEach(function (x, i) {
       var open = o && o.key === x.key;
       if (i >= cut && !open && !x.fix) return;
@@ -208,6 +210,102 @@
     if (list.length > 5) h += '<button type="button" class="mm-link" data-act="days">' + (S.days ? 'להציג רק את האחרונות' : 'לכל המשמרות של החודש (' + list.length + ')') + '</button>';
     return h;
   }
+  /* ---------- lines that were prepared from the clock (47_HoursReady.gs) ---------- */
+  function rdy() { return (S.mine && S.mine.ready) || { lines: [], log: [] }; }
+  function readyLines(st) { return rdy().lines.filter(function (l) { return l.state === st; }); }
+  function lineOf(id) { return rdy().lines.filter(function (l) { return l.id === id; })[0] || null; }
+  var BY = { fix: 'לפי התיקון שלך.', add: 'לפי ההוספה שלך.' };
+  function hoursOf(p) { return range(p.tin, p.tout) + ', ' + esc(hrs(p.hours)) + ' שעות'; }
+  /** The till, the app and the groups' log, each one apart. */
+  function totals(sh) {
+    var R = rdy(), box = function (name, n, more) { return '<div><span>' + name + '</span><b>' + esc(hrs(n)) + '</b><i>' + more + '</i></div>'; };
+    return '<div class="mm-tot">' + box('בקופה', sh.hours, 'שעות') + (R.lines.length ? box('באפליקציה', R.hours, R.waiting ? 'ועוד ' + esc(hrs(R.waiting)) + ' מחכות לך' : 'שעות') : '') +
+      (sh.isGuide && sh.dnd ? box('בחוגים', sh.dnd.hours, R.dup ? esc(hrs(R.dup)) + ' נראות כפולות' : 'שעות') : '') + '</div>';
+  }
+  /** The panel under a line whose hours are not right: the right hours go to the manager as a correction; or the shift is not to be counted at all. */
+  function readyPanel(l) {
+    var d = S.busy ? ' disabled' : '', no = l.kind === 'change' ? 'השעות בקופה נכונות' : 'לא עבדתי במשמרת הזאת';
+    if (l.state === 'no') return '<div class="mm-fix"><div class="mm-acts"><button type="button" class="btn" data-act="rdyOk" data-id="' + esc(l.id) + '"' + d + '>בעצם זה נכון</button></div></div>';
+    return (l.state === 'check' ? '' : '<div class="mm-fix mm-fix0"><button type="button" class="btn btn-secondary mm-full" data-act="rdyNo" data-id="' + esc(l.id) + '"' + d + '>' + no + '</button><div class="mm-small">או לכתוב את השעות הנכונות:</div></div>') + fixForm(null);
+  }
+  function openId(id) { return !!S.fix && S.fix.key === 'rdy' && S.fix.id === id; }
+  function readyBlock() {
+    var L = readyLines('ready'), d = S.busy ? ' disabled' : '', h = '';
+    if (!L.length) return '';
+    h = '<div class="mm-rdy"><div class="mm-rh">מוכן, מחכה לאישור שלך' + (L.length > 1 ? ' (' + L.length + ')' : '') + '</div><div class="mm-small">הוכן מהשעון שבאפליקציה.</div>';
+    L.forEach(function (l) {
+      var on = openId(l.id);
+      h += '<div class="mm-rl"><div class="mm-rt"><b>' + esc(dayName(l.date)) + '</b>' + (l.label ? '<span>' + esc(l.label) + '</span>' : '') + '</div>';
+      h += l.was ? '<div class="mm-line">בקופה: ' + hoursOf(l.was) + '.<br><b>בשעון: ' + hoursOf(l) + '.</b></div>' : '<div class="mm-line"><b>' + hoursOf(l) + '.</b> לא רשום בקופה.</div>';
+      if (l.by) h += '<div class="mm-small">' + BY[l.by] + '</div>';
+      if (l.old) h += '<div class="mm-small">השעות השתנו אחרי שענית.</div>';
+      h += on ? readyPanel(l) : '<div class="mm-acts"><button type="button" class="btn" data-act="rdyOk" data-id="' + esc(l.id) + '"' + d + '>נכון</button><button type="button" class="btn btn-secondary" data-act="rdyFix" data-id="' + esc(l.id) + '"' + d + '>לא נכון</button></div>';
+      h += '</div>';
+    });
+    if (L.length > 1 && !S.fix) h += '<button type="button" class="btn mm-full" data-act="rdyAll"' + d + '>' + (S.busy ? 'נשמר…' : 'הכול נכון, לאשר ' + L.length + ' משמרות') + '</button>';
+    return h + '</div>';
+  }
+  /** What the worker already answered, each with a way back. */
+  function answered() {
+    var L = rdy().lines.filter(function (l) { return l.state === 'ok' || l.state === 'no'; }), h = '';
+    if (!L.length) return '';
+    h = '<div class="mm-sub">מהשעון שבאפליקציה</div><div class="mm-days">';
+    L.forEach(function (l) {
+      var on = openId(l.id);
+      h += '<button type="button" class="mm-day' + (on ? ' on' : '') + '" data-act="rdyFix" data-id="' + esc(l.id) + '" aria-expanded="' + on + '"><span class="mm-d">' + esc(dayName(l.date)) + '</span><span class="mm-t">' + range(l.tin, l.tout) + '</span><b>' + (l.state === 'ok' ? esc(hrs(l.hours)) : '') + '</b>' +
+           '<i class="mm-mk ' + (l.state === 'ok' ? 'ok">' + (l.was ? 'אישרת במקום מה שבקופה' : 'אישרת') : '">לא נספרת') + '</i></button>' + (on ? readyPanel(l) : '');
+    });
+    return h + '</div>';
+  }
+  /** Lines nobody can count as they are, with the reason. */
+  function checks() {
+    var L = readyLines('check'), log = rdy().log || [], G = log.filter(function (g) { return g.why; }), N = readyLines('note'), h = '', d = S.busy ? ' disabled' : '';
+    if (!L.length && !G.length && !N.length) return '';
+    h = '<div class="mm-sub">לבדיקה</div>';
+    var row = function (id, date, what, why, can) {
+      return '<div class="mm-rl"><div class="mm-rt"><b>' + esc(dayName(date)) + '</b>' + (what ? '<span>' + what + '</span>' : '') + '</div><div class="mm-line">' + esc(why) + '</div>' +
+        (openId(id) ? fixForm(null) : can ? '<button type="button" class="mm-link" data-act="rdyFix" data-id="' + esc(id) + '"' + d + '>לכתוב את השעות הנכונות</button>' : '') + '</div>';
+    };
+    L.forEach(function (l) { h += row(l.id, l.date, range(l.tin, l.tout), l.why + (l.kind === 'change' && !l.was ? ' לתקן במשמרות שברשימה.' : ''), l.kind === 'new' || l.was); });
+    G.forEach(function (g) { h += row('log' + log.indexOf(g), g.date, esc(g.what), g.why, g.fix); });
+    N.forEach(function (l) { h += row(l.id, l.date, esc(l.label), l.why, false); });
+    return h;
+  }
+  /** The groups' log of a guide, line by line. */
+  function logList() {
+    var L = (rdy().log || []).slice().reverse(), cut = S.logAll ? L.length : 5, h = '';
+    if (!L.length) return '';
+    h = '<div class="mm-sub">בחוגים</div><div class="mm-days">';
+    L.forEach(function (g, i) {
+      if (i >= cut && !g.dup) return;
+      h += '<div class="mm-day mm-log"><span class="mm-d">' + esc(dayName(g.date)) + '</span><span class="mm-w">' + esc(g.what) + '</span><b>' + esc(hrs(g.hours)) + '</b><i class="mm-mk' + (g.dup ? ' warn">נראה כפול' : '">דווח בחוגים') + '</i></div>';
+    });
+    h += '</div>' + (L.length > 5 ? '<button type="button" class="mm-link" data-act="logAll">' + (S.logAll ? 'להציג רק את האחרונים' : 'לכל מה שדווח החודש (' + L.length + ')') + '</button>' : '');
+    return h + (rdy().dup ? '<div class="mm-small">' + esc(hrs(rdy().dup)) + ' שעות נראות כפולות. הן עדיין נספרות. אם זה דיווח כפול, לכתוב למנהל.</div>' : '');
+  }
+  function readyFix(id) {
+    var l = lineOf(id), g = !l && /^log\d+$/.test(id) ? (rdy().log || [])[+id.slice(3)] : null, was = l && l.was;
+    if (S.busy || (!l && !(g && g.fix))) return;
+    if (openId(id)) { fixClose(); drawCard(); return; }
+    S.fix = { key: 'rdy', id: id, was: was || null, date: was ? was.date : (l || g).date, tin: pad(l ? l.tin : g.fix.tin), tout: pad(l ? l.tout : g.fix.tout), note: '' };
+    S.fixMsg = ''; S.fixTap = null; S.noting = false; S.month = str(S.mine.month); say(true, ''); drawCard();
+  }
+  /** What happened is said above the lines, where the person looks. */
+  function sayTop(ok, text) { say(ok, text); S.msg.top = true; drawCard(); var el = els.card.querySelector && els.card.querySelector('.mm-msg'); if (el) el.scrollIntoView({ block: 'nearest' }); }
+  /** One answer on one line or on all that are ready. The same press again after no answer sends the same tap. */
+  function readySay(lines, verdict) {
+    if (S.busy || !lines.length) return;
+    var items = lines.map(function (l) { return { id: l.id, print: l.print }; }), key = verdict + JSON.stringify(items);
+    if (!S.rdyTap || S.rdyTap.key !== key) S.rdyTap = { key: key, tap: tapId() };
+    S.month = str(S.mine.month); S.busy = true; fixClose(); say(true, ''); drawCard();
+    ask('hoursReadySay', { month: S.mine.month, verdict: verdict, items: items, tap: S.rdyTap.tap }, true).then(function (r) {
+      if (dead(r)) return;
+      S.busy = false;
+      if (r.success) { S.rdyTap = null; S.mine.ready = r.ready; sayTop(true, 'נשמר.'); loadMine(true); return; }
+      if (r.code === 'CHANGED') { S.rdyTap = null; S.mine.ready = r.ready; sayTop(false, 'הרישומים השתנו בזמן שהדף היה פתוח. אלה השעות של עכשיו. צריך לבדוק שוב.'); }
+      else sayTop(false, r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב, התשובה לא תירשם פעמיים.' : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה נסגר. לפנות למנהל.' : r.code === 'NONE' ? 'השעות לא זמינות כרגע. לנסות שוב מאוחר יותר.' : T.FAIL);
+    });
+  }
   function addShift() {
     return S.fix && S.fix.key === 'add' ? '<div class="mm-day on"><b>משמרת שחסרה</b></div>' + fixForm(null) : '<button type="button" class="mm-link" data-act="fixAdd">חסרה כאן משמרת</button>';
   }
@@ -216,7 +314,7 @@
     if (why === 'nothing') return ended ? 'לא רשומות שעות ב' + mn + '.' : 'עוד אין שעות ב' + mn + '.';
     return why === 'month' ? 'השעות של ' + mn + ' לא מופיעות כאן עכשיו. אי אפשר לאשר אותן מכאן.' : 'השעות של ' + mn + ' לא זמינות כרגע. לנסות שוב מאוחר יותר.';
   }
-  function msgLine() { return S.msg ? '<div class="mm-msg ' + (S.msg.ok ? 'ok' : 'no') + '" role="status">' + esc(S.msg.text) + '</div>' : ''; }
+  function msgLine(top) { return S.msg && !!S.msg.top === !!top ? '<div class="mm-msg ' + (S.msg.ok ? 'ok' : 'no') + '" role="status">' + esc(S.msg.text) + '</div>' : ''; }
   function hoursCard() {
     var m = S.mine, h = '';
     if (S.mineState === 'load') return '<div class="card mm-card"><div class="mm-skel">' + T.LOADING + '</div></div>';
@@ -225,19 +323,24 @@
     if (!m || !m.open) return '';
     var mn = monthName(m.month);
     if (m.none) {
+      if (m.why === 'nothing' && m.ready) return '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div><div class="mm-line">' + esc(noHours(mn, m.why, m.running === false)) + '</div>' + msgLine(true) + checks() + answered() + msgLine() + (S.busy ? '' : swap(m, 'month')) + '</div>';
       if (m.why === 'nothing') return other(m) ? '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + '</div><div class="mm-line">' + esc(noHours(mn, m.why, m.running === false)) + '</div>' + swap(m, 'month') + '</div>' : '';
       return '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div><div class="mm-msg no">' + esc(noHours(mn, m.why)) + (m.why === 'month' ? ' אם יש בהן טעות, אפשר לכתוב למנהל.' : '') + '</div>' + msgLine() + swap(m, 'month') + '</div>';
     }
     var sh = m.shown || {}, st = m.state || {}, self = st.self || {}, mine = self.v && !self.old ? self.v : '', done = st.overall === 'approved', dis = S.busy ? ' disabled' : '';
     h = '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div>';
-    h += '<div class="mm-line">לפי הקופה עבדת ב' + esc(mn) + (m.running ? ' עד עכשיו ' : ' ') + '<b class="mm-sum">' + esc(hrs(sh.hours)) + ' שעות</b> ב-' + esc(num(sh.days)) + ' ימים.</div>';
-    if (sh.isGuide && sh.dnd) h += '<div class="mm-line">ביומן החוגים רשומות לך ' + esc(hrs(sh.dnd.hours)) + ' שעות.</div>';
+    var rich = !!m.ready;
+    if (rich) h += totals(sh);
+    else h += '<div class="mm-line">לפי הקופה עבדת ב' + esc(mn) + (m.running ? ' עד עכשיו ' : ' ') + '<b class="mm-sum">' + esc(hrs(sh.hours)) + ' שעות</b> ב-' + esc(num(sh.days)) + ' ימים.</div>';
+    if (!rich && sh.isGuide && sh.dnd) h += '<div class="mm-line">ביומן החוגים רשומות לך ' + esc(hrs(sh.dnd.hours)) + ' שעות.</div>';
     if (m.running && m.asOf) h += '<div class="mm-small">מתעדכן פעם ביום בבוקר. נכון ל-' + esc(dm(m.asOf)) + ' בשעה ' + esc(str(m.asOf).slice(11, 16)) + '.</div>';
-    h += daysList() + addShift();
+    h += msgLine(true) + readyBlock() + checks() + daysList(rich) + answered() + logList() + addShift();
     if (S.fix) return h + msgLine() + '</div>';        // one thing at a time: the hours of a shift are being corrected
     h += '<div class="mm-end">';
     if (fixing() && !done) {
       h += '<div class="mm-small">את כל החודש מאשרים אחרי שהתיקון נסגר.</div>';
+    } else if (rdy().open && !done) {
+      h += '<div class="mm-small">את כל החודש מאשרים אחרי שעונים על המשמרות שמחכות לך למעלה.</div>';
     } else if (done) {
       h += '<div class="mm-msg ok">השעות של ' + esc(mn) + ' אושרו.</div>';
     } else if (mine === 'ok') {
@@ -260,7 +363,7 @@
            '<div class="mm-acts"><button type="button" class="btn" data-act="sendNo"' + dis + '>לשלוח</button>' +
            '<button type="button" class="btn btn-secondary" data-act="cancelNo"' + dis + '>ביטול</button></div>';
     } else {
-      h += (done || mine === 'ok' || fixing() ? '' : '<div class="mm-acts"><button type="button" class="btn" data-act="sayOk"' + dis + '>השעות נכונות</button></div>') +
+      h += (done || mine === 'ok' || fixing() || rdy().open ? '' : '<div class="mm-acts"><button type="button" class="btn" data-act="sayOk"' + dis + '>השעות נכונות</button></div>') +
            '<button type="button" class="mm-link" data-act="openNo"' + dis + '>משהו אחר לא נכון</button>' + (S.busy ? '' : swap(m, 'month'));
     }
     return h + msgLine() + '</div></div>';
@@ -328,6 +431,7 @@
     if (r.code === 'NONE') { m.none = true; m.why = r.why || 'feed'; m.shown = null; S.mine = m; say(false, kept()); return; }
     if (r.code === 'BUSY') { say(false, T.BUSY); return; }
     if (r.code === 'FIX') { m.fixes = r.fixes || m.fixes; S.mine = m; S.last = null; say(false, 'יש תיקון שעות פתוח. מאשרים את החודש אחרי שהוא נסגר.'); return; }
+    if (r.code === 'READY') { m.ready = r.ready || m.ready; S.mine = m; S.last = null; say(false, 'יש משמרות שמחכות לתשובה שלך. מאשרים את החודש אחרי שעונים עליהן.'); return; }
     if (r.code === 'DONE') {   // a manager approved while the field was open
       var lost = kept();
       say(false, lost && 'השעות של ' + mn + ' כבר אושרו.' + lost + ' אם משהו לא נכון, אפשר לכתוב למנהל.');
@@ -387,7 +491,7 @@
     ask(action, params, true).then(function (r) {
       if (dead(r)) return;
       S.busy = false;
-      if (r.success) { S.mine.fixes = r.fixes || []; fixClose(); say(true, saved); drawCard(); return; }
+      if (r.success) { var from = S.fix && S.fix.key === 'rdy'; S.mine.fixes = r.fixes || []; fixClose(); say(true, saved); drawCard(); if (from || rdy().lines.length) loadMine(true); return; }
       if (r.code === 'CHANGED') { var n = params.note; fixClose(); say(false, 'השעות של המשמרת השתנו בינתיים. הרשימה התעדכנה, צריך לבדוק שוב.' + (n ? ' מה שכתבת לא נשלח: "' + n + '"' : '')); loadMine(true); return; }
       if (r.code === 'DONE') { S.mine.fixes = r.fixes || S.mine.fixes; fixClose(); say(false, 'המנהל כבר ענה על הבקשה. התשובה ליד המשמרת.'); drawCard(); return; }
       S.fixMsg = r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב, הבקשה לא תישלח פעמיים.' : r.code === 'TIME' ? str(r.text) : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה נסגר. לפנות למנהל.' : r.code === 'NONE' ? 'השעות לא זמינות כרגע. לנסות שוב מאוחר יותר.' : T.FAIL;
@@ -395,10 +499,11 @@
     });
   }
   function fixSend() {
-    var o = S.fix, x = o.key === 'add' ? null : shiftOf(o.key), note = o.note.replace(/^\s+|\s+$/g, '');
+    var o = S.fix, x = o.key === 'add' ? null : o.key === 'rdy' ? (o.was ? { p: o.was } : null) : shiftOf(o.key), note = o.note.replace(/^\s+|\s+$/g, '');
+    var same = function (l) { return !!l && l.state !== 'check' && o.tin === pad(l.tin) && o.tout === pad(l.tout); };
     if (S.busy) return;
-    if (o.key !== 'add' && !x) { fixClose(); drawCard(); return; }
-    S.fixMsg = o.key === 'add' && !o.date ? 'צריך לבחור יום.' : !o.tin || !o.tout ? 'צריך לבחור שעת כניסה ושעת יציאה.' : x && o.tin === pad(x.p.tin) && o.tout === pad(x.p.tout) && Math.abs(between(o.tin, o.tout) - num(x.p.hours)) < 0.2 ? 'השעות לא השתנו. צריך לבחור את השעות הנכונות.' : note.length < NOTE_MIN ? 'צריך לכתוב למה, בכמה מילים.' : '';
+    if (o.key !== 'add' && o.key !== 'rdy' && !x) { fixClose(); drawCard(); return; }
+    S.fixMsg = o.key === 'add' && !o.date ? 'צריך לבחור יום.' : !o.tin || !o.tout ? 'צריך לבחור שעת כניסה ושעת יציאה.' : x && o.tin === pad(x.p.tin) && o.tout === pad(x.p.tout) && Math.abs(between(o.tin, o.tout) - num(x.p.hours)) < 0.2 ? 'השעות לא השתנו. צריך לבחור את השעות הנכונות.' : !x && o.key === 'rdy' && same(lineOf(o.id)) ? 'אלה אותן שעות. אם הן נכונות, לסגור כאן וללחוץ "נכון".' : note.length < NOTE_MIN ? 'צריך לכתוב למה, בכמה מילים.' : '';
     if (S.fixMsg) { drawCard(); return; }
     fixWrite('hoursFixAsk', { date: x ? x.p.date : o.date, oldIn: x ? x.p.tin : '', oldOut: x ? x.p.tout : '', tin: o.tin, tout: o.tout, note: note }, 'הבקשה נשלחה למנהל.');
   }
@@ -546,6 +651,22 @@
   function ready(p) { return !p.wait && !myStep(p) && (p.state || {}).overall !== 'approved'; }
   function bulkItems() { return ((S.list && S.list.people) || []).filter(ready); }
   function waitingCount() { return ((S.list && S.list.people) || []).filter(function (p) { return p.wait && !p.own; }).length; }
+  function inApp(p) { return !!p.app && (p.app.open > 0 || p.app.lines.some(function (l) { return l.state === 'ok'; })); }
+  /** Beside a person: what is only in the app, with where it came from, and what is to be checked. */
+  function appLines(p) {
+    var A = p.app, h = '';
+    if (!A) return '';
+    var ok = A.lines.filter(function (l) { return l.state === 'ok'; }), odd = A.lines.filter(function (l) { return l.state !== 'ok'; });
+    if (inApp(p)) h += '<div class="mm-tot">' + '<div><span>בקופה</span><b>' + esc(hrs(p.hours)) + '</b></div><div><span>באפליקציה</span><b>' + esc(hrs(A.hours)) + '</b></div>' + (p.isGuide && p.dnd ? '<div><span>בחוגים</span><b>' + esc(hrs(p.dnd.hours)) + '</b></div>' : '') + '</div>';
+    ok.forEach(function (l) {
+      h += '<div class="mm-own"><b>' + esc(dayName(l.date)) + '</b> ' + hoursOf(l) + '.' + (l.was ? ' בקופה: ' + hoursOf(l.was) + '.' : ' לא רשום בקופה.') +
+           '<br><span class="mm-from">מהשעון שבאפליקציה' + (l.by ? ', עם תיקון של העובד' : '') + '. העובד אישר.</span></div>';
+    });
+    if (A.open) h += '<div class="mm-small">' + (A.open === 1 ? 'משמרת אחת מוכנה ומחכה' : A.open + ' משמרות מוכנות ומחכות') + ' לתשובה של העובד.</div>';
+    odd.forEach(function (l) { h += '<div class="mm-small">לבדיקה, ' + esc(dayName(l.date)) + ': ' + esc(l.why) + '</div>'; });
+    A.log.forEach(function (g) { h += '<div class="mm-small">בחוגים, ' + esc(dayName(g.date)) + ', ' + esc(g.what) + ': ' + (g.dup ? 'נראה כפול, ' + esc(hrs(g.hours)) + ' שעות. ' : '') + esc(g.why) + '</div>'; });
+    return h;
+  }
   function mgrView() {
     var L = S.list, h = '';
     if (S.listState === 'load' && !L) return '<div class="mm-skel">' + T.LOADING + '</div>';
@@ -567,13 +688,14 @@
     if (wait && !S.bulkAsk) h += '<div class="mm-small">מחכים לשלב קודם: ' + wait + '</div>';
     people.forEach(function (p) {
       var e = esc(p.emp), ch = chip(p), self = (p.state || {}).self || {}, d = S.mbusy ? ' disabled' : '';
-      h += '<div class="mm-p" data-emp="' + e + '"><div class="mm-pl"><b class="mm-pn">' + esc(p.name) + '</b><span>' + esc(hrs(p.hours)) + ' שעות' +
-           (p.isGuide && p.dnd ? ' · ' + esc(hrs(p.dnd.hours != null ? p.dnd.hours : p.dnd)) + ' שעות חוגים' : '') + '</span><i class="mm-chip ' + ch[0] + '">' + esc(ch[1]) + '</i></div>';
+      h += '<div class="mm-p" data-emp="' + e + '"><div class="mm-pl"><b class="mm-pn">' + esc(p.name) + '</b>' + (inApp(p) ? '' : '<span>' + esc(hrs(p.hours)) + ' שעות' +
+           (p.isGuide && p.dnd ? ' · ' + esc(hrs(p.dnd.hours != null ? p.dnd.hours : p.dnd)) + ' שעות חוגים' : '') + '</span>') + '<i class="mm-chip ' + ch[0] + '">' + esc(ch[1]) + '</i></div>';
       var st2 = p.state || {}, mgrNo = st2.final && st2.final.v === 'no' && !st2.final.old ? st2.final : (st2.guides && st2.guides.v === 'no' && !st2.guides.old ? st2.guides : null);
       if (mgrNo && mgrNo.note) h += '<div class="mm-own">' + (mgrNo === st2.final ? 'הערה באישור האחרון: ' : 'הערה של מנהל הפעילויות: ') + esc(mgrNo.note) + '</div>';
       if (self.v === 'no') (self.notes || (self.note ? [{ at: self.at, note: self.note }] : [])).forEach(function (n) { h += '<div class="mm-own">העובד כתב ב-' + esc(dm(n.at)) + ': ' + esc(n.note) + '</div>'; });
       if (self.moved) h += '<div class="mm-small">השעות השתנו מאז שהעובד כתב.</div>';
       if (self.plus) h += '<div class="mm-small">השעות של ' + esc(dm(self.plus)) + ' נוספו אחרי שהעובד אישר.</div>';
+      h += appLines(p);
       if (S.rowMsg[p.emp] && S.rowMsg[p.emp] !== p.wait) h += '<div class="mm-msg no">' + esc(S.rowMsg[p.emp]) + '</div>';
       var done = st2.overall === 'approved', back = done ? L.role === 'final' : myStep(p) === 'ok';   // back: my own approval stands and may be taken back
       if (early) {
@@ -660,7 +782,7 @@
     for (var i = 0; i < ps.length; i++) if (str(ps[i].emp) === str(emp)) return ps[i];
     return null;
   }
-  function item(p, verdict, note) { return { emp: p.emp, verdict: verdict, note: note || '', print: p.print }; }
+  function item(p, verdict, note) { var x = { emp: p.emp, verdict: verdict, note: note || '', print: p.print }; if (p.app) x.app = str(p.app.print); return x; }
 
   /* ---------- events ---------- */
   /** True when the person on this phone is not the one this view was made for (any credential changed, also in another tab): the view is cleared. */
@@ -674,6 +796,10 @@
     else if (a === 'month') { if (S.busy) return; fixClose(); S.month = str(t.getAttribute('data-month')); S.days = false; S.last = null; S.note = ''; say(true, ''); loadMine(); }
     else if (a === 'days') { S.days = !S.days; drawCard(); }
     else if (a === 'sayOk') press('ok');
+    else if (a === 'rdyAll') readySay(readyLines('ready'), 'ok');
+    else if (a === 'rdyOk' || a === 'rdyNo') readySay([lineOf(str(t.getAttribute('data-id')))].filter(Boolean), a === 'rdyOk' ? 'ok' : 'no');
+    else if (a === 'rdyFix') readyFix(str(t.getAttribute('data-id')));
+    else if (a === 'logAll') { S.logAll = !S.logAll; drawCard(); }
     else if (a === 'shift') { if (S.busy) return; var k = str(t.getAttribute('data-key')); if (S.fix && S.fix.key === k) { fixClose(); drawCard(); } else fixOpen(k); }
     else if (a === 'fixAdd') { if (!S.busy) fixOpen('add'); }
     else if (a === 'fixEdit') { if (S.fix) fixOpen(S.fix.key, true); }
