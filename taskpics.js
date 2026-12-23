@@ -173,6 +173,7 @@ function tspHandIn(id) {
   if (!t || !t.need || tspHands[id] || tskPendingOf('task', '', id)) return;
   tspBlur();
   var miss = t.need.filter(function (n) { return !tspPics[id + '|' + n]; });
+  if (t.ask && tskStr(tspAnswers[id]).trim().length < 2) { tspNote(id, 'צריך לכתוב תשובה לפני ההגשה.'); return; }
   if (miss.length) { tspNote(id, 'אי אפשר להגיש בלי תמונה. חסר: ' + miss.join(', ')); return; }
   tspNote(id, '');
   tspHands[id] = { taskId: id, text: t.text, need: t.need.slice(), answer: tskStr(tspAnswers[id]).replace(/\s+/g, ' ').trim(), at: Date.now() };
@@ -203,7 +204,10 @@ function tspHandReady() {
 function tspAnswered(it, res) {
   var id = it.params && it.params.taskId;
   if (it.action !== 'taskSet' || !Array.isArray(it.params.pics)) return;
-  if (!res.success && !/כבר סגורה/.test(tskStr(res.error))) return;   // refused for another reason: all is still in the form
+  if (!res.success && !/כבר סגורה/.test(tskStr(res.error))) {   // refused for another reason: all is still in the form, also after the app was closed meanwhile
+    if (!tspAnswers[id]) tspAnswers[id] = tskStr(it.params.answer);
+    return;
+  }
   it.params.pics.forEach(function (ref) {
     Object.keys(tspPics).forEach(function (k) {
       if (tspPics[k].ref !== ref) return;
@@ -249,11 +253,11 @@ function tspWhy(it) {
 }
 function tspCount(n) { return n === 1 ? 'תמונה אחת' : n + ' תמונות'; }
 /** One line for a list: what the task asks for. */
-function tspNeedHtml(t) { return '<div class="tsk-task-s">📷 צריך ' + tspCount(t.need.length) + (t.need.length > 1 || t.need[0] !== 'תמונה' ? ': ' + esc(t.need.join(', ')) : '') + '</div>'; }
+function tspNeedHtml(t) { return !t.need.length ? '<div class="tsk-task-s">✍️ צריך תשובה בכתב</div>' : '<div class="tsk-task-s">📷 צריך ' + tspCount(t.need.length) + (t.need.length > 1 || t.need[0] !== 'תמונה' ? ': ' + esc(t.need.join(', ')) : '') + '</div>'; }
 /** The form inside an open task that asks for pictures; '' when this person cannot hand it in. */
 function tspFormHtml(t) {
   if (!t.canDone) return '';
-  if (!t.mine && tspOpenId !== t.id) return '<div class="tsk-acts"><button class="btn tsk-yes" type="button" onclick="tspOpenForm(\'' + t.id + '\')">📷 להגיש עם תמונות</button></div>';
+  if (!t.mine && tspOpenId !== t.id) return '<div class="tsk-acts"><button class="btn tsk-yes" type="button" onclick="tspOpenForm(\'' + t.id + '\')">' + (t.need.length ? '📷 להגיש עם תמונות' : '✍️ לענות') + '</button></div>';
   var hand = tspHands[t.id], pics = tspOf(t), h = '<div class="tsp">';
   t.need.forEach(function (n, i) {
     var it = pics[i];
@@ -263,16 +267,17 @@ function tspFormHtml(t) {
   });
   if (tspNoStore) h += '<div class="tsk-q no">הטלפון לא שומר את התמונות. לא לסגור את האפליקציה עד שהמשימה מוגשת.</div>';
   if (hand) return h + '<div class="tsk-task-s">⏳ המשימה תוגש לבד אחרי שכל התמונות יישמרו.</div><button class="btn btn-action" type="button" onclick="tspBack(\'' + t.id + '\')">לחזור ולתקן</button></div>';
-  h += '<label>תשובה (לא חובה)</label><textarea rows="2" maxlength="300" oninput="tspAnswer(\'' + t.id + '\', this.value)">' + esc(tskStr(tspAnswers[t.id])) + '</textarea>' +
-       '<button class="btn tsk-yes" type="button" onclick="tspHandIn(\'' + t.id + '\')">להגיש את המשימה</button>';
+  h += '<label>' + (t.ask ? 'התשובה שלך' : 'תשובה (לא חובה)') + '</label><textarea rows="2" maxlength="300" oninput="tspAnswer(\'' + t.id + '\', this.value)">' + esc(tskStr(tspAnswers[t.id])) + '</textarea>' +
+       '<button class="btn tsk-yes" type="button" onclick="tspHandIn(\'' + t.id + '\')">' + (t.need.length ? 'להגיש את המשימה' : 'לשלוח את התשובה') + '</button>';
   if (tspNotes[t.id]) h += '<div class="tsk-msg no" role="alert">' + esc(tspNotes[t.id]) + '</div>';
   return h + '</div>';
 }
 function tspOpenForm(id) { tspOpenId = TSK_TASK_RE.test(tskStr(id)) ? id : ''; tasksRender(); }
 /** A task that was handed in: the answer, and the pictures after a press. '' when this phone may not see them. */
 function tspClosedHtml(t) {
-  if (!Array.isArray(t.pics) || !t.pics.length) return '';
+  if (!Array.isArray(t.pics) || (!t.pics.length && !t.answer)) return '';
   var h = t.answer ? '<div class="tsp-ans">תשובה: ' + esc(t.answer) + '</div>' : '', asked = t.pics.some(function (r) { return tspViews[r] && tspViews[r].state !== 'wait' && tspViews[r].state !== 'signin'; });
+  if (!t.pics.length) return h;
   if (!asked) h += '<button class="btn btn-action tsp-see" type="button" onclick="tspShow(\'' + t.id + '\')">📷 לראות ' + tspCount(t.pics.length) + '</button>';
   h += '<div class="tsp-pics">';
   t.pics.forEach(function (ref, i) {
