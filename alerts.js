@@ -169,6 +169,12 @@ function alrDuty(a) {
   return Object.assign({}, a, { report: { n: d.length, gid: d[0].gid, week: d[0].week },
     title: (d.length === 1 ? 'חסר דיווח מפגש: ' : 'חסרים ' + d.length + ' דיווחי מפגש. הראשון: ') + alrStr(d[0].group) + ' · ' + alrStr(d[0].date) });
 }
+/** A reminder about the clock that is not needed any more: the line at the top says it (an exit), or the clock on this very screen already shows it done. */
+function alrClockSaid(kind) {
+  if (kind === 'out' && typeof olnShows === 'function' && olnShows('clock')) return true;
+  if (typeof clockData === 'undefined' || !clockData || typeof clockView !== 'function') return false;
+  return (kind === 'in') === !!clockView().open;
+}
 function alrReport(id) {
   var a = alrList.filter(function (x) { return x.id === id && x.report; })[0];
   a = a && alrDuty(a);
@@ -192,7 +198,7 @@ function alrRow(o) {
                                       : !busy && o.item.why ? 'האישור עוד לא נרשם. הוא יישלח שוב לבד בעוד דקה.' : 'נשלח…');
   else if (o.a.report) h += '<div class="alr-acts"><button type="button" data-alr="report" data-id="' + esc(o.a.id) + '">לדווח</button></div>';
   else {
-    h += '<div class="alr-acts"><button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
+    h += '<div class="alr-acts">' + (o.a.clock ? '<button type="button" data-alr="clock">לשעון</button>' : '') + '<button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
          (ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
   }
   return h + '</div>';
@@ -205,6 +211,7 @@ function alrRender() {
     var q = alrQueue();
     alrList.forEach(function (a) {
       if (a.report && ((typeof olnShows === 'function' && olnShows('report')) || !(a = alrDuty(a)))) return;   // the line at the top says it already (oneline.js)
+      if (a.clock && alrClockSaid(a.clock)) return;
       var it = q.filter(function (x) { return x.id === a.id; })[0], done = Number(alrDone[a.id]) > now;
       if (a.mine === 'must' || done) rows.push({ a: a, title: a.title, item: a.mine === 'must' ? it : null, done: done && a.mine !== 'must' });
     });
@@ -269,6 +276,11 @@ function alrBox() {
     if (what === 'seen') alrSeen(id);
     else if (what === 'report') alrReport(id);
     else if (what === 'ok') alrOk(id);
+    else if (what === 'clock') {
+      switchTab('tabMyShifts');
+      var card = document.getElementById('clockCard');
+      if (card) try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e2) {}
+    }
     else if (typeof window.openScheduleHelp === 'function') window.openScheduleHelp('alerts');
   });
   box.addEventListener('toggle', function (e) { if (e.target && e.target.className === 'alr-fold') alrFold = !!e.target.open; }, true);

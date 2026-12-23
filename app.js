@@ -4827,7 +4827,7 @@ function clockDraftNew() {
   return { stale: {}, tap: { note: '' }, fix: clockFormDraft(), add: clockFormDraft() };
 }
 /** One form's typed text: the kind chip, a time, the picked choice ("purpose|ref"), its note, the reason, and the add's date and hours. */
-function clockFormDraft() { return { kind: 'end', time: '', pick: '', note: '', reason: '', date: '', from: '', to: '' }; }
+function clockFormDraft() { return { kind: 'end', time: '', pick: '', note: '', reason: '', date: '', from: '', to: '', days: [] }; }
 clockDraft = clockDraftNew();
 
 /* ---- time: every wall time is "yyyy-MM-dd HH:mm" (Israel); a difference reads both sides the same way ---- */
@@ -5289,6 +5289,7 @@ function clockChoose(c) {
 function renderClock() {
   var box = document.getElementById('clockCard');
   if (!box) return;
+  if (typeof alrRender === 'function') alrRender();   // a reminder about the clock goes with what the clock shows (alerts.js)
   box.innerHTML = '';
   clockElapsedEl = null;
   if (!AppState.currentUserId) { clockTimersSync(); return; }
@@ -5464,6 +5465,31 @@ function clockAddBody(dr, win, choices) {
                    note: clockNeedsNote(c) && !named ? note : '', reason: reason } };
 }
 
+/** The day in the form joins the days that will be sent together (APP-59). What repeats stays in the fields: the hours, the purpose, the reason. "" = joined, else why not. */
+function clockDayPush(dr, win, choices) {
+  var b = clockAddBody(dr, win, choices), c = clockChoiceOf(choices, dr.pick);
+  if (b.err) return b.err;
+  b = b.body;
+  var hit = dr.days.filter(function (x) { return clockMs(x.body.start) < clockMs(b.end) && clockMs(b.start) < clockMs(x.body.end); })[0];
+  if (hit) return 'השעות האלה כבר ברשימה: ' + clockDM(hit.body.start) + ', ' + clockHM(hit.body.start) + ' עד ' + clockHM(hit.body.end) + '.';
+  var keep = Object.assign({}, dr); delete keep.days;
+  dr.days.push({ body: b, what: String(c.label || '') + (clockNeedsNote(c) ? ', ' + mgrFold(dr.note) : ''), draft: keep, err: '' });
+  dr.date = '';
+  if (/^(event|oneshot):/.test(dr.pick)) { dr.pick = ''; dr.note = ''; }   // the events are those of one day
+  return '';
+}
+/** What the clock already holds on a day, so that nobody sends it twice: "בוקר 09:31–16:02". */
+function clockDayHas(date) {
+  var out = [];
+  [clockData && clockData.month, clockData && clockData.prevMonth].forEach(function (m) {
+    clockList(m && m.pairs).forEach(function (p) {
+      if (String(p.date || '') !== date || p.status === 'void') return;
+      out.push(esc(p.label) + ' <bdi>' + clockHM(clockAt(p, 'start')) + '–' + (clockAt(p, 'end') ? clockHM(clockAt(p, 'end')) : '…') + '</bdi>' + (p.status === 'pending-add' ? ' (מחכה למנהל)' : ''));
+    });
+  });
+  return out.join(', ');
+}
+
 /** A correction answered "try again" (nothing written, nothing kept): the server's words, and "send again" only when they do not say it (N2). */
 function clockAgainWords(msg) {
   var m = String(msg || 'השרת עסוק');
@@ -5476,14 +5502,14 @@ function clockFixFail(tag, text) {
   renderClock(); renderClockSheet();
 }
 
-/** ONE clockFix POST, one at a time. Taken: the server's words, and the state read again. No answer: said — the same correction again keeps its tapId. */
-function clockFixRun(tag, body) {
+/** ONE clockFix POST (clockFixDays: several days; clockFixDrop: a request taken back), one at a time. Taken: the server's words, and the state read again. No answer: said — the same correction again keeps its tapId. */
+function clockFixRun(tag, body, action) {
   if (clockFixBusy || !AppState.currentUserId) return;
   var gen = loginGen, key = tag + '|' + JSON.stringify(body);
   if (!clockFixTap || clockFixTap.key !== key) clockFixTap = { key: key, id: clockTapId() };
   clockFixBusy = tag; clockFixErr = null;
   renderClock(); renderClockSheet();
-  api('clockFix', Object.assign({}, body, { tapId: clockFixTap.id }), { post: true }).then(function (r) {
+  api(action || 'clockFix', Object.assign({}, body, { tapId: clockFixTap.id }), { post: true }).then(function (r) {
     if (gen !== loginGen) return;   // logged out meanwhile (shared phone)
     clockFixBusy = '';
     if (r && r.success) {
@@ -5491,8 +5517,9 @@ function clockFixRun(tag, body) {
       if (body.pairId) { clockFixSent[body.pairId] = true; delete clockDraft.stale[body.pairId]; }
       if (clockSheet && (clockSheet.mode === 'fix' || clockSheet.mode === 'add')) clockSheet = null;
       if (tag === 'add') clockDraft.add = clockFormDraft(); else if (tag.indexOf('fix:') === 0) clockDraft.fix = clockFormDraft();
-      if (tag === 'add') clockMsg = { ok: true, text: 'נשלח לאישור מנהל' };
-      showToast(tag === 'add' ? 'נשלח לאישור מנהל' : r.message || 'נשלח לאישור ✓', 'success');
+      var sent = body.days && body.days.length > 1 ? body.days.length + ' ימים נשלחו לאישור מנהל' : 'נשלח לאישור מנהל';
+      if (tag === 'add') clockMsg = { ok: true, text: sent };
+      showToast(tag === 'add' ? sent : r.message || 'נשלח לאישור ✓', 'success');
       loadClock();
     } else if (r && r.transport) {
       clockFixErr = { at: tag, text: CLOCK_NO_ANSWER };
@@ -5502,6 +5529,7 @@ function clockFixRun(tag, body) {
       showToast(clockFixErr.text, 'error');
     } else {
       clockFixTap = null;
+      if (body.days) clockList(r && r.taken).forEach(function (t) { var x = clockDraft.add.days[t.i]; if (x) x.err = String(t.text || ''); });   // nothing was sent: each day says why
       clockFixErr = { at: tag, text: String(r && r.error ? r.error : 'לא נשלח.') };
       showToast(clockFixErr.text, 'error');
     }
@@ -5538,11 +5566,14 @@ function clockPendText(pd) {
 /** The marks of a pair: ⏳ waiting, ✏️ corrected, ⚠️ missing exit / long, ✖ cancelled or rejected (with the reason); forMgr: + the night the clocks go back. */
 function clockMarks(p, current, forMgr) {
   var out = [], add = function (cls, html) { out.push('<em class="clock-mk ' + cls + '">' + html + '</em>'); };
-  if (p.status === 'void') add('no', '✖ בוטל');
-  if (p.status === 'pending-add') add('wait', '⏳ ממתין לאישור');
-  if (p.pending && typeof p.pending === 'object') add('wait', '⏳ ממתין: ' + clockPendText(p.pending));
+  var ans = p.answer && typeof p.answer === 'object' ? p.answer : null, pd = p.pending && typeof p.pending === 'object' ? p.pending : null;
+  var since = pd && pd.at ? '⏳ מחכה למנהל מאז <bdi>' + clockWhen(pd.at) + '</bdi>' : '';
+  if (p.status === 'void') add('no', ans && ans.own ? '✖ הבקשה בוטלה' : '✖ בוטל');
+  if (p.status === 'pending-add') add('wait', since || '⏳ ממתין לאישור');
+  else if (pd) add('wait', (since || '⏳ ממתין') + ': ' + clockPendText(pd));
   else if (clockFixSent[p.pairId]) add('wait', '⏳ נשלח לאישור');
-  if (p.rejected && typeof p.rejected === 'object') add('no', '✖ נדחה' + (p.rejected.reason ? ': ' + esc(p.rejected.reason) : ''));
+  if (ans && !ans.own && !pd) add(ans.ok ? 'ok' : 'no', (ans.ok ? '✓ המנהל אישר' : '✖ המנהל לא אישר') + ' ב־<bdi>' + clockWhen(ans.at) + '</bdi>' + (ans.reason ? ': ' + esc(ans.reason) : ''));
+  else if (p.rejected && typeof p.rejected === 'object') add('no', '✖ נדחה' + (p.rejected.reason ? ': ' + esc(p.rejected.reason) : ''));
   if (clockFlag(p, 'edited')) add('ed', '✏️ תוקן');
   if (clockFlag(p, 'stale') || (p.status === 'open' && !current)) add('warn', '⚠️ חסרה יציאה');
   if (clockFlag(p, 'short')) add('warn', 'קצר מאוד, לבדיקה');
@@ -5552,7 +5583,7 @@ function clockMarks(p, current, forMgr) {
   return out.join('');
 }
 
-function clockPairEl(p, current, fixable, onFix, forMgr) {
+function clockPairEl(p, current, fixable, onFix, forMgr, onDrop) {
   var st = clockAt(p, 'start'), en = clockAt(p, 'end');
   var row = mgrEl('div', 'clock-pair' + (p.status === 'void' ? ' void' : ''));
   var hrs = p.status === 'closed' ? ' · <b>' + clockNum(p.hours) + '</b> ש׳' : '';
@@ -5563,6 +5594,11 @@ function clockPairEl(p, current, fixable, onFix, forMgr) {
     var b = mgrEl('button', 'btn btn-sm btn-secondary clock-fix'); b.type = 'button'; b.textContent = '✏️ תיקון';
     b.onclick = onFix;
     row.appendChild(b);
+  }
+  if (onDrop) {
+    var x = mgrEl('button', 'btn btn-sm btn-secondary clock-fix clock-drop'); x.type = 'button'; x.textContent = 'לבטל את הבקשה';
+    x.disabled = !!clockFixBusy; x.onclick = onDrop;
+    row.appendChild(x);
   }
   return row;
 }
@@ -5587,7 +5623,11 @@ function clockMonthEl(box, m, title) {
   var pairs = clockList(m.pairs);
   if (!pairs.length) box.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין עדיין רישומים בחודש הזה.'));
   pairs.forEach(function (p) {
-    box.appendChild(clockPairEl(p, !!openId && p.pairId === openId, clockEditable(p), function () { clockOpenSheet('fix', p.pairId); }));
+    box.appendChild(clockPairEl(p, !!openId && p.pairId === openId, clockEditable(p), function () { clockOpenSheet('fix', p.pairId); }, false, p.pending && p.pending.id ? function () {
+      openAppModal('לבטל את הבקשה?', clockDM(p.date || clockAt(p, 'start')) + ' · ' + String(p.label || '') + '. אפשר לשלוח אחר כך בקשה אחרת.', false, 'לבטל את הבקשה', function () {
+        clockFixRun('drop:' + p.pairId, { reqId: String(p.pending.id) }, 'clockFixDrop');
+      });
+    } : null));
   });
 }
 
@@ -5704,7 +5744,26 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) 
   if (win.from) dt.min = win.from;
   if (win.to) dt.max = win.to;
   if (own) dt.onchange = redraw;   // the events are those of the chosen day
+  var many = own && !!(clockData && clockData.many), days = many ? dr.days : [], has = own && dr.date ? clockDayHas(dr.date) : '';
+  if (days.length) {
+    var ul = mgrEl('div', 'clock-days');
+    ul.appendChild(mgrEl('div', 'mgr-sub', days.length === 1 ? 'יום אחד לשליחה' : days.length + ' ימים לשליחה'));
+    days.forEach(function (x, i) {
+      var r = mgrEl('div', 'clock-dayrow' + (x.err ? ' no' : ''), '<div class="clock-pair-t"><bdi>' + clockDM(x.body.start) + '</bdi> · ' + esc(x.what) + ' · <bdi>' + clockHM(x.body.start) + '–' + clockHM(x.body.end) + '</bdi></div>' + (x.err ? '<div class="clock-fix-err">' + esc(x.err) + '</div>' : ''));
+      var a = mgrEl('div', 'mgr-acts');
+      [['לשנות', function () { dr.days.splice(i, 1); Object.assign(dr, x.draft); }], ['להסיר', function () { dr.days.splice(i, 1); }]].forEach(function (y) {
+        var b = mgrEl('button', 'btn btn-sm btn-secondary'); b.type = 'button'; b.textContent = y[0]; b.disabled = !!busy;
+        b.onclick = function () { y[1](); clockFixErr = null; redraw(); };
+        a.appendChild(b);
+      });
+      r.appendChild(a);
+      ul.appendChild(r);
+    });
+    parent.appendChild(ul);
+    parent.appendChild(mgrEl('div', 'mgr-sub', 'עוד יום'));
+  }
   parent.appendChild(dt);
+  if (has) parent.appendChild(mgrEl('div', 'mgr-note clock-has', 'ביום הזה כבר רשום: ' + has));
   var row = mgrEl('div', 'mgr-day-times');
   row.appendChild(mgrEl('label', 'mgr-day-lbl', 'מ-'));
   row.appendChild(mgrToolInput('clock-add-from', 'HH:MM', 5, 'time', function () { return dr.from; }, function (x) { dr.from = x; }));
@@ -5716,7 +5775,16 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) 
   clockChoicesEl(parent, choices, { first: own ? 'events' : '', sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(choices, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null,
     onPick: function (c) { dr.pick = clockKey(c); redraw(); } });
   clockReasonEl(parent, dr);
-  clockGoEl(parent, busy, err, onGo);
+  if (many) {
+    var more = mgrEl('button', 'btn btn-secondary clock-more'); more.type = 'button'; more.textContent = '＋ להוסיף עוד יום'; more.disabled = !!busy;
+    more.onclick = function () {
+      var why = clockDayPush(dr, win, choices);
+      if (why) { clockFixFail('add', why); return; }
+      clockFixErr = null; redraw();
+    };
+    parent.appendChild(more);
+  }
+  clockGoEl(parent, busy, err, onGo, days.length ? 'לשלוח לאישור: ' + (days.length + (dr.date ? 1 : 0) === 1 ? 'יום אחד' : days.length + (dr.date ? 1 : 0) + ' ימים') : '');
 }
 
 function clockReasonEl(parent, dr) {
@@ -5724,10 +5792,10 @@ function clockReasonEl(parent, dr) {
 }
 
 /** busy: 'mine' (this form's request is on its way: the hourglass) | 'other' (another one is) | ''. */
-function clockGoEl(parent, busy, err, onGo) {
+function clockGoEl(parent, busy, err, onGo, text) {
   if (err) parent.appendChild(mgrEl('div', 'mgr-note clock-fix-err', '⚠️ ' + esc(err)));
   var go = mgrEl('button', 'btn clock-fix-go'); go.type = 'button';
-  go.textContent = busy === 'mine' ? MGR_BUSY : 'שלח לאישור';
+  go.textContent = busy === 'mine' ? MGR_BUSY : text || 'שלח לאישור';
   go.disabled = !!busy;
   go.onclick = function () { if (!go.disabled) onGo(); };
   parent.appendChild(go);
@@ -5784,7 +5852,15 @@ function renderClockSheet() {
   } else {
     anyDay = clockDayChoices(anyDay, clockDraft.add.date);
     clockAddFormEl(sheet, clockDraft.add, clockWindow(), anyDay, clockFixBusy === 'add' ? 'mine' : clockFixBusy ? 'other' : '', clockFixErr && clockFixErr.at === 'add' ? clockFixErr.text : '', function () {
-      var b = clockAddBody(clockDraft.add, clockWindow(), anyDay);
+      var dr = clockDraft.add;
+      if (dr.days.length) {            // several days: the one in the fields joins them, and they go together
+        var why = dr.date ? clockDayPush(dr, clockWindow(), anyDay) : '';
+        if (why) { clockFixFail('add', why); return; }
+        dr.days.forEach(function (x) { x.err = ''; });
+        clockFixRun('add', { days: dr.days.map(function (x) { return x.body; }) }, 'clockFixDays');
+        return;
+      }
+      var b = clockAddBody(dr, clockWindow(), anyDay);
       if (b.err) { clockFixFail('add', b.err); return; }
       clockFixRun('add', b.body);
     }, renderClockSheet, true);
@@ -5921,6 +5997,7 @@ function mgrClkSec(box, title, cls) {
   return s;
 }
 /** A request's side ("כניסה 16:00 · יציאה 22:00 · סגירה"), escaped; '—' when it says nothing. */
+function clockHeld(a) { return (Array.isArray(a) ? a : []).filter(function (t) { return typeof t === 'string' && t; }); }
 function mgrClkSide(x) {
   if (!x || typeof x !== 'object') return '—';
   var bits = [];
@@ -5979,6 +6056,16 @@ function renderMgrClock() {
   var reqs = clockList(d.requests), s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + reqs.length + ')', 'mgr-clk-reqs');
   if (!reqs.length) s3.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין בקשות ✓'));
   reqs.forEach(function (q) { s3.appendChild(mgrClkReqEl(q)); });
+  var easy = reqs.filter(function (q) { return q.stop === false && q.own !== true; });   // stop: this server says what is recorded already on the hours of each request
+  if (easy.length > 1 && mgrCanEdit()) {
+    var rest = reqs.filter(function (q) { return q.stop && q.own !== true; }).length;
+    var allB = mgrClkBtn('btn mgr-clk-all', 'לאשר הכול (' + easy.length + ')', 'all', function () {
+      openAppModal('לאשר ' + easy.length + ' בקשות?', 'כל בקשה שברשימה תאושר בשמך.' + (rest ? '\n' + (rest === 1 ? 'בקשה אחת צריך לבדוק לבד, והיא נשארת.' : rest + ' בקשות צריך לבדוק לבד, והן נשארות.') : ''), false, 'לאשר הכול', function () {
+        mgrClkRun('all', 'mgrClockDecideAll', { reqIds: easy.map(function (q) { return String(q.reqId); }) }, 'אושר ✓');
+      });
+    });
+    s3.appendChild(allB);
+  }
 
   if (d.month && typeof d.month === 'object') box.appendChild(mgrClkMonthEl(d.month, '📊 החודש'));
   if (d.prevMonth && typeof d.prevMonth === 'object') box.appendChild(mgrClkMonthEl(d.prevMonth, '📊 החודש הקודם'));
@@ -6037,7 +6124,9 @@ function mgrClkReqEl(q) {
   var id = String(q.reqId || ''), k = String(q.kind || '');
   var w = mgrEl('div', 'mgr-clk-row mgr-clk-req');
   w.appendChild(mgrEl('div', 'mgr-clk-rowt', '<b>' + esc(q.name) + '</b> · ' + esc(CLOCK_KIND_LABEL[k] || k) + (q.at ? ' · <bdi>' + clockWhen(q.at) + '</bdi>' : '')));
-  w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-ba', 'לפני: ' + mgrClkSide(q.before) + '<br>אחרי: ' + mgrClkSide(q.after)));
+  w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-ba', 'לפני: ' + mgrClkSide(q.before) + '<br>אחרי: ' + mgrClkSide(q.after) + (Number(q.hours) > 0 ? ' · <b><bdi>' + clockNum(q.hours) + '</bdi></b> שעות' : '')));
+  clockHeld(q.held).forEach(function (t) { w.appendChild(mgrEl('div', 'mgr-note mgr-clk-held', esc(t))); });
+  if (q.stop === true) w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-stop', 'צריך לבדוק לבד. לא נכלל ב״לאשר הכול״.'));
   if (mgrFold(q.reason)) w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-why', 'סיבה: ' + esc(q.reason)));
   if (q.own === true) { w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-own', 'שלך — מנהל אחר מאשר')); return w; }
   var on = !!mgrClkInline && mgrClkInline.kind === 'reject' && mgrClkInline.id === id;
