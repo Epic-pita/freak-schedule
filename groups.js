@@ -293,6 +293,7 @@
       miss.slice(0, 6).forEach(function (g) { a += todo(esc(g.name), mark('bad', 'חסר דיווח של ' + missDays(g)), '', act ? remind(g, 'לתזכר') + btn('mReport', g.gid, 'לדווח') : '', 'groups|' + g.gid); });
       d.groups.forEach(function (g) { (g.odd || []).forEach(function (m) { a += todo(esc(g.name), mark('bad', 'לבדוק את הדיווח של ' + esc(bare(m.date))), esc(m.text), act ? btn('mFix', g.gid + '.' + m.w, 'לפתוח את הדיווח') : '', 'groups|' + g.gid); }); });
       if (miss.length > 6) a += '<div class="gd-row"><button type="button" class="gd-b2" data-a="mMissing" data-id="">לכל הדיווחים החסרים (' + miss.length + ' קבוצות)</button></div>';
+      (d.guests || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'הגיע ולא ברשימה'), dot([esc(x.group), esc(x.days), esc(x.note), esc(x.dm)]), act ? K.two('mGuestDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', x.gid ? 'groups|' + x.gid : ''); });
       firsts().forEach(function (t) { var g = grp(t.gid); a += todo(esc(t.name), mark('now', 'מפגש ראשון היום'), esc(dot([g && g.hour, g ? short(g) : t.group])), act ? waLink(t.phone, t.wa, 'להזכיר למשפחה') : '', 'trial|' + t.pid); });
       due.forEach(function (x) { a += todo(esc(x.name), mark('now', 'לחזור היום'), dot([waitSub(x), x.last && esc(x.last.note)]), '', 'place|' + x.wid); });
       d.trials.ready.forEach(function (t) { a += todo(esc(t.name), mark('now', 'ניסיון, צריך להחליט'), t.n + ' מפגשים · ' + esc(t.group), '', 'trial|' + t.pid); });
@@ -588,6 +589,7 @@
       },
       /* one session's own report: from the list of contradictions, or a manager who is also a guide from their own alert */
       mFix: function (id) { report(id); },
+      mGuestDone: function (id) { var x = by(M.d.guests, 'id', id); if (x) K.act('mGuestDone', { id: id, v: x.v }, done(), x.name); },
       mMissing: function () { go('groups'); M.filter = 'miss'; K.draw(); },
       /* who waits */
       mOut: function (id) { var i = id.indexOf('|'), k = 'w' + id.slice(0, i) + ':out', o = id.slice(i + 1); M.f[k] = M.f[k] === o ? '' : o; K.draw(); },
