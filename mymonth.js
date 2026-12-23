@@ -53,7 +53,7 @@
   function fresh() {
     return {
       tag: null, month: '', lmonth: '', mine: null, mineState: '', days: false, note: '', noting: false, busy: false, msg: null, last: null, fix: null, fixMsg: '', fixTap: null, rdyTap: null, logAll: false,
-      queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null,
+      queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null, qAll: null,
       docs: null, docsState: '', docsAsked: false,
       year: null, yearState: '', yearAt: 0,
       list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false
@@ -539,7 +539,7 @@
     var ask = Q.items.filter(function (f) { return f.state === 'open'; }), general = S.qMsg[''];
     if (!ask.length && !general) return '';
     h = '<div class="card mm-card"><div class="mm-h"><b>תיקוני שעות' + (ask.length ? ' (' + ask.length + ')' : '') + '</b><button type="button" class="mm-reload" data-act="qReload" aria-label="רענון">↻</button></div>';
-    if (general) h += '<div class="mm-msg ' + (general.ok ? 'ok' : 'no') + '" role="status">' + esc(general.text) + '</div>';
+    if (general) h += '<div class="mm-msg ' + (general.ok ? 'ok' : 'no') + '" role="status">' + esc(general.text) + '</div>' + (general.left && general.left.length ? '<div class="mm-msg no">לא אושרו:' + general.left.map(function (t) { return '<br>' + esc(t); }).join('') + '</div>' : '');
     ask.forEach(function (f) {
       var e = esc(f.fix), d = S.qBusy ? ' disabled' : '';
       h += '<div class="mm-p"><div class="mm-pl"><b class="mm-pn">' + esc(f.name) + '</b><span>' + esc(dayName(f.date)) + '</span></div>' +
@@ -553,8 +553,11 @@
       h += '</div>';
     });
     var easy = qEasy(), dis = S.qBusy ? ' disabled' : '';
-    if (easy.length > 1) h += S.qAll ? '<div class="mm-line"><b>לאשר ' + easy.length + ' בקשות?</b></div><div class="mm-acts"><button type="button" class="btn" data-act="qAllGo"' + dis + '>' + (S.qBusy === '*' ? 'נשמר…' : 'כן, לאשר') + '</button><button type="button" class="btn btn-secondary" data-act="qAllNo"' + dis + '>ביטול</button></div>' :
-      '<button type="button" class="btn mm-full" data-act="qAll"' + dis + '>לאשר הכול (' + easy.length + ')</button>';
+    if (S.qAll) {            // the question, from what was on the screen when it opened (S.qAll), and exactly that is sent
+      h += '<div class="mm-rdy"><div class="mm-rh">לאשר ' + S.qAll.length + ' בקשות?</div>';
+      S.qAll.forEach(function (f) { h += '<div class="mm-line"><b>' + esc(f.name) + '</b>, ' + esc(dayName(f.date)) + ', ' + range(f.tin, f.tout) + ', ' + esc(hrs(f.hours)) + ' שעות<br><span class="mm-from">' + esc(f.note) + '</span></div>'; });
+      h += '<div class="mm-acts"><button type="button" class="btn" data-act="qAllGo"' + dis + '>' + (S.qBusy === '*' ? 'נשמר…' : 'כן, לאשר') + '</button><button type="button" class="btn btn-secondary" data-act="qAllNo"' + dis + '>ביטול</button></div></div>';
+    } else if (easy.length > 1) h += '<button type="button" class="btn mm-full" data-act="qAll"' + dis + '>לאשר הכול (' + easy.length + ')</button>';
     if (Q.stale) h += '<div class="mm-small">השעות מכספית לא נקראו כרגע, אז ייתכן שמשהו כאן כבר תוקן.</div>';
     return h + '</div>';
   }
@@ -584,17 +587,22 @@
     return ask('hoursFixList', {}, false, true).then(function (r) {
       if (dead(r) || seq !== S.queueSeq) return;      // a newer read, or a decision, was sent meanwhile
       if (r.lost) { S.queueState = 'net'; if (S.queue) S.qMsg[''] = { ok: false, text: 'אין חיבור. ייתכן שהרשימה לא מעודכנת.' }; }
-      else if (r.success) { S.queue = { items: Array.isArray(r.items) ? r.items : [], stale: !!r.stale }; S.queueState = 'ok'; if (S.qMsg[''] && !S.qMsg[''].ok && !S.qMsg[''].keep) delete S.qMsg['']; }
-      else { S.queue = null; S.queueState = r.code === 'NOT_ALLOWED' ? '' : 'net'; }
+      else if (r.success) {
+        S.queue = { items: Array.isArray(r.items) ? r.items : [], stale: !!r.stale };
+        if (S.qAll && qKey(qEasy()) !== qKey(S.qAll)) { S.qAll = null; S.qMsg[''] = { ok: false, keep: true, text: 'הרשימה התעדכנה. לעבור עליה שוב לפני שמאשרים.' }; }   // another list is on the screen now
+        S.queueState = 'ok'; if (S.qMsg[''] && !S.qMsg[''].ok && !S.qMsg[''].keep) delete S.qMsg['']; }
+      else { S.queue = null; S.qAll = null; S.queueState = r.code === 'NOT_ALLOWED' ? '' : 'net'; }
       var a = typeof document !== 'undefined' && document.activeElement;
       if (!(a && a.id === 'mmQ')) drawQueue();
     });
   }
   /** The requests that go together: not the approver's own, and nothing is recorded on their hours (stop; a server that does not say it has no button). */
-  function qEasy() { return S.queue ? S.queue.items.filter(function (f) { return f.state === 'open' && !f.own && f.stop === false; }) : []; }
+  function qEasy() { return S.queue ? S.queue.items.filter(function (f) { return f.state === 'open' && !f.own && f.stop === false && typeof f.print === 'string'; }) : []; }
+  function qKey(L) { return (L || []).map(function (f) { return f.fix + '|' + f.print; }).join('\n'); }
   function qDecideAll() {
-    var L = qEasy().map(function (f) { return { month: f.month, fix: f.fix }; }), key = 'all|' + L.map(function (x) { return x.fix; }).join('|');
-    if (S.qBusy || !L.length) return;
+    var shown = S.qAll;
+    if (S.qBusy || !shown || !shown.length) return;
+    var L = shown.map(function (f) { return { month: f.month, fix: f.fix, print: f.print }; }), key = 'all|' + qKey(shown);
     if (!S.qTap || S.qTap.key !== key) S.qTap = { key: key, tap: tapId() };
     S.queueSeq = (S.queueSeq || 0) + 1;
     S.qBusy = '*'; S.qMsg = {}; drawQueue();
@@ -602,9 +610,12 @@
       if (dead(r)) return;
       S.qBusy = '';
       if (r.success) {
-        var n = num(r.done), left = Array.isArray(r.left) ? r.left.length : 0;
-        S.qTap = null; S.qAll = false;
-        S.qMsg[''] = { ok: r.clock !== 'fail', keep: r.clock === 'fail', text: (n === 1 ? 'תיקון אחד אושר.' : n + ' תיקונים אושרו.') + (left ? ' ' + (left === 1 ? 'אחד נשאר' : left + ' נשארו') + ' לבדיקה.' : '') + (r.clock === 'fail' ? ' השעון שבאפליקציה לא התעדכן בכולם, צריך לתקן אותו ב"ניהול".' : '') };
+        var n = num(r.done), left = (Array.isArray(r.left) ? r.left : []).map(function (x) {
+          var f = shown.filter(function (y) { return y.fix === x.fix; })[0];
+          return (f ? f.name + ', ' + dayName(f.date) + ': ' : '') + str(x.text);
+        });
+        S.qTap = null; S.qAll = null;
+        S.qMsg[''] = { ok: r.clock !== 'fail' && !!n, keep: r.clock === 'fail', left: left, text: (!n ? 'לא אושר אף תיקון.' : n === 1 ? 'תיקון אחד אושר.' : n + ' תיקונים אושרו.') + (r.clock === 'fail' ? ' השעון שבאפליקציה לא התעדכן בכולם, צריך לתקן אותו ב"ניהול".' : '') };
         return loadQueue();
       }
       S.qMsg[''] = { ok: false, keep: true, text: r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב.' : r.code === 'BUSY' ? T.BUSY : T.FAIL };
@@ -637,7 +648,7 @@
     if (!t || t.disabled || S.qBusy) return;
     var a = t.getAttribute('data-act'), fix = str(t.getAttribute('data-fix')), note = str(S.qNote[fix]).replace(/^\s+|\s+$/g, '');
     if (a === 'qReload') { S.qMsg = {}; loadQueue(); }
-    else if (a === 'qAll' || a === 'qAllNo') { S.qAll = a === 'qAll'; drawQueue(); }
+    else if (a === 'qAll' || a === 'qAllNo') { S.qAll = a === 'qAll' ? qEasy().slice() : null; S.qOpen = ''; S.qMsg = {}; drawQueue(); }
     else if (a === 'qAllGo') qDecideAll();
     else if (a === 'qOk') qDecide(fix, 'ok', '');
     else if (a === 'qNo') { S.qOpen = fix; S.qMsg = {}; drawQueue(); }

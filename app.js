@@ -5905,6 +5905,8 @@ var mgrClkWriteErr = '';     // the last failed write (the server's words), said
 var mgrClkSeq = 0;           // only the latest read is drawn
 var mgrClkLoaded = false;    // the fold asked once since the login: opening it again does not ask again (↻ does)
 var mgrClkBusy = '';         // the tag of the write on its way ('' = none): its button shows the hourglass, every write button is disabled
+var mgrClkAll = null;        // "approve all" is open: the requests as they were on the screen when it opened. These are shown in it and these are sent
+var mgrClkLeft = [];         // what the last "approve all" did not approve, and why
 var mgrClkInline = null;     // the form open in the fold: {kind: 'close'|'reject', id}
 var mgrClkCtx = null;        // the open sheet: {mode: 'person', empId, name, ym} or {mode: 'people'}
 var mgrClkP = null;          // the last mgrClockPerson answer of the open sheet
@@ -5926,7 +5928,7 @@ mgrClkDraft = mgrClkDraftNew();
 /** Login / logout: the screen, the sheet and the fold belong to the previous user. The fold is closed, so the next open asks again. */
 function mgrClockReset() {
   mgrClk = null; mgrClkState = ''; mgrClkErr = ''; mgrClkWriteErr = ''; mgrClkSeq++; mgrClkLoaded = false; mgrClkBusy = '';
-  mgrClkInline = null; mgrClkCtx = null; mgrClkP = null; mgrClkPState = ''; mgrClkPErr = ''; mgrClkPSeq++; mgrClkForm = null;
+  mgrClkInline = null; mgrClkAll = null; mgrClkLeft = []; mgrClkCtx = null; mgrClkP = null; mgrClkPState = ''; mgrClkPErr = ''; mgrClkPSeq++; mgrClkForm = null;
   mgrClkDraft = mgrClkDraftNew(); mgrClkTap = null;
   var fold = document.getElementById('mgrDetClock');
   if (fold) fold.open = false;   // closed: the next manager's first open asks again
@@ -5950,6 +5952,10 @@ function loadMgrClock() {
     if (gen !== loginGen || seq !== mgrClkSeq) return;   // logged out meanwhile (shared phone), or a newer answer is coming
     if (r && r.success) {
       mgrClk = r; mgrClkState = ''; mgrClkErr = '';
+      if (mgrClkAll && mgrClkEasy().map(mgrClkKey).join('\n') !== mgrClkAll.map(mgrClkKey).join('\n')) {   // another list is on the screen now: nobody approves it with the old question
+        mgrClkAll = null;
+        showToast('הרשימה התעדכנה. לעבור עליה שוב לפני שמאשרים.', 'error');
+      }
       if (mgrClkWriteErr === MGR_CLK_NO_ANSWER) mgrClkWriteErr = '';   // the screen after a write with no answer is the truth now
     } else if (r && r.transport && mgrClk) {   // no answer: what is on screen stays, and says so
       mgrClkState = 'error'; mgrClkErr = 'לא התקבלה תשובה מהשרת — מוצג מה שנטען קודם. ↻ לנסות שוב.';
@@ -6056,15 +6062,11 @@ function renderMgrClock() {
   var reqs = clockList(d.requests), s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + reqs.length + ')', 'mgr-clk-reqs');
   if (!reqs.length) s3.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין בקשות ✓'));
   reqs.forEach(function (q) { s3.appendChild(mgrClkReqEl(q)); });
-  var easy = reqs.filter(function (q) { return q.stop === false && q.own !== true; });   // stop: this server says what is recorded already on the hours of each request
-  if (easy.length > 1 && mgrCanEdit()) {
-    var rest = reqs.filter(function (q) { return q.stop && q.own !== true; }).length;
-    var allB = mgrClkBtn('btn mgr-clk-all', 'לאשר הכול (' + easy.length + ')', 'all', function () {
-      openAppModal('לאשר ' + easy.length + ' בקשות?', 'הבקשות יאושרו בשמך.' + (rest ? '\n' + (rest === 1 ? 'בקשה אחת נשארת לבדיקה בנפרד.' : rest + ' בקשות נשארות לבדיקה בנפרד.') : ''), false, 'לאשר הכול', function () {
-        mgrClkRun('all', 'mgrClockDecideAll', { reqIds: easy.map(function (q) { return String(q.reqId); }) }, 'אושר ✓');
-      });
-    });
-    s3.appendChild(allB);
+  mgrClkAllEl(s3, reqs);
+  if (mgrClkLeft.length) {
+    var lf = mgrEl('div', 'mgr-note mgr-clk-left', 'לא אושרו:');
+    mgrClkLeft.forEach(function (x) { lf.appendChild(mgrEl('div', '', [x.name, x.day].filter(Boolean).map(esc).join(', ') + ': ' + esc(x.text))); });
+    s3.appendChild(lf);
   }
 
   if (d.month && typeof d.month === 'object') box.appendChild(mgrClkMonthEl(d.month, '📊 החודש'));
@@ -6153,7 +6155,37 @@ function mgrClkReqEl(q) {
   return w;
 }
 
+/** The requests that go together: not the manager's own, and nothing is recorded on their hours (stop; a server that does not say it gives no print, and there is no button). */
+function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.stop === false && q.own !== true && typeof q.print === 'string'; }); }
+function mgrClkKey(q) { return String(q.reqId) + '|' + q.print; }
+/** One request in one line: who, the day, from-to, the hours, the reason. */
+function mgrClkShort(q) {
+  var a = q.after || {};
+  return '<b>' + esc(q.name) + '</b> · ' + esc(CLOCK_KIND_LABEL[q.kind] || q.kind) + (a.start || a.end || a.label ? ' · ' + mgrClkSide(a) : '') + (Number(q.hours) > 0 ? ' · <b><bdi>' + clockNum(q.hours) + '</bdi></b> שעות' : '') + (mgrFold(q.reason) ? '<br>' + esc(q.reason) : '');
+}
+/** "Approve all": the button under the list, and then the question with exactly what will be approved. */
+function mgrClkAllEl(box, reqs) {
+  var easy = mgrClkEasy();
+  if (!mgrCanEdit() || (!mgrClkAll && easy.length < 2)) return;
+  if (!mgrClkAll) {
+    box.appendChild(mgrClkBtn('btn mgr-clk-all', 'לאשר הכול (' + easy.length + ')', '', function () { mgrClkAll = mgrClkEasy().slice(); mgrClkInline = null; mgrClkLeft = []; renderMgrClock(); }));
+    return;
+  }
+  var shown = mgrClkAll, w = mgrEl('div', 'mgr-clk-row mgr-clk-allq'), rest = reqs.filter(function (q) { return q.stop && q.own !== true; }).length;
+  w.appendChild(mgrEl('div', 'mgr-sub', 'לאשר ' + shown.length + ' בקשות?'));
+  shown.forEach(function (q) { w.appendChild(mgrEl('div', 'mgr-line', mgrClkShort(q))); });
+  w.appendChild(mgrEl('div', 'mgr-legend', 'הבקשות יאושרו בשמך.' + (rest ? ' ' + (rest === 1 ? 'בקשה אחת נשארת לבדיקה בנפרד.' : rest + ' בקשות נשארות לבדיקה בנפרד.') : '')));
+  var acts = mgrEl('div', 'mgr-acts');
+  acts.appendChild(mgrClkBtn('btn btn-sm mgr-clk-all-go', 'כן, לאשר', 'all', function () {
+    mgrClkRun('all', 'mgrClockDecideAll', { items: shown.map(function (q) { return { reqId: String(q.reqId), print: q.print }; }) }, 'אושר ✓');
+  }));
+  acts.appendChild(mgrClkBtn('btn btn-sm btn-secondary mgr-clk-cancel', 'ביטול', '', function () { mgrClkAll = null; renderMgrClock(); }));
+  w.appendChild(acts);
+  box.appendChild(w);
+}
+
 function mgrClkInlineOpen(kind, id) {
+  mgrClkAll = null;
   mgrClkInline = { kind: kind, id: id };
   mgrClkDraft.inline = { time: '', reason: '' };
   mgrClkWriteErr = '';
@@ -6421,6 +6453,11 @@ function mgrClkRun(tag, action, body, okText) {
     if (gen !== loginGen) return;   // logged out meanwhile (shared phone)
     mgrClkBusy = '';
     if (r && r.success) {
+      mgrClkLeft = clockList(r.left).map(function (x) {
+        var q = (mgrClkAll || []).filter(function (y) { return y.reqId === x.reqId; })[0];
+        return { name: q ? q.name : '', day: q && q.after ? clockDM(q.after.start || q.after.end) : '', text: String(x.text || '') };
+      });
+      mgrClkAll = null;
       mgrClkTap = null; mgrClkInline = null; mgrClkForm = null; mgrClkDraft = mgrClkDraftNew();
       showToast(r.message || okText, 'success');
     } else if (r && r.transport) {
