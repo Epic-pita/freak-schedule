@@ -71,6 +71,16 @@ var TAB_ASKED = '';
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
+/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?fault=push": the report of a fault from the page of the phone's alerts. */
+var TASKS_ASKED = '';
+(function readTasks() {
+  try {
+    var q = new URLSearchParams(window.location.search), list = q.get('list'), fault = q.get('fault');
+    if (!list && !fault) return;
+    if (/^(opening|closing|late)$/.test(list) || fault === 'push') { TASKS_ASKED = list || 'fault'; openAgain(list ? '?list=' + list : '?fault=push'); }
+    window.history.replaceState(null, '', './');
+  } catch (e) {}
+})();
 /** One tap from an alert to the report of that session: the guides' tab, on it. False: this person has no guides' tab here. */
 function openGuideReport(gid, week) {
   var nav = document.getElementById('navGuides');
@@ -516,6 +526,7 @@ function performLogin(empId, me) {
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
   if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') switchTab(tab); }
   if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
+  if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask === 'fault') tskReportOpen('S-WS', 'התראות לטלפון'); else tskOpenList(ask); }
 }
 
 /** The guides' tab (21/12, guides.js): only for a person the server marks, entered with a personal key, once the groups are connected (init: guides). */
@@ -1979,6 +1990,8 @@ function renderMgrBuildSheet() {
   var pl = bs.pl;
   var head = mgrEl('div', 'mgr-bs-head');
   head.appendChild(mgrEl('b', 'mgr-bs-titlet', 'אירועי השבוע · ' + esc(mgrBsDates(bs))));
+  var fb = mgrEl('button', 'top-report'); fb.type = 'button'; fb.textContent = 'דיווח תקלה'; fb.onclick = function () { tskReportOpen(); };   // this sheet covers the top bar
+  head.appendChild(fb);
   var xb = mgrEl('button', 'mgr-x mgr-bs-x'); xb.type = 'button'; xb.textContent = '✕'; xb.setAttribute('aria-label', 'סגור'); xb.onclick = closeMgrBuildSheet;
   head.appendChild(xb);
   box.appendChild(head);

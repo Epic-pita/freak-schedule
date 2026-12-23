@@ -577,6 +577,19 @@
     .tsk-card.use a.btn { display: inline-flex; width: auto; min-height: 44px; padding: 6px 14px; margin: 6px 0 0; text-decoration: none; }
     .tsk-report textarea { width: 100%; min-height: 96px; box-sizing: border-box; font-size: 16px; }
     .tsk-report select { width: 100%; min-height: 44px; font-size: 16px; }
+    .tsk-report .btn { width: 100%; min-height: 48px; margin-top: 10px; }
+    .tsk-report .tsp-row .btn { width: auto; min-height: 44px; margin: 0; }
+    .tsk-report .mgr-x { width: 44px; height: 44px; }
+    .tsk-report label { display: block; margin: 12px 0 4px; }
+    .tsk-report-b { width: 100%; min-height: 48px; margin: 8px 0; }
+    .tsk-rep { border-top: 1px solid var(--border); padding: 8px 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+    .tsk-rep.done b { color: var(--success); }
+    .tsk-all { width: 100%; min-height: 48px; margin: 10px 0; }
+    #tskReportSheet { z-index: 990; }   /* over the full sheet of the week's events (950), under the app's own question (1000) */
+    /* APP-59: the button of a fault, in the top bar of every screen */
+    .top-report { flex: none; width: 64px; min-height: 44px; padding: 2px 4px; margin-inline-end: 8px; border-radius: 10px; border: 1px solid var(--warning); background: var(--card-bg); color: var(--warning);
+      font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; cursor: pointer; }
+    #userHeaderPill { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tsk-use-done { font-size: 13px; color: #86efac; line-height: 1.6; word-break: break-word; }
     .tsk-card.notdone { border-color: #b45309; }
     .tsk-card.pend { border-style: dashed; }
@@ -798,6 +811,7 @@
   <header>
     <div class="brand-title">FREAK TLV</div>
     <div id="userHeaderPill" class="user-pill"></div>
+    <button id="btnReport" class="top-report" type="button" onclick="tskReportOpen()" style="display:none">דיווח תקלה</button>
   </header>
 
   <!-- SCREEN 1: LOGIN -->
@@ -871,6 +885,7 @@
         <div id="tskFixes"></div>
         <div id="tskUse"></div>
         <div id="tskMine"></div>
+        <div id="tskLate"></div>
         <div id="tskOpening"></div>
         <div id="tskClosing"></div>
         <div id="tskAdd"></div>
@@ -1008,6 +1023,8 @@
       <button id="btnLogout" class="btn btn-secondary" type="button" onclick="doLogout()">החלף משתמש / התנתק</button>
       <p style="margin:14px 0 4px;text-align:center;font-size:14px"><a href="./quickstart.html" style="color:var(--info)">📖 התחלה מהירה</a> · <a href="./guide.html" style="color:var(--info)">המדריך המלא</a></p>
     </div>
+
+    <div id="tskReportSheet" class="mgr-picker" role="dialog" aria-modal="true" aria-labelledby="tskReportT"></div>
 
     <!-- BOTTOM NAVIGATION -->
     <nav class="nav-tabs">

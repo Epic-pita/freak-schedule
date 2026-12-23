@@ -84,7 +84,7 @@ function alrDrop(tapId) {
 
 /* ---- "ראיתי" ---- */
 function alrSeen(id) {
-  if (!alrOn() || !alrList.some(function (a) { return a.id === id && a.mine === 'must' && !a.report; })) return;
+  if (!alrOn() || !alrList.some(function (a) { return a.id === id && a.mine === 'must' && !a.report && !a.list; })) return;
   if (alrQueue().some(function (x) { return x.id === id; })) return;   // the first tap is already on its way
   var a = alrList.filter(function (x) { return x.id === id; })[0];
   alrPut({ tapId: clockTapId(), id: id, title: alrStr(a.title).slice(0, 140), deviceAt: clockNowText(), nextAt: 0, why: '' });
@@ -159,6 +159,9 @@ function alrTake(res) {
   if (fresh) try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}
 }
 
+/** Something was finished on another tab: the alerts are read now, also over a read that left before it. */
+function alrAgain() { alrSeq++; alrReading = false; alrLoad(); }
+
 /* ---- the strip ---- */
 /** The guide's missing reports now: the alert as it should be shown, or null when everything was reported meanwhile. */
 function alrDuty(a) {
@@ -191,6 +194,7 @@ function alrRow(o) {
   else if (o.item) h += alrLine('alr-m', !busy && o.item.why === 'net' ? 'אין קליטה. האישור יישלח לבד כשהקליטה תחזור.'
                                       : !busy && o.item.why ? 'האישור עוד לא נרשם. הוא יישלח שוב לבד בעוד דקה.' : 'נשלח…');
   else if (o.a.report) h += '<div class="alr-acts"><button type="button" data-alr="report" data-id="' + esc(o.a.id) + '">לדווח</button></div>';
+  else if (o.a.list) h += '<div class="alr-acts"><button type="button" data-alr="list" data-id="' + esc(o.a.id) + '">לרשימה</button></div>';   // APP-59
   else {
     h += '<div class="alr-acts"><button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
          (ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
@@ -204,6 +208,7 @@ function alrRender() {
   if (alrOn()) {
     var q = alrQueue();
     alrList.forEach(function (a) {
+      if (a.list && typeof olnShows === 'function' && olnShows('list')) return;   // the line at the top says it already
       if (a.report && ((typeof olnShows === 'function' && olnShows('report')) || !(a = alrDuty(a)))) return;   // the line at the top says it already (oneline.js)
       var it = q.filter(function (x) { return x.id === a.id; })[0], done = Number(alrDone[a.id]) > now;
       if (a.mine === 'must' || done) rows.push({ a: a, title: a.title, item: a.mine === 'must' ? it : null, done: done && a.mine !== 'must' });
@@ -230,7 +235,7 @@ function alrRender() {
 /** "התראות של היום": what is not on the strip now, for a manager; and the line to the alerts of a closed app, for everyone, once that page exists. */
 function alrFoldHtml(shown) {
   var mgr = alrNotes.length > 0 || alrList.some(function (a) { return !!a.team; });
-  var rest = mgr ? alrList.filter(function (a) { return !shown[a.id] && !a.report; }) : [];
+  var rest = mgr ? alrList.filter(function (a) { return !shown[a.id] && !a.report && !a.list; }) : [];
   if (!rest.length && !(mgr && alrNotes.length) && !ALR_PUSH_PAGE) return '';
   return '<details class="alr-fold"' + (alrFold ? ' open' : '') + '><summary>התראות של היום' + (rest.length ? ' · ' + rest.length : '') + '</summary>' +
     rest.map(function (a) {
@@ -268,6 +273,7 @@ function alrBox() {
     var what = b.getAttribute('data-alr'), id = b.getAttribute('data-id');
     if (what === 'seen') alrSeen(id);
     else if (what === 'report') alrReport(id);
+    else if (what === 'list') alrList.forEach(function (a) { if (a.id === id && a.list && typeof tskOpenList === 'function') tskOpenList(alrStr(a.list.key)); });
     else if (what === 'ok') alrOk(id);
     else if (typeof window.openScheduleHelp === 'function') window.openScheduleHelp('alerts');
   });
