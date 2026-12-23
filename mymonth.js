@@ -635,9 +635,10 @@
     if (S.yearState !== 'ok' || !S.year) return '<div class="mm-msg no">' + (S.yearState === 'net' ? 'אין חיבור.' : 'השעות של השנה לא נקראו.') + '</div>' + again;
     var ys = Array.isArray(S.year.years) ? S.year.years : [], y = ys[S.yearAt] || ys[0];
     if (!y) return '<div class="mm-msg no">השעות של השנה לא נקראו.</div>' + again;
-    var h = '<div class="mgr-sub clock-month-h">השעות שלי ב-<bdi>' + esc(y.year) + '</bdi> · סה״כ <b><bdi>' + n2(y.total) + '</bdi></b> שעות</div>';
+    var ms = Array.isArray(y.months) ? y.months : [], lost = ms.some(function (m) { return m.total === null; }), read = ms.some(function (m) { return m.total !== null; });
+    var h = '<div class="mgr-sub clock-month-h">השעות שלי ב-<bdi>' + esc(y.year) + '</bdi>' + (read ? ' · סה״כ <b><bdi>' + n2(y.total) + '</bdi></b> שעות' + (lost ? ' בלי החודשים שלא נקראו' : '') : '') + '</div>';
     if (ys.length > 1) h += '<div class="mm-years">' + ys.map(function (x, i) { return '<button type="button" class="btn btn-sm ' + (x === y ? 'btn-primary' : 'btn-secondary') + '" aria-pressed="' + (x === y) + '" data-act="yearAt" data-v="' + i + '">' + esc(x.year) + '</button>'; }).join('') + '</div>';
-    var rows = (Array.isArray(y.months) ? y.months : []).filter(function (m) { return m.total === null || m.total > 0 || m.waiting > 0; });
+    var rows = ms.filter(function (m) { return m.total === null || m.total > 0 || m.waiting > 0; });
     if (!rows.length) return h + '<div class="mm-small">אין שעות רשומות בשנה הזאת.</div>';
     h += '<table class="mgr-staff-hrs clock-groups">' + rows.map(function (m) {
       return '<tr><td>' + esc(MONTHS[+str(m.ym).slice(5) - 1] || m.ym) + '</td><td>' + (m.total === null ? 'לא נקרא' : '<bdi>' + n2(m.total) + '</bdi>') + (m.waiting > 0 ? '<br><span class="mm-small">עוד <bdi>' + n2(m.waiting) + '</bdi> שעות מחכות לאישור</span>' : '') + '</td></tr>';
