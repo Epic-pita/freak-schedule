@@ -154,11 +154,11 @@
       var k = keyOf(p.date, p.tin, p.tout), n = seen[k] = (seen[k] || 0) + 1;                 // the till may hold the same shift twice: each has its own row
       return { key: n > 1 ? k + '#' + n : k, p: p, date: p.date, at: p.date + pad(p.tin), fix: fixes().filter(function (f) { return n === 1 && keyOf(f.date, f.oldIn, f.oldOut) === k; })[0] || null };
     });
-    fixes().forEach(function (f) { if (!seen[keyOf(f.date, f.oldIn, f.oldOut)]) list.push({ key: 'fix:' + f.fix, p: null, date: f.date, at: f.date + f.tin, fix: f }); });
+    fixes().forEach(function (f) { if (f.state !== 'app' && !seen[keyOf(f.date, f.oldIn, f.oldOut)]) list.push({ key: 'fix:' + f.fix, p: null, date: f.date, at: f.date + f.tin, fix: f }); });
     return list.sort(function (a, b) { return a.at < b.at ? 1 : (a.at > b.at ? -1 : 0); });
   }
   function shiftOf(key) { return shifts().filter(function (x) { return x.key === key; })[0] || null; }
-  var FIX_CHIP = { open: ['warn', 'מחכה למנהל'], till: ['ok', 'התיקון אושר'], no: ['no', 'לא אושר'], closed: ['', 'המנהל סגר'] };
+  var FIX_CHIP = { open: ['warn', 'מחכה למנהל'], till: ['ok', 'התיקון אושר'], app: ['ok', 'אושר באפליקציה'], no: ['no', 'לא אושר'], closed: ['', 'המנהל סגר'] };
   var WHY = ['שכחתי להחתים כניסה', 'שכחתי להחתים יציאה', 'נשארתי יותר'];
   /** The hours of the open panel in words: "7.5 שעות במקום 7". */
   function calc() {
@@ -219,7 +219,7 @@
   /** The till, the app and the groups' log, each one apart. */
   function totals(sh) {
     var R = rdy(), box = function (name, n, more) { return '<div><span>' + name + '</span><b>' + esc(hrs(n)) + '</b><i>' + more + '</i></div>'; };
-    return '<div class="mm-tot">' + box('בקופה', sh.hours, 'שעות') + (R.lines.length ? box('באפליקציה', R.hours, R.waiting ? 'ועוד ' + esc(hrs(R.waiting)) + ' מחכות לך' : 'שעות') : '') +
+    return '<div class="mm-tot">' + box('בקופה', sh.hours, 'שעות') + (R.lines.length || R.hours ? box('באפליקציה', R.hours, R.waiting ? 'ועוד ' + esc(hrs(R.waiting)) + ' מחכות לך' : 'שעות') : '') +
       (sh.isGuide && sh.dnd ? box('בחוגים', sh.dnd.hours, R.dup ? esc(hrs(R.dup)) + ' נראות כפולות' : 'שעות') : '') + '</div>';
   }
   /** The panel under a line whose hours are not right: the right hours go to the manager as a correction; or the shift is not to be counted at all. */
@@ -247,9 +247,12 @@
   }
   /** What the worker already answered, each with a way back. */
   function answered() {
-    var L = rdy().lines.filter(function (l) { return l.state === 'ok' || l.state === 'no'; }), h = '';
-    if (!L.length) return '';
-    h = '<div class="mm-sub">מהשעון שבאפליקציה</div><div class="mm-days">';
+    var L = rdy().lines.filter(function (l) { return l.state === 'ok' || l.state === 'no'; }), F = fixes().filter(function (f) { return f.state === 'app'; }), h = '';
+    if (!L.length && !F.length) return '';
+    h = '<div class="mm-sub">באפליקציה</div><div class="mm-days">';
+    F.forEach(function (f) {      // a shift that was added and approved: it ends here and is not typed in Caspit
+      h += '<div class="mm-day"><span class="mm-d">' + esc(dayName(f.date)) + '</span><span class="mm-t">' + range(f.tin, f.tout) + '</span><b>' + (f.moved ? '' : esc(hrs(f.hours))) + '</b><i class="mm-mk ok">' + FIX_CHIP.app[1] + '</i>' + (f.moved ? '<i class="mm-mk">נספרת בקופה</i>' : '') + '</div>';
+    });
     L.forEach(function (l) {
       var on = openId(l.id);
       h += '<button type="button" class="mm-day' + (on ? ' on' : '') + '" data-act="rdyFix" data-id="' + esc(l.id) + '" aria-expanded="' + on + '"><span class="mm-d">' + esc(dayName(l.date)) + '</span><span class="mm-t">' + range(l.tin, l.tout) + '</span><b>' + (l.state === 'ok' ? esc(hrs(l.hours)) : '') + '</b>' +
@@ -660,7 +663,7 @@
     if (inApp(p)) h += '<div class="mm-tot">' + '<div><span>בקופה</span><b>' + esc(hrs(p.hours)) + '</b></div><div><span>באפליקציה</span><b>' + esc(hrs(A.hours)) + '</b></div>' + (p.isGuide && p.dnd ? '<div><span>בחוגים</span><b>' + esc(hrs(p.dnd.hours)) + '</b></div>' : '') + '</div>';
     ok.forEach(function (l) {
       h += '<div class="mm-own"><b>' + esc(dayName(l.date)) + '</b> ' + hoursOf(l) + '.' + (l.was ? ' בקופה: ' + hoursOf(l.was) + '.' : ' לא רשום בקופה.') +
-           '<br><span class="mm-from">מהשעון שבאפליקציה' + (l.by ? ', עם תיקון של העובד' : '') + '. העובד אישר.</span></div>';
+           '<br><span class="mm-from">' + (l.by === 'boss' ? 'העובד ביקש להוסיף. מנהל אישר.' : 'מהשעון שבאפליקציה' + (l.by ? ', עם תיקון של העובד' : '') + '. העובד אישר.') + '</span></div>';
     });
     if (A.open) h += '<div class="mm-small">' + (A.open === 1 ? 'משמרת אחת מוכנה ומחכה' : A.open + ' משמרות מוכנות ומחכות') + ' לתשובה של העובד.</div>';
     odd.forEach(function (l) { h += '<div class="mm-small">לבדיקה, ' + esc(dayName(l.date)) + ': ' + esc(l.why) + '</div>'; });
@@ -678,7 +681,7 @@
     if (!people.length) return '<div class="mm-line">אין שעות לאישור ב' + esc(mn) + '.</div>' + swap(L, 'mgrMonth');
     var early = L.decide === false, wrong = function (p) { return (p.state || {}).overall === 'disputed' ? 0 : 1; };
     people = people.map(function (p, i) { return [p, i]; }).sort(function (a, b) { return wrong(a[0]) - wrong(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });   // who wrote that something is wrong comes first
-    if (early) h += '<div class="mm-line"><b>' + esc(mn) + ' עד עכשיו.</b> כתבו שמשהו לא נכון: ' + people.filter(function (p) { return !wrong(p); }).length + '.</div>' + (people.some(function (p) { return p.fixing; }) ? '<div class="mm-line">תיקוני שעות פתוחים: ' + people.filter(function (p) { return p.fixing; }).length + '. הם בלשונית "משימות".</div>' : '') + '<div class="mm-small">מאשרים מ-' + esc(dm(L.until)) + '. תיקון של שעות עושים בכספית.</div>';
+    if (early) h += '<div class="mm-line"><b>' + esc(mn) + ' עד עכשיו.</b> כתבו שמשהו לא נכון: ' + people.filter(function (p) { return !wrong(p); }).length + '.</div>' + (people.some(function (p) { return p.fixing; }) ? '<div class="mm-line">תיקוני שעות פתוחים: ' + people.filter(function (p) { return p.fixing; }).length + '. הם בלשונית "משימות".</div>' : '') + '<div class="mm-small">מאשרים מ-' + esc(dm(L.until)) + '. משמרת שרשומה בקופה מתקנים בכספית.</div>';
     else h += '<div class="mm-line"><b>' + esc(mn) + ': אושרו ' + esc(num(c.done)) + ' מתוך ' + esc(num(c.all)) + '.</b> ' + esc(num(c.self)) + ' עובדים אישרו בעצמם.</div>';
     h += swap(L, 'mgrMonth');
     var bulk = early ? [] : bulkItems();
