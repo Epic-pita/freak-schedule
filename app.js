@@ -494,9 +494,12 @@ function myMonthMount() {
   var M = window.FreakMyMonth, $ = function (id) { return KEY ? document.getElementById(id) : null; };
   if (!M) return;
   M.reset();
-  M.mount($('myMonthRoot'), { api: api, docs: $('myDocsRoot'), onFixes: function () { if (typeof tskBadge === 'function') tskBadge(); }, tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
+  M.mount($('myMonthRoot'), { api: api, isManager: function () { return AppState.isManager; },
+    toFixes: function () { switchTab('tabTasks'); var el = document.getElementById('tskFixes'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); },
+    docs: $('myDocsRoot'), onFixes: function () { if (typeof tskBadge === 'function') tskBadge(); }, tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
   M.mountManager($('mgrHoursOk'));
   M.mountFixes($('tskFixes'));
+  M.mountLead($('mgrFixLead'));
 }
 
 function doLogout(sure) {

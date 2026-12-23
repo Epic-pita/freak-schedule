@@ -325,6 +325,7 @@ function tasksPoll() {
   try { if (document.visibilityState === 'hidden') return; } catch (e) {}
   var tabEl = tskEl('tabTasks');
   if (!tabEl || tabEl.style.display === 'none') return;   // only while the tasks tab is the one in view
+  if (window.FreakMyMonth) window.FreakMyMonth.openFixes();   // the corrections of hours are read again with the tasks (23/12)
   if (tskState === 'loading' || tskSending) return;
   var seq = ++tskSeq, gen = loginGen;
   api('tasksMe').then(function (res) {
@@ -366,6 +367,8 @@ function tskSoundToggle() {
 }
 /** Right after a login: the screen is read in the background (the badge on the tab). */
 function tasksPrefetch() { tasksLoad(); }
+/** The round button at the top of the tab: the tasks and the corrections of hours. */
+function tasksReload() { tasksLoad(); if (window.FreakMyMonth) window.FreakMyMonth.openFixes(); }
 function tasksLoad() {
   var seq = ++tskSeq, gen = loginGen;
   tskState = 'loading';
@@ -587,7 +590,7 @@ function tasksRender() {
   var d = tskData;
   // the head: the day, the roles, today's events, the sources not read, the last words
   var h = '<div class="tsk-h"><span>📋 ' + esc(d ? d.todayLabel : 'משימות') + '</span>' +
-          '<button class="btn btn-action tsk-reload" type="button" onclick="tasksLoad()" aria-label="רענון">' + (tskState === 'loading' ? '⏳' : '↻') + '</button></div>';
+          '<button class="btn btn-action tsk-reload" type="button" onclick="tasksReload()" aria-label="רענון">' + (tskState === 'loading' ? '⏳' : '↻') + '</button></div>';
   if (!d) {
     h += tskState === 'error' ? '<div class="tsk-err">' + esc(tskErr) + '</div>' : '<div class="loader">טוען משימות...</div>';
   } else {

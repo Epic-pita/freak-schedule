@@ -121,6 +121,7 @@
     if (els.docs) els.docs.innerHTML = '';
     if (els.mgr) els.mgr.innerHTML = '';
     if (els.fix) els.fix.innerHTML = '';
+    if (els.lead) els.lead.innerHTML = '';
     fold(false);
   }
   function refuseAll() {
@@ -294,7 +295,7 @@
 
   /* ---------- screen 1: reading and answering ---------- */
   function loadMine(quiet) {
-    if (!quiet) { S.mineState = 'load'; drawCard(); }
+    if (!quiet) { S.mineState = 'load'; drawCard(); if (!S.mine) drawQueue(); }
     return ask('hoursOkMine', S.month ? { month: S.month } : {}).then(function (r) {
       if (dead(r)) return null;
       if (r.lost) { if (!S.mine || !quiet) S.mineState = 'net'; }
@@ -302,7 +303,7 @@
       else if ((S.noting || S.busy || S.fix) && S.mine && (r.month !== S.mine.month || !r.open || !r.shown)) S.mineState = 'ok';   // a person who is writing stays on the month the words are about
       else if (!r.open && S.month) { S.month = ''; return loadMine(quiet); }   // the month that was chosen closed while the page was open
       else { S.mine = r; S.mineState = 'ok'; }
-      if (r.success && r.approver) loadQueue();
+      if (r.success && r.approver) loadQueue(); else if (!S.queue) { if (!S.mine && r.lost) S.queueState = host && typeof host.isManager === 'function' && host.isManager() ? 'net' : ''; drawQueue(); }
       if (!(quiet && (S.noting || S.busy || S.fix))) drawCard();     // a quiet re-read never takes the field from a person who is typing
       return r;
     });
@@ -406,6 +407,7 @@
   }
   function queueView() {
     var Q = S.queue, h = '';
+    if (!Q && queueLoading()) return '<div class="card mm-card"><div class="mm-h"><b>תיקוני שעות</b></div><div class="mm-line" role="status">בודקים אם יש בקשות…</div></div>';
     if (!Q) return S.queueState === 'net' ? '<div class="card mm-card"><div class="mm-h"><b>תיקוני שעות</b></div><div class="mm-msg no">' + T.NET + '</div><button type="button" class="btn btn-secondary btn-sm" data-act="qReload">לנסות שוב</button></div>' : '';
     var ask = Q.items.filter(function (f) { return f.state === 'open'; }), till = Q.items.filter(function (f) { return f.state === 'till'; }), general = S.qMsg[''];
     if (!Q.items.length && !general) return '';
@@ -431,7 +433,19 @@
     if (Q.stale) h += '<div class="mm-small">השעות מכספית לא נקראו כרגע, אז ייתכן שמשהו כאן כבר תוקן.</div>';
     return h + '</div>';
   }
+  /** The first read takes some seconds: a manager sees that it is under way and does not take the empty place for "no requests". */
+  function queueLoading() {
+    var mgr = S.mine ? !!S.mine.approver : !!(host && typeof host.isManager === 'function' && host.isManager());
+    return mgr && (S.queueState === 'load' || (!S.mine && S.mineState === 'load'));
+  }
+  /** The line on "ניהול" that leads to the list. */
+  function drawLead() {
+    if (!els.lead) return;
+    var n = fixCount();
+    els.lead.innerHTML = !n ? '' : '<div class="card mm-card"><div class="mm-line"><b>' + (n === 1 ? 'תיקון שעות אחד מחכה לך' : n + ' תיקוני שעות מחכים לך') + '</b></div><button type="button" class="btn" data-act="toFixes">לעבור לרשימה</button></div>';
+  }
   function drawQueue() {
+    drawLead();
     if (!els.fix) return;
     els.fix.innerHTML = queueView();
     if (host && typeof host.onFixes === 'function') host.onFixes(fixCount());
@@ -440,8 +454,10 @@
   function fixCount() { return S.queue ? S.queue.items.filter(function (f) { return f.state === 'open' && !f.own; }).length : 0; }
   function loadQueue() {
     if (!els.fix) return Promise.resolve();
+    var seq = S.queueSeq = (S.queueSeq || 0) + 1;
+    if (!S.queue) { S.queueState = 'load'; drawQueue(); }
     return ask('hoursFixList', {}, false, true).then(function (r) {
-      if (dead(r)) return;
+      if (dead(r) || seq !== S.queueSeq) return;      // a newer read, or a decision, was sent meanwhile
       if (r.lost) { S.queueState = 'net'; if (S.queue) S.qMsg[''] = { ok: false, text: 'אין חיבור. ייתכן שהרשימה לא מעודכנת.' }; }
       else if (r.success) { S.queue = { items: Array.isArray(r.items) ? r.items : [], stale: !!r.stale }; S.queueState = 'ok'; if (S.qMsg[''] && !S.qMsg[''].ok) delete S.qMsg['']; }
       else { S.queue = null; S.queueState = r.code === 'NOT_ALLOWED' ? '' : 'net'; }
@@ -454,6 +470,7 @@
     if (!f || S.qBusy) return;
     var key = [fix, verdict, note].join('|');
     if (!S.qTap || S.qTap.key !== key) S.qTap = { key: key, tap: tapId() };
+    S.queueSeq = (S.queueSeq || 0) + 1;               // a read that is under way does not bring the answered request back
     S.qBusy = fix; S.qMsg = {}; drawQueue();
     ask('hoursFixDecide', { month: f.month, fix: fix, verdict: verdict, note: note, tap: S.qTap.tap }, true).then(function (r) {
       if (dead(r)) return;
@@ -480,8 +497,16 @@
   }
   function onQueueInput(e) { var t = e.target; if (t && t.id === 'mmQ') S.qNote[t.getAttribute('data-fix')] = str(t.value); }
   function mountFixes(el) { els.fix = el; if (el && !el._mm) { el._mm = true; el.addEventListener('click', onQueue); el.addEventListener('input', onQueueInput); } }
-  /** The tab "משימות" was opened: an approver's list is read again. */
-  function openFixes() { if (!host || !els.fix) return; changed(); if (S.mine && S.mine.approver) loadQueue(); }
+  function mountLead(el) { els.lead = el; if (el && !el._mm) { el._mm = true; el.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('[data-act]') : null; if (t && host && typeof host.toFixes === 'function') host.toFixes(); }); } }
+  /** The tab "משימות" was opened, or its minute passed: an approver's list is read again. Who the person is was maybe not read yet, or its read failed. */
+  function openFixes() {
+    if (!host || !els.fix) return;
+    changed();
+    if (S.qBusy) return;
+    if (S.mine) { if (S.mine.approver) loadQueue(); }
+    else if (S.mineState !== 'load') loadMine(false);
+    else drawQueue();
+  }
 
   /* ---------- screen 3: reading ---------- */
   function loadDocs() {
@@ -709,6 +734,7 @@
       if (!m || !m.approver) { fold(false); return; }          // the fold stays hidden and hoursOkList is never called
       fold(true);
       loadList();
+      if (!S.qBusy) loadQueue();
     };
     if (S.mine) { go(); return; }
     ask('hoursOkMine').then(function (r) {
@@ -718,5 +744,5 @@
   }
   function reset() { clearAll(); }
 
-  root.FreakMyMonth = { mount: mount, mountManager: mountManager, mountFixes: mountFixes, openFixes: openFixes, fixCount: fixCount, open: open, openManager: openManager, reset: reset };
+  root.FreakMyMonth = { mount: mount, mountManager: mountManager, mountFixes: mountFixes, mountLead: mountLead, openFixes: openFixes, fixCount: fixCount, open: open, openManager: openManager, reset: reset };
 })(typeof window !== 'undefined' ? window : this);
