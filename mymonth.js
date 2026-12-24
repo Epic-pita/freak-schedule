@@ -177,6 +177,9 @@
   /* "על מה?" (APP-70): the list of "לדווח על יום קודם", in one line until it is opened. The day of an added shift decides its events. */
   function whatOn() { return !!(host && host.what && S.fix.date && host.what.list(S.fix.date)); }
   function whatHtml(d) {
+    return '<div id="mmWhatBox">' + whatIn(d) + '</div>';
+  }
+  function whatIn(d) {
     var o = S.fix, W = o.what;
     if (!whatOn()) return '';
     var c = host.what.of(o.date, W.pick);
@@ -962,7 +965,12 @@
     if (id === 'mmNote') S.note = str(t.value);
     if (!f || !S.fix) return;
     S.fix[f] = str(t.value);
-    if (f === 'date') { if (S.fix.what.pick.indexOf('event') === 0 || S.fix.what.pick.indexOf('oneshot') === 0) S.fix.what = { pick: '', note: '', open: false, typed: false }; if (t.value) drawCard(); return; }   // the events are those of one day
+    if (f === 'date') {                                  // the events are those of one day: only that part is drawn again, the field under the finger stays
+      if (/^(event|oneshot):/.test(S.fix.what.pick) && !/^event:other\|/.test(S.fix.what.pick)) S.fix.what = { pick: '', note: '', open: S.fix.what.open, typed: false };
+      var wb = document.getElementById('mmWhatBox');
+      if (wb) { wb.innerHTML = whatIn(''); whatDraw(); }
+      return;
+    }
     var c = f === 'tin' || f === 'tout' ? document.getElementById('mmCalc') : null;
     if (c) c.textContent = calc();                                                    // the fields are not drawn again under the finger
   }
