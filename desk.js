@@ -12,7 +12,7 @@
   var WIDE = window.matchMedia('(min-width: 1000px)');
   var DECOR = /^\s*(?![▶⏹⏸⚠⏳⌛🟢🟡🔴⚪🔵✔❌🔁🚫🛑])\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*|^\s*[＋➕]\s*/u;
   var TAIL = /\s*(?![▶⏹⏸⚠⏳⌛🟢🟡🔴⚪🔵✔❌🔁🚫🛑])\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*$/u;
-  var HOSTS = 'button, a.btn, summary, .mgr-sheet-h b, h2, h3, h4, label, .card > b:first-child, .mgr-sub, .mgr-rowh > b, .mgr-pill, .mgr-legend, .mm-rh, .clock-h, .clock-h > b, .tsk-h, .tsk-sec-h, .trn-h, .hq-body b, .trn-row-t, #userHeaderPill, #mainScreen .container > p:last-child > a';
+  var HOSTS = 'button, a.btn, summary, .mgr-sheet-h b, h2, h3, h4, label, .card > b:first-child, .mgr-sub, .mgr-rowh > b, .mgr-pill, .mgr-legend, .mm-rh, .gd-card > b, .clock-h, .clock-h > b, .tsk-h, .tsk-sec-h, .trn-h, .hq-body b, .trn-row-t, #userHeaderPill, #mainScreen .container > p:last-child > a';
   var NOT = 'script, style, textarea, select, svg, .dk-ic, .dk-em, .wa-capture, .wk-paper';
   var DOT = '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>', TRI = '<path d="M12 4 2.8 19.5h18.4L12 4ZM12 10v4.500M12 17v.1"/>', CLK = '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.300 2"/>';
   var ICONS = {   // sign: [class, drawing in a box of 24]
@@ -37,6 +37,7 @@
     '👤': ['', '<circle cx="12" cy="8" r="3.800"/><path d="M4.800 20a7.200 7.200 0 0 1 14.400 0"/>'], '👥': ['', '<circle cx="9.500" cy="8.500" r="3.300"/><path d="M3.500 19.500a6 6 0 0 1 12 0M15.500 5.400a3.300 3.300 0 0 1 0 6.200M17.500 14.300a6 6 0 0 1 3 5.200"/>'],
     '🏖': ['', '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>'],
     '🔔': ['', '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15L6 16.500ZM10 20.500h4"/>'], '📌': ['', '<path d="M9 3.500h6l-.8 6 3.300 3.500h-11l3.300-3.500L9 3.500ZM12 13v7.500"/>'],
+    '📍': ['', '<path d="M12 21c-4.500-5-6.800-8.300-6.800-11.200a6.800 6.800 0 0 1 13.600 0C18.800 12.700 16.500 16 12 21Z"/><circle cx="12" cy="9.800" r="2.300"/>'],
     '📋': ['', '<rect x="5" y="4.500" width="14" height="16.500" rx="2.500"/><path d="M9 4.500a3 3 0 0 1 6 0M8.700 13.200l2.300 2.300 4.400-4.800"/>'],
     '💡': ['', '<path d="M9 17.500h6M10 20.500h4M8.700 14.500a6 6 0 1 1 6.600 0V17h-6.600v-2.500Z"/>']
   };

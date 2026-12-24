@@ -139,7 +139,8 @@
 /* a computer: the week as a board, a list beside what is open */
 @media (min-width: 1000px) {
   .gm { gap: 16px; }
-  .gm .gm-tabs button { flex: 0 1 auto; min-width: 104px; padding: 8px 16px; }
+  .gm .gm-tabs button { flex: 1 1 0; max-width: 240px; padding: 6px 8px; }
+  .gm .gm-tabs { gap: 8px; }
   .gm-week { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: 1px solid var(--border, #23304c); border-radius: 10px; overflow: hidden; }
   .gm-week > div { padding: 0 8px 10px; border-inline-start: 1px solid var(--border, #23304c); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .gm-week > div:first-child { border-inline-start: 0; }

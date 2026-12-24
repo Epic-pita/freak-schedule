@@ -61,7 +61,8 @@
   .gd:not(.gm, .gd-help) > * { grid-column: 1 / -1; }
   .gd:not(.gm, .gd-help):not(:has(.gd-pl)) > :is(.gd-grp, .gd-card) { grid-column: auto; }
   .gd:not(.gm, .gd-help) > h4 + .gd-grp:not(:has(+ .gd-grp)) { grid-column: 1 / -1; }
-  .gd:not(.gm) .gd-tabs button { flex: 0 1 auto; min-width: 104px; padding: 8px 16px; }
+  .gd:not(.gm) .gd-tabs button { flex: 1 1 0; max-width: 240px; padding: 6px 8px; }
+  .gd-tabs { gap: 8px; }
   .gd:not(.gm) .gd-b1 { width: auto; min-height: 44px; padding: 8px 24px; justify-self: start; }
   .gd-card:has(> .gd-pl) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
   .gd-card:has(> .gd-pl) > :not(.gd-pl) { grid-column: 1 / -1; }
@@ -113,7 +114,7 @@
 
 
   /* the parts of the screen, as in the groups' tab: all of one width */
-  .dk-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .dk-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 240px); gap: 8px; }
   .dk-tabs button { min-height: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-inner); color: #b6c2d4; font: 600 14.5px/1.25 inherit; font-family: inherit; cursor: pointer; }
   .dk-tabs button:hover { border-color: var(--sel-line); }
   .dk-tabs button[aria-pressed="true"] { background: var(--sel); border-color: var(--sel-line); color: #fff; font-weight: 700; }
