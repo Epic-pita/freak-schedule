@@ -664,6 +664,7 @@ function tskTaskHtml(t, opt) {
           '<div class="tsk-task-t">' + esc(t.text) + '</div>' +
           '<div class="tsk-task-s">' + (opt.showTo ? 'ל' + esc(t.toLabel) + ' · ' : '') + 'מאת ' + esc(t.by) +
           (t.dueLabel ? ' · ' + esc(t.dueLabel) : '') + (t.overdue ? ' · <b>באיחור</b>' : '') + '</div>';
+  if (!closed && Array.isArray(t.steps) && t.steps.length) h += '<ol class="tsk-steps">' + t.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>';   // SIT-287: what to do, in order
   var pics = Array.isArray(t.need) && (t.need.length || t.ask) && typeof tspFormHtml === 'function';   // APP-53: a task that asks for pictures (taskpics.js)
   if (pics && !closed && (opt.noPics || !(t.canDone && t.mine))) h += tspNeedHtml(t);
   if (closed) h += '<div class="tsk-task-s">' + esc(t.state) + (t.stateBy ? ' · ' + esc(t.stateBy) : '') + (t.stateAt ? ' · ' + esc(t.stateAt) : '') + '</div>' + (pics ? tspClosedHtml(t) : '');
