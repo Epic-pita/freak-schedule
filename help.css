@@ -2,10 +2,15 @@
 #hqTop { order: 3; min-width: 44px; min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-bg);
   color: var(--text); font-size: 18px; font-weight: 800; cursor: pointer; }
 #userHeaderPill { margin-inline-start: auto; margin-inline-end: 10px; }
-.hq-q { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-inline-start: 8px; padding: 0 8px;
+.hq-q { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex: none; margin-inline-start: 8px; padding: 0;
   border-radius: 50%; border: 1px solid var(--border); background: var(--card-inner); color: var(--info); font-size: 15px; font-weight: 800;
   vertical-align: middle; cursor: pointer; line-height: 1; }
+/* small to the eye, 46 px to the finger */
+.hq-q::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
 summary .hq-q { margin-inline-start: 10px; }
+/* the "?" of the alerts: only while their list is open, in its line and not on the frame */
+#alrBox > .alr-q { display: none; }
+#alrBox:has(> .alr-fold[open]) > .alr-q { display: inline-flex; }
 .hq-row { display: flex; justify-content: flex-end; margin-bottom: 6px; }
 .hq-ov { display: none; position: fixed; inset: 0; z-index: 1100; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch;
   padding-bottom: calc(24px + env(safe-area-inset-bottom)); }

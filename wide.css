@@ -114,8 +114,6 @@
 /* ---- the example screen, "ניהול" (24/12/2026, APP-67). What is general here serves every screen; what is only this tab's starts with #tabManager ---- */
 @media (min-width: 1000px) {
   :root { --sel: #312e81; --sel-line: #6366f1; --gap: 16px; }
-  /* words lead, a decorating picture is left out (desk.js marks it) */
-  .dk-em { display: none; }
 
   /* the menu: the settings, the way out and the guides stand at its foot, not under every screen */
   .nav-item { color: #b6c2d4; }
@@ -132,15 +130,10 @@
   }
 
   /* the title line: the title on one end, the refresh and the "?" on the other */
-  .scr-h { position: relative; min-height: 44px; margin-bottom: 12px; }
   .scr-h h3, .gm h3, .gd h3 { font-size: 20px; }
-  .scr-h:has(h3 > .hq-q) { padding-inline-end: 46px; }
-  .scr-h h3 > .hq-q { position: absolute; inset-inline-end: 0; top: 6px; margin: 0; }
+  .scr-h h3 > .hq-q { top: 6px; }
   .link-btn { font-size: 14px; }
 
-  /* the line of the alerts: no "?" on a closed line */
-  #alrBox > .alr-q { display: none; }
-  #alrBox:has(> .alr-fold[open]) > .alr-q { display: inline-flex; }
 
   /* the parts of the screen, as in the groups' tab: all of one width */
   .dk-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
@@ -165,7 +158,8 @@
   #tabManager.dk .mgr-strip .mgr-go { min-height: 44px; padding: 8px 20px; font-size: 15px; }
   #tabManager.dk #mgrAssign > :is(.mgr-note, .mgr-prop-card, .mgr-empty, .loader, .empty-state) { order: -4; }
   #tabManager.dk .mgr-pub-acts { order: -3; grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  #tabManager.dk .mgr-tools { order: -3; grid-column: span 4; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  #tabManager.dk .mgr-tools .btn { grid-column: auto; }
+  #tabManager.dk .mgr-tools { order: -3; grid-column: span 4; display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
   #tabManager.dk:not(:has(.mgr-pub-acts)) .mgr-tools { grid-column: 1 / -1; }
   #tabManager.dk :is(.mgr-pub-acts, .mgr-tools) .btn { width: 100%; margin: 0; padding: 6px 10px; font-size: 14.5px; font-weight: 600; background: #1b2740; border: 1px solid #334366; }
   #tabManager.dk .mgr-scroll { order: -2; }

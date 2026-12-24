@@ -2,32 +2,78 @@
  * FREAK סידור עבודה: the computer view, the part that styles alone cannot do (24/12/2026, APP-67). Loaded last, beside wide.css.
  *  1. "ניהול": its folds become one row of parts, as in "חוגים". The state is still "which <details> is open", so whatever opens a fold in app.js also
  *     changes the part here. On a phone nothing changes: the folds stay folds.
- *  2. A picture that only decorates a word (a button, a title) is wrapped, so that wide.css can leave it out. The word itself stays as it was written.
- * If this file does not load, the screen is the one with the folds.
+ *  2. The coloured pictures of the keyboard look different on every device. One that only decorates a word (a button, a title) is left out; one that says something
+ *     (a warning, waiting, "from the fixed constraints") is drawn as a line icon of the same set as the menu. The written text stays in the page as it was, so
+ *     nothing that reads it changes. The same on a phone and on a computer. The picture for WhatsApp and the lists of a form are left alone.
+ * If this file does not load, the screen is the one with the folds and the old pictures.
  */
 (function () {
   'use strict';
   var WIDE = window.matchMedia('(min-width: 1000px)');
-  var DECOR = /^\s*(?![▶⏹⏸⚠⏳🟢🟡🔴⚪🔵✔❌🔁])\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*|^\s*[＋➕]\s*/u;
-  var HOSTS = 'button, summary, h3, h4, .card > b:first-child, .mgr-sub, .mgr-rowh > b, .mgr-pill, .mgr-legend, #userHeaderPill, #mainScreen .container > p:last-child > a';
+  var DECOR = /^\s*(?![▶⏹⏸⚠⏳⌛🟢🟡🔴⚪🔵✔❌🔁🚫🛑])\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*|^\s*[＋➕]\s*/u;
+  var HOSTS = 'button, summary, h2, h3, h4, label, .card > b:first-child, .mgr-sub, .mgr-rowh > b, .mgr-pill, .mgr-legend, .mm-rh, .clock-h, .tsk-h, #userHeaderPill, #mainScreen .container > p:last-child > a';
+  var NOT = 'script, style, textarea, select, svg, .dk-ic, .dk-em, .wa-capture, .wk-paper';
+  var DOT = '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>', TRI = '<path d="M12 4 2.8 19.5h18.4L12 4ZM12 10v4.500M12 17v.1"/>', CLK = '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.300 2"/>';
+  var ICONS = {   // sign: [class, drawing in a box of 24]
+    '⚠': ['warn', TRI], '⏳': ['', CLK], '⌛': ['', CLK], '⏰': ['', CLK], '⏱': ['', CLK],
+    '🟢': ['ok', DOT], '🟡': ['warn', DOT], '🔴': ['bad', DOT], '⚪': ['mute', '<circle cx="12" cy="12" r="6"/>'],
+    '🔁': ['', '<path d="M4 11V9.500A3.500 3.500 0 0 1 7.500 6H20M17 3l3 3-3 3M20 13v1.500a3.500 3.500 0 0 1-3.500 3.500H4M7 21l-3-3 3-3"/>'],
+    '▶': ['', '<path d="M8 5.500v13l10.500-6.500L8 5.500Z" fill="currentColor"/>'], '⏹': ['', '<rect x="6.500" y="6.500" width="11" height="11" rx="1.500" fill="currentColor"/>'],
+    '✅': ['ok', '<circle cx="12" cy="12" r="8.500"/><path d="m8.300 12.300 2.500 2.500 5-5.300"/>'], '❌': ['bad', '<circle cx="12" cy="12" r="8.500"/><path d="m9 9 6 6M15 9l-6 6"/>'],
+    '🚫': ['bad', '<circle cx="12" cy="12" r="8.500"/><path d="m6 6 12 12"/>'], '🛑': ['bad', '<circle cx="12" cy="12" r="8.500"/><path d="M8 12h8"/>'],
+    '📅': ['', '<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 2.800v4M16 2.800v4"/>'],
+    '📁': ['', '<path d="M3.500 7a2 2 0 0 1 2-2h4l2 2.500h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7Z"/>'],
+    '📄': ['', '<path d="M13.500 3.500H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9l-5.500-5.500ZM13.500 3.500V9H19M8.500 13h7M8.500 16.500h5"/>'],
+    '🧾': ['', '<path d="M6 3.500h12v17l-2.400-1.500-1.800 1.500-1.800-1.500-1.800 1.500-1.800-1.500L6 20.500v-17ZM9 8.500h6M9 12.500h6"/>'],
+    '🎲': ['', '<path d="M12 2.800 20 7.400v9.200l-8 4.600-8-4.600V7.400l8-4.600ZM12 8.200l4.500 7.300h-9L12 8.200Z"/>'],
+    '💰': ['', '<circle cx="12" cy="12" r="8.500"/><path d="M9 15.500v-7h3.500a2.300 2.300 0 0 1 2.300 2.300v4.700"/>'], '💎': ['', '<path d="M7 4.500h10l4 5-9 10.500L3 9.500l4-5ZM3 9.500h18"/>'],
+    '📷': ['', '<path d="M4 8.500a2 2 0 0 1 2-2h2l1.500-2.200h5L16 6.500h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.500Z"/><circle cx="12" cy="12.700" r="3.300"/>'],
+    '🔗': ['', '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1"/>'],
+    '✏': ['', '<path d="m4.500 19.500.9-4L16 4.900a1.900 1.900 0 0 1 2.700 0l.4.400a1.900 1.900 0 0 1 0 2.700L8.500 18.600l-4 .9Z"/>'],
+    '🎓': ['', '<path d="M12 4.500 2.500 9.200 12 14l9.500-4.800L12 4.500ZM6.500 11.300v4.900c1.400 1.400 3.300 2.100 5.500 2.100s4.100-.7 5.500-2.100v-4.900"/>'],
+    '👤': ['', '<circle cx="12" cy="8" r="3.800"/><path d="M4.800 20a7.200 7.200 0 0 1 14.400 0"/>'], '👥': ['', '<circle cx="9.500" cy="8.500" r="3.300"/><path d="M3.500 19.500a6 6 0 0 1 12 0M15.500 5.400a3.300 3.300 0 0 1 0 6.200M17.500 14.300a6 6 0 0 1 3 5.200"/>'],
+    '🏖': ['', '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>'],
+    '🔔': ['', '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15L6 16.500ZM10 20.500h4"/>'], '📌': ['', '<path d="M9 3.500h6l-.8 6 3.300 3.500h-11l3.300-3.500L9 3.500ZM12 13v7.500"/>'],
+    '📋': ['', '<rect x="5" y="4.500" width="14" height="16.500" rx="2.500"/><path d="M9 4.500a3 3 0 0 1 6 0M8.700 13.200l2.300 2.300 4.400-4.800"/>'],
+    '💡': ['', '<path d="M9 17.500h6M10 20.500h4M8.700 14.500a6 6 0 1 1 6.600 0V17h-6.600v-2.500Z"/>']
+  };
+  var SIGN = new RegExp('(' + Object.keys(ICONS).join('|') + ')\\uFE0F?', 'gu');
 
-  /* ---- a picture before a word ---- */
+  /* ---- the signs ---- */
+  function span(cls, text) { var i = document.createElement('span'); i.className = cls; i.textContent = text; return i; }
   function wrap(e) {
     var t = e.firstChild;
     while (t && t.nodeType === 3 && !t.data.trim()) t = t.nextSibling;
     if (t && t.nodeType === 1 && t.tagName === 'SPAN' && t.className === '' && e.tagName === 'BUTTON') t = t.firstChild;
-    if (!t || t.nodeType !== 3) return;
+    if (!t || t.nodeType !== 3 || e.closest(NOT)) return;
     var m = DECOR.exec(t.data);
-    if (!m || m[0].length === t.data.length) return;   // a button that is only a picture keeps it
-    var i = document.createElement('span');
-    i.className = 'dk-em'; i.setAttribute('aria-hidden', 'true'); i.textContent = m[0];
+    if (!m || m[0].length === t.data.length && !t.nextSibling) return;   // a button that is only a picture keeps it
+    var i = span('dk-em', m[0]);
+    i.setAttribute('aria-hidden', 'true');
     t.data = t.data.slice(m[0].length);
     t.parentNode.insertBefore(i, t);
   }
+  function draw1(t) {
+    if (!t.parentNode || t.parentNode.closest(NOT)) return;
+    SIGN.lastIndex = 0;
+    if (!SIGN.test(t.data)) return;
+    var out = document.createDocumentFragment(), at = 0;
+    t.data.replace(SIGN, function (all, k, i) {
+      var s = span('dk-ic' + (ICONS[k][0] ? ' ' + ICONS[k][0] : ''), all);
+      s.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[k][1] + '</svg>');
+      out.appendChild(document.createTextNode(t.data.slice(at, i))); out.appendChild(s); at = i + all.length;
+    });
+    out.appendChild(document.createTextNode(t.data.slice(at)));
+    t.parentNode.replaceChild(out, t);
+  }
   function wrapAll(root) {
-    if (root.nodeType !== 1) return;
+    if (root.nodeType === 3) { if (root.parentNode && root.parentNode.nodeType === 1 && root.parentNode.matches(HOSTS)) wrap(root.parentNode); return draw1(root); }
+    if (root.nodeType !== 1 || root.closest(NOT)) return;
     if (root.matches(HOSTS)) wrap(root);
     [].forEach.call(root.querySelectorAll(HOSTS), wrap);
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+    while (w.nextNode()) list.push(w.currentNode);
+    list.forEach(draw1);
   }
 
   /* ---- the parts of "ניהול" ---- */
@@ -90,7 +136,6 @@
   wrapAll(document.body);
   new MutationObserver(function (list) {
     list.forEach(function (m) {
-      if (m.target.nodeType === 1 && m.target.matches(HOSTS)) wrap(m.target);
       [].forEach.call(m.addedNodes, wrapAll);
     });
   }).observe(document.body, { childList: true, subtree: true });

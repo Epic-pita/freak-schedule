@@ -262,9 +262,17 @@
     .wk-paper .p.me, .wk-paper td.mine { outline: 2px solid #111827; outline-offset: 0; }
     .wk-hidden { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
 
+    /* the signs (desk.js): a decorating picture is left out, one that says something is a line icon */
+    .dk-em { display: none; }
+    .dk-ic { display: inline-block; position: relative; flex: none; width: 17px; height: 17px; overflow: hidden; vertical-align: -3px; font-size: 0 !important; }
+    .dk-ic svg { position: absolute; inset: 0; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .dk-ic.ok { color: #34d399; } .dk-ic.warn { color: #fbbf24; } .dk-ic.bad { color: #f87171; } .dk-ic.mute { color: var(--text-muted); }
+
     /* the title line of a screen: the title, and at the other end the refresh and the "?" */
-    .scr-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-    .scr-h h3 { font-size: 17px; }
+    .scr-h { display: flex; justify-content: space-between; align-items: center; position: relative; min-height: 44px; margin-bottom: 8px; }
+    .scr-h h3 { font-size: 18px; }
+    .scr-h:has(h3 > .hq-q) { padding-inline-end: 46px; }
+    .scr-h h3 > .hq-q { position: absolute; inset-inline-end: 0; top: 5px; margin: 0; }
 
     /* מסך המנהל (13/10) */
     .mgr-sec { margin-bottom: 22px; }
@@ -327,7 +335,7 @@
     .mgr-why { font-size: 12px; color: var(--text-muted); margin-top: 2px; line-height: 1.4; }
     .mgr-over { font-size: 12px; color: var(--warning); }
     /* 16/10: the manager screen redesigned — a strip, the week table, a picker sheet, a save bar, folded sections */
-    #tabManager { padding-bottom: 76px; }
+    #tabManager:has(> .mgr-savebar[style*="block"]) { padding-bottom: 76px; }
     #modalDesc { white-space: pre-line; }
     .mgr-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
     .mgr-strip-wk { font-size: 16px; margin-inline-end: 4px; }
@@ -387,8 +395,9 @@
     .mgr-info .mgr-addnote { display: block; color: var(--info); font-weight: 700; font-size: 12px; line-height: 28px; }
     .mgr-evwait { color: var(--info); }
     /* stage 6 (17/10): the tools above the week table, the tools sheet, shift types */
-    .mgr-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-    .mgr-tools .btn { flex: 1 1 auto; width: auto; min-height: 44px; margin: 0; padding: 10px 12px; font-size: 14px; }
+    .mgr-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .mgr-tools .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .mgr-tools .btn { width: auto; min-height: 44px; margin: 0; padding: 10px 12px; font-size: 14px; }
     .mgr-rowh.tap { cursor: pointer; }
     .mgr-rowh.tap b { color: var(--info); }
     .mgr-rec { display: block; font-size: 11px; line-height: 1.2; }
@@ -515,7 +524,7 @@
     }
       .mgr-pub-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .mgr-pub-acts .btn { min-height: 44px; flex: 1 1 140px; }
-    .mgr-strip + .mgr-pub-acts { margin: 2px 0 12px; }
+    .mgr-strip + .mgr-pub-acts { margin: 0 0 8px; }
     /* stage 9 (18/10): the staff card — the fold "👥 צוות" (what to handle, filters, one row per person) and the person's sheet */
     .mgr-staff-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
     .mgr-staff-asof { flex: 1; min-width: 0; margin-top: 0; word-break: break-word; }
