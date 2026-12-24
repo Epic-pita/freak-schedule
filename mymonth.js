@@ -56,8 +56,8 @@
   function fresh() {
     return {
       tag: null, month: '', lmonth: '', mine: null, mineState: '', days: false, note: '', noting: false, busy: false, msg: null, last: null, fix: null, fixMsg: '', fixTap: null, rdyTap: null, logAll: false,
-      hold: {}, turn: 0, rdyGo: false,          // hold: line -> {v, st: 'wait' | 'sent' | 'ok', print, from}; turn grows with every press and every answer: a read that began before it is old
-      queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null, qAll: null, qHold: {}, qGo: false, qSaid: null,
+      hold: {}, turn: 0, rdyGo: false, missed: false, drawn: {}, drawnAll: '',          // hold: line -> {v, st: 'wait' | 'sent' | 'ok', print, from}; turn grows with every press and every answer: a read that began before it is old
+      queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null, qAll: null, qHold: {}, qGo: false, qSaid: null, qTaps: {},
       docs: null, docsState: '', docsAsked: false,
       year: null, yearState: '', yearAt: 0,
       list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false, mHold: {}, mTurn: 0, mGo: false
@@ -144,7 +144,7 @@
   function keys(h, st) { return Object.keys(h).filter(function (k) { return st ? h[k].st === st : h[k].st !== 'ok'; }); }
   /** Not saved: those lines get their buttons back. */
   function drop(h) { keys(h).forEach(function (k) { delete h[k]; }); }
-  function heldHtml(x, id) { return '<div class="mm-acts mm-saving' + (x.st === 'ok' ? ' ok' : '') + '" data-id="' + esc(id) + '" role="status">' + (x.st === 'ok' ? '✓ נשמר' : 'נשמר…') + '</div>'; }
+  function heldHtml(x, id) { return '<div class="mm-acts mm-saving' + (x.st === 'ok' && !x.done ? ' ok' : '') + '" data-id="' + esc(id) + '" role="status">' + (x.done ? 'כבר ענו על הבקשה הזאת' : x.st === 'ok' ? '✓ נשמר' : 'נשמר…') + '</div>'; }
   function later(f) { var my = gen, g = function () { if (my === gen) f(); }; if (typeof root.setTimeout === 'function') root.setTimeout(g, REST_MS); else g(); }
   /** How many answers did not reach the server yet: a sign-out waits for them (app.js). */
   function waiting() { return keys(S.hold).length + keys(S.mHold).length + keys(S.qHold).length; }
@@ -331,6 +331,7 @@
   function readySay(lines, verdict) {
     lines = lines.filter(function (l) { return !S.hold[l.id]; });
     if (S.busy || !lines.length) return;
+    if (lines.some(function (l) { return S.drawn[l.id] !== l.print; })) { fixClose(); sayTop(false, 'השעות השתנו בזמן שהדף היה פתוח. אלה השעות של עכשיו. צריך לבדוק שוב.'); return; }   // the hours behind the button are not the ones on the screen
     lines.forEach(function (l) { S.hold[l.id] = { v: verdict, st: 'wait', print: l.print, from: l.state }; });
     S.turn++; S.month = str(S.mine.month); fixClose(); say(true, ''); drawCard();
     readySend();
@@ -351,7 +352,7 @@
       if (r.success) {
         S.rdyTap = null; S.mine.ready = r.ready;
         ids.forEach(function (id) { S.hold[id].st = 'ok'; });
-        if (S.fix || S.noting) savedMarks(); else drawCard();      // a person who is typing keeps the field
+        if (S.fix || (S.noting && keys(S.hold).length)) savedMarks(); else drawCard();      // a person who is typing keeps the field; when nothing waits, the note's buttons open again
         readySend(); return;
       }
       if (r.code === 'CHANGED') {
@@ -371,8 +372,8 @@
   }
   /** Nothing waits: when the presses stopped, the whole card is read again, once. */
   function readyRest() {
-    if (!Object.keys(S.hold).length) return;
-    var t = S.turn;
+    if (!Object.keys(S.hold).length && !S.missed) return;       // nothing was saved and no reading was put aside: the card is up to date
+    var t = S.turn; S.missed = false;
     later(function () { if (t === S.turn && !keys(S.hold).length) loadMine(true); });
   }
   /** The marks on the lines without drawing the card. */
@@ -468,7 +469,12 @@
 
   function drawCard() {
     if (!els.card) return;
+    var a = typeof document !== 'undefined' && document.activeElement, at = a && a.id === 'mmNote' ? a.selectionStart : -1;
     els.card.innerHTML = hoursCard();
+    S.drawn = {}; rdy().lines.forEach(function (l) { S.drawn[l.id] = l.print; });      // what the person sees now: only that can be answered
+    S.drawnAll = str(S.mine && S.mine.shown && S.mine.shown.print);
+    var f = at >= 0 && document.getElementById('mmNote');                               // a person who is typing stays in the field
+    if (f) { try { f.focus(); f.setSelectionRange(at, at); } catch (e) { /* the note itself is kept */ } }
     if (els.docs) els.docs.innerHTML = docsCard();
   }
 
@@ -478,8 +484,8 @@
     var t = S.turn;
     return ask('hoursOkMine', S.month ? { month: S.month } : {}).then(function (r) {
       if (dead(r)) return null;
-      if (quiet && S.mine && t !== S.turn) return r;       // answers were pressed or saved since this read began: a newer read follows
-      if (r.success && t === S.turn && !keys(S.hold).length && Object.keys(S.hold).length) { S.hold = {}; if (!S.msg) { say(true, 'נשמר.'); S.msg.top = true; } }
+      if (quiet && S.mine && t !== S.turn) { S.missed = true; return r; }       // answers were pressed or saved since this read began: a newer read follows
+      if (r.success && t === S.turn && !keys(S.hold).length && Object.keys(S.hold).length) { S.hold = {}; if (!S.msg && !S.fix && !S.noting && !S.busy) { say(true, 'נשמר.'); S.msg.top = true; } }
       if (r.lost) { if (!S.mine || !quiet) S.mineState = 'net'; }
       else if (!r.success) S.mineState = 'refused';
       else if ((S.noting || S.busy || S.fix) && S.mine && (r.month !== S.mine.month || !r.open || !r.shown)) S.mineState = 'ok';   // a person who is writing stays on the month the words are about
@@ -521,6 +527,7 @@
     var note = verdict === 'no' ? S.note.replace(/^\s+|\s+$/g, '') : '';
     if (verdict === 'no' && note.length < NOTE_MIN) { say(false, 'צריך לכתוב מה לא נכון.'); drawCard(); return; }
     var print = str(S.mine.shown.print);
+    if (verdict === 'ok' && print !== S.drawnAll) { sayTop(false, 'השעות השתנו בזמן שהדף היה פתוח. אלה השעות של עכשיו. צריך לבדוק שוב.'); return; }
     S.month = str(S.mine.month);     // whoever answered stays on this month: the next read does not jump to another one
     // the same press again (same words) after no answer: the same tap id
     var same = S.last && S.last.verdict === verdict && S.last.note === note && S.last.print === print;
@@ -667,12 +674,14 @@
     if (S.qBusy || keys(S.qHold).length || !shown || !shown.length) return;
     var L = shown.map(function (f) { return { month: f.month, fix: f.fix, print: f.print }; }), key = 'all|' + qKey(shown);
     if (!S.qTap || S.qTap.key !== key) S.qTap = { key: key, tap: tapId() };
+    var clock = !!(S.qSaid && S.qSaid.clock && Object.keys(S.qHold).length);      // of single answers a moment ago
     S.queueSeq = (S.queueSeq || 0) + 1;
     S.qBusy = '*'; S.qMsg = {}; drawQueue();
     ask('hoursFixDecideAll', { items: L, tap: S.qTap.tap }, true).then(function (r) {
       if (dead(r)) return;
       S.qBusy = '';
       if (r.success) {
+        if (clock) r.clock = 'fail';
         var n = num(r.done), left = (Array.isArray(r.left) ? r.left : []).map(function (x) {
           var f = shown.filter(function (y) { return y.fix === x.fix; })[0];
           return (f ? f.name + ', ' + dayName(f.date) + ': ' : '') + str(x.text);
@@ -691,12 +700,12 @@
     if (S.qBusy || S.qHold[fix]) return;
     if (!f) { S.qOpen = ''; S.qMsg = { '': { ok: false, text: 'לא נשלח. הבקשה כבר לא ברשימה: מישהו ענה עליה, העובד ביטל אותה או שהרשימה לא נקראה.' } }; drawQueue(); return; }
     var key = [fix, verdict, note].join('|');
-    if (!S.qTap || S.qTap.key !== key) S.qTap = { key: key, tap: tapId() };
-    S.qHold[fix] = { st: 'wait', month: f.month, v: verdict, note: note, tap: S.qTap.tap };
+    if (!S.qTaps[key]) S.qTaps[key] = tapId();        // each request has a tap of its own until it is answered, also when another one was pressed meanwhile
+    if (!Object.keys(S.qHold).length || !S.qSaid) S.qSaid = { n: 0, done: 0, clock: false, last: '' };      // the first of a new round
+    S.qHold[fix] = { st: 'wait', month: f.month, v: verdict, note: note, tap: S.qTaps[key], key: key };
     if (S.qOpen === fix) S.qOpen = '';
-    if (!S.qGo && keys(S.qHold).length === 1) S.qSaid = { n: 0, clock: false, last: '' };      // the first of a new round
     S.queueSeq = (S.queueSeq || 0) + 1;               // a read that is under way does not bring the answered request back
-    S.qAll = null; S.qMsg = {}; drawQueue();
+    S.qAll = null; S.qMsg = {}; qClock(); drawQueue();
     qSend();
   }
   function qSend() {
@@ -708,9 +717,9 @@
       if (dead(r)) return;
       S.qGo = false; S.queueSeq = (S.queueSeq || 0) + 1;
       if (r.success || r.code === 'DONE') {
-        x.st = 'ok'; S.qTap = null; delete S.qNote[fix];
-        S.qSaid.n++; if (r.success && r.clock === 'fail') S.qSaid.clock = true;
-        S.qSaid.last = r.code === 'DONE' ? 'על הבקשה הזאת כבר ענו, או שהשעות כבר תוקנו.' : x.v === 'ok' ? 'התיקון אושר.' : 'העובד יראה שהתיקון לא אושר ולמה.';
+        x.st = 'ok'; delete S.qTaps[x.key]; delete S.qNote[fix];
+        if (r.success) { S.qSaid.n++; if (r.clock === 'fail') { S.qSaid.clock = true; qClock(); } } else { x.done = true; S.qSaid.done++; }
+        if (r.success) S.qSaid.last = x.v === 'ok' ? 'התיקון אושר.' : 'העובד יראה שהתיקון לא אושר ולמה.';
         drawIdle(); qSend(); return;
       }
       delete S.qHold[fix];
@@ -722,12 +731,16 @@
   }
   /** Drawn only when nobody is typing a reason. */
   function drawIdle() { var a = typeof document !== 'undefined' && document.activeElement; if (!(a && a.id === 'mmQ')) drawQueue(); }
+  /** Said at once and kept: the clock in the app was not corrected. */
+  function qClock() { if (S.qSaid && S.qSaid.clock) S.qMsg[''] = { ok: false, keep: true, text: (S.qSaid.n > 1 ? 'התיקונים נשמרו. השעון שבאפליקציה לא התעדכן בכולם' : 'התיקון אושר. השעון שבאפליקציה לא התעדכן') + ', צריך לתקן אותו ב"ניהול".' }; }
   function qRest() {
     var t = S.queueSeq, o = S.qSaid;
-    if (!Object.keys(S.qHold).length || !o || !o.n) return;
+    if (!Object.keys(S.qHold).length || !o) return;
     later(function () {
       if (t !== S.queueSeq || keys(S.qHold).length) return;
-      if (!S.qMsg['']) S.qMsg[''] = o.clock ? { ok: false, keep: true, text: (o.n === 1 ? 'התיקון אושר.' : 'התיקונים אושרו.') + ' השעון שבאפליקציה לא התעדכן' + (o.n === 1 ? ', צריך לתקן אותו ב"ניהול".' : ' בכולם, צריך לתקן אותו ב"ניהול".') } : { ok: true, text: o.n === 1 ? o.last : 'ענית על ' + o.n + ' בקשות.' };
+      var done = !o.done ? '' : o.done === 1 && !o.n ? 'על הבקשה הזאת כבר ענו, או שהשעות כבר תוקנו.' : o.done === 1 ? ' על בקשה אחת כבר ענו קודם.' : ' על ' + o.done + ' בקשות כבר ענו קודם.';
+      if (!S.qMsg['']) S.qMsg[''] = { ok: true, text: (!o.n ? '' : o.n === 1 ? o.last : 'ענית על ' + o.n + ' בקשות.') + done };
+      else if (o.done) S.qMsg[''].text += (o.n ? '' : ' ') + done;
       loadQueue();
     });
   }
@@ -976,11 +989,15 @@
         drawMgr(); mRest(); return;
       }
       S.lastM = null;
-      var said = {};
-      (r.results || []).forEach(function (x) {
-        said[x.emp] = x.code === 'CHANGED' ? 'השעות של העובד השתנו. הרשימה התעדכנה.' : x.code === 'OWN' ? 'את השעות שלך מאשר מנהל אחר.' : x.code === 'WAIT' ? str(x.text) : '';
+      var got = {};
+      (r.results || []).forEach(function (x) { got[x.emp] = x; });
+      emps.forEach(function (e) {      // saved is only what the server says it holds
+        var x = got[e] || {}, no = S.mHold[e].item.verdict === 'no';
+        if (x.code === 'OK' || (x.code === 'DONE' && !no)) { S.mHold[e].st = 'ok'; delete S.rowNote[e]; return; }
+        S.rowMsg[e] = x.code === 'CHANGED' ? 'השעות של העובד השתנו. הרשימה התעדכנה.' : x.code === 'OWN' ? 'את השעות שלך מאשר מנהל אחר.' : x.code === 'WAIT' ? str(x.text) : x.code === 'DONE' ? 'לא נשמר. השעות כבר קיבלו אישור סופי.' : 'לא ידוע אם זה נשמר. ללחוץ שוב.';
+        delete S.mHold[e];
+        if (no && x.code !== 'WAIT' && x.code !== 'OWN') S.rowOpen = str(e);      // the words that were typed are in their field again
       });
-      emps.forEach(function (e) { if (said[e]) { S.rowMsg[e] = said[e]; delete S.mHold[e]; } else S.mHold[e].st = 'ok'; delete S.rowNote[e]; });
       drawMgr();
       decideSend();
     });

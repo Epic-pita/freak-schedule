@@ -570,6 +570,11 @@ function myMonthMount() {
 function askLogout() { openAppModal('להתנתק מהמכשיר הזה?', 'כדי לחזור צריך להיכנס שוב.', false, 'כן, להתנתק', function () { setTimeout(doLogout, 0); }); }
 
 function doLogout(sure) {
+  // 25/12: answers about hours that are on their way (mymonth.js): a few seconds, they are kept nowhere on the phone. Asked first; the other questions still come after it
+  if (!sure && window.FreakMyMonth && window.FreakMyMonth.waiting && window.FreakMyMonth.waiting()) {
+    openAppModal('⏳ אישור שעות שעוד נשמר', 'יש אישור של שעות שעוד לא נשמר. מחכים כמה שניות עד שכתוב "נשמר" ואז מתנתקים.', false, 'להתנתק בכל זאת', function () { doLogout('hours'); });
+    return;
+  }
   // stage 10: a clock tap the server has not answered is said before a logout (the app's own modal, iron rule 4) — from the store read
   // again NOW (OQ-1: another window's taps too). Nothing is deleted (FIX_ROUND2): the stored taps stay this person's, and go at their next
   // login on this phone; only what the phone could not store (OQ-2 / OQ-4) is lost, and the warning says so
@@ -596,11 +601,6 @@ function doLogout(sure) {
   if (sure !== true && window.FreakGuides && (window.FreakGuides.waiting() || window.FreakGuides.unsaved())) {
     openAppModal('⏳ דיווח של חוג שלא נשלח', 'יש דיווח נוכחות של חוג שעוד לא נשלח או לא נשמר.\nאם מתנתקים עכשיו הוא לא נשלח. הוא נשאר בטלפון הזה ' +
       'ומחכה לך עד שמתחברים שוב מהטלפון הזה.', false, 'להתנתק בכל זאת', function () { doLogout(true); });
-    return;
-  }
-  // 25/12: answers about hours that are on their way (mymonth.js): a few seconds, they are kept nowhere on the phone
-  if (sure !== true && window.FreakMyMonth && window.FreakMyMonth.waiting && window.FreakMyMonth.waiting()) {
-    openAppModal('⏳ אישור שעות שעוד נשמר', 'יש אישור של שעות שעוד לא נשמר. מחכים כמה שניות עד שכתוב "נשמר" ואז מתנתקים.', false, 'להתנתק בכל זאת', function () { doLogout(true); });
     return;
   }
   if (window.FreakGuides) window.FreakGuides.reset();
