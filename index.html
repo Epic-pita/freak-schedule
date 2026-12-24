@@ -650,7 +650,7 @@
     .tsk-rep.done b { color: var(--success); }
     #tskReportSheet { z-index: 990; }   /* over the full sheet of the week's events (950), under the app's own question (1000) */
     /* APP-59: the button of a fault, in the top bar of every screen */
-    .top-report { flex: none; width: 64px; min-height: 44px; padding: 2px 4px; margin-inline-end: 8px; border-radius: 10px; border: 1px solid var(--warning); background: var(--card-bg); color: var(--warning);
+    .top-report { flex: none; width: 64px; min-height: 44px; padding: 2px 4px; margin-inline-end: 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-inner); color: #b6c2d4;
       font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; cursor: pointer; }
     #userHeaderPill { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tsk-use-done { font-size: 13px; color: #86efac; line-height: 1.6; word-break: break-word; }
@@ -743,7 +743,7 @@
     .clock-card { border-color: #334155; }
     .clock-card.clock-on { border-color: #166534; }
     .clock-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 16px; }
-    .clock-reload { min-height: 44px; min-width: 44px; margin: 0; flex: none; }
+    .clock-reload, .clock-card .clock-reload.btn { min-height: 44px; min-width: 44px; margin: 0; flex: none; }
     .clock-now { font-size: 16px; line-height: 1.5; margin-bottom: 10px; word-break: break-word; }
     .clock-elapsed { font-weight: 700; color: #86efac; }
     .clock-left { color: var(--text-muted); font-size: 14px; }
@@ -1105,9 +1105,9 @@
         </div>
         <!-- 16/10: the strip (week, who submitted, ONE next step), the week table, then everything else folded -->
         <div id="mgrFresh" style="display:none;"></div>
+        <details class="mgr-fold" id="mgrDetLine"><summary>📋 מה חסר לצוות</summary><div id="mgrLine"></div></details>
         <div id="mgrStrip"></div>
         <div id="mgrFixLead"></div>
-        <details class="mgr-fold" id="mgrDetLine"><summary>📋 מה חסר לצוות</summary><div id="mgrLine"></div></details>
         <div id="mgrAssign"></div>
         <details class="mgr-fold"><summary>📬 הגשות</summary><div id="mgrSubmit"></div></details>
         <details class="mgr-fold" id="mgrDetBuild"><summary>🔨 בנייה</summary><div id="mgrBuild"></div><div id="mgrStatus"></div></details>

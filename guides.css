@@ -52,10 +52,11 @@
 .gd-fold::before { content: ''; flex: none; width: 7px; height: 7px; margin-inline: 3px 4px; border: solid var(--text-muted, #94a3b8); border-width: 0 0 2px 2px; transform: rotate(45deg); transition: transform .15s; }
 .gd-fold[aria-expanded="true"]::before { transform: rotate(-45deg); }
 
-.gd-gu { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border, #23304c); }
+.gd-gu { max-width: 760px; margin-top: 12px; }
+.gd-gu:has(input) { padding: 14px 16px 16px; border: 1px solid var(--border, #23304c); border-radius: 10px; background: var(--card-inner, #0d1322); }
 .gd-gu > .gd-b2 { margin-top: 10px; }
 .gd-gu .gd-row { margin-top: 10px; }
-.gd .gd-go { background: var(--primary, #4f46e5); border-color: var(--primary, #4f46e5); font-weight: 700; }
+.gd .gd-go { font-weight: 700; }   /* the main button of the screen is the one that saves the session */
 .gd .gd-late { color: #fcd34d; }
 .gd-tabs { display: flex; gap: 6px; }
 .gd-tabs button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 8px 4px; border-radius: 8px; border: 1px solid var(--border, #23304c); background: var(--card-inner, #0d1322); color: #b6c2d4; }

@@ -585,7 +585,7 @@
     if (b.me.guide && !own.length) main += '<div class="gd-card"><p>אין קבוצות רשומות על שמך.</p></div>';
     if (b.me.all && !MGR) main += cards(own.length ? 'כל שאר הקבוצות' : 'כל הקבוצות', rest);
     S.alerts.forEach(function (a) {
-      if (!a.report && !a.makeup) notes += '<div class="gd-card gd-note"><b>' + esc(a.icon) + ' ' + esc(a.title) + '</b><p>' + esc(a.sub) + '</p><button type="button" class="gd-b2" data-a="ack" data-id="' + esc(a.key) + '"' + off() + '>ראיתי</button></div>';
+      if (!a.report && !a.makeup) notes += '<div class="gd-card gd-note"><b>' + esc(a.icon) + ' ' + esc(a.title) + '</b><p>' + esc(a.sub).replace(/\d{1,2}:\d{2}\s?[-–]\s?\d{1,2}:\d{2}/g, '<span class="hrs">$&</span>') + '</p><button type="button" class="gd-b2" data-a="ack" data-id="' + esc(a.key) + '"' + off() + '>ראיתי</button></div>';
     });
     if (b.upcoming.length) notes += '<div class="gd-card gd-note"><b>גיג בשבוע הקרוב</b>' + b.upcoming.map(function (x) { return '<p>' + esc(x).replace(/\([^()]*\)/g, function (m) { return m.replace(/ /g, '\u00a0'); }) + '</p>'; }).join('') + '</div>';     // the date and the hour stay in one line
     if (b.missing.length) notes += '<div class="gd-card gd-note"><b>חסרים לנו פרטים שלך</b><p>כדי שנוכל לעדכן אותך על גיגים.</p>' +

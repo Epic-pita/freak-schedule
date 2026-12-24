@@ -247,7 +247,7 @@
   .dk-tabs { margin-bottom: var(--gap); }
   .tab-content.dk.dk-part > :is(#tskFixes, #tskUse, #tskMine, #tskLate, #tskOpening, #tskClosing, .scr-p, #skillsContainer) { display: none; }
   /* an open part of any screen is one card with a title line */
-  .tab-content.dk > div > details.mgr-fold:not(.dk-on) { display: none; }
+  .tab-content.dk > div > details.mgr-fold:not(.dk-on, .dk-pin) { display: none; }
   .tab-content.dk > :is(#tskOpening, #tskClosing) > details.mgr-fold { display: block; }
   .dk-on { padding: 4px 18px 18px !important; }
   .dk-on > summary, .dk-on[open] > summary { min-height: 48px; margin-bottom: 8px; border: 0; font-size: 16px; cursor: default; pointer-events: none; }
@@ -266,6 +266,7 @@
   .clock-card, .mm-card { padding: 12px 18px 18px; border-color: var(--border); }
   .clock-card .btn { min-height: 44px; }
   .clock-h, .mm-h { min-height: 44px; margin-bottom: 8px; }
+  .clock-h .clock-reload.btn { margin: 0; padding: 0; }
 
   /* the week by days: six columns, as in the managers' week and in the groups' week */
   #weekBoardContainer:has(> .day-group) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
@@ -347,6 +348,7 @@
   .mgr-sheet .mgr-acts { flex-wrap: wrap; }
   .mgr-sheet .mgr-acts .btn { flex: 0 1 auto; }
   .mgr-sheet > .btn { display: inline-flex; margin-inline-end: 8px; }
+  .tsk-report > .btn.tsk-rep-pic { display: flex; width: fit-content; }   /* the picture belongs to the text above it; the button that sends has a line of its own */
   .mgr-rec-line .btn, .mgr-rec-cancel { flex: none; }
   .mgr-savebar-row { justify-content: flex-start; }
   .mgr-savebar .mgr-save { flex: none; padding: 8px 24px; }
