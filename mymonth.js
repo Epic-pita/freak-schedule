@@ -507,7 +507,7 @@
     ask(action, params, true).then(function (r) {
       if (dead(r)) return;
       S.busy = false;
-      if (r.success) { var from = S.fix && S.fix.key === 'rdy'; S.mine.fixes = r.fixes || []; fixClose(); say(true, saved); drawCard(); if (from || rdy().lines.length) loadMine(true); return; }
+      if (r.success) { var from = S.fix && S.fix.key === 'rdy', told = S.fix && S.fix.key === 'add' && r.told ? ' ' + str(r.told) : ''; S.mine.fixes = r.fixes || []; fixClose(); say(true, saved + told); drawCard(); if (from || rdy().lines.length) loadMine(true); return; }
       if (r.code === 'CHANGED') { var n = params.note; fixClose(); say(false, 'השעות של המשמרת השתנו בינתיים. הרשימה התעדכנה, צריך לבדוק שוב.' + (n ? ' מה שכתבת לא נשלח: "' + n + '"' : '')); loadMine(true); return; }
       if (r.code === 'DONE') { S.mine.fixes = r.fixes || S.mine.fixes; fixClose(); say(false, 'המנהל כבר ענה על הבקשה. התשובה ליד המשמרת.'); drawCard(); return; }
       S.fixMsg = r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב, הבקשה לא תישלח פעמיים.' : r.code === 'TIME' ? str(r.text) : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה נסגר. לפנות למנהל.' : r.code === 'NONE' ? 'השעות לא זמינות כרגע. לנסות שוב מאוחר יותר.' : T.FAIL;
