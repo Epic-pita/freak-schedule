@@ -119,11 +119,13 @@
     }
     .nav-item.active { color: #a5b4fc; font-weight: bold; }
     .nav-item i { font-style: normal; }
+    .nav-item svg { width: 21px; height: 21px; display: block; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
     .hrs { white-space: nowrap; }
     /* a phone: the picture above its word, so eight buttons fit (21/12) */
     @media (max-width: 699px) {
       .nav-item { flex: 1 1 0; min-width: 0; font-size: 11px; line-height: 1.2; text-align: center; }
-      .nav-item i { display: block; font-size: 17px; line-height: 1.3; }
+      .nav-item i { display: block; height: 22px; }
+      .nav-item svg { margin: 0 auto; }
       .nav-item .badge { top: 3px; right: 50%; margin-right: 4px; }
     }
     .badge {
@@ -260,6 +262,10 @@
     .wk-paper .p.me, .wk-paper td.mine { outline: 2px solid #111827; outline-offset: 0; }
     .wk-hidden { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
 
+    /* the title line of a screen: the title, and at the other end the refresh and the "?" */
+    .scr-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .scr-h h3 { font-size: 17px; }
+
     /* מסך המנהל (13/10) */
     .mgr-sec { margin-bottom: 22px; }
     .mgr-sec h4 { font-size: 16px; margin-bottom: 10px; }
@@ -330,7 +336,11 @@
     .mgr-pill.warn { border-color: var(--warning); color: var(--warning); }
     .mgr-strip .mgr-go { margin: 0 auto 0 0; padding: 8px 14px; font-size: 14px; }
     .mgr-fold { background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; padding: 0 12px; }
-    .mgr-fold > summary { cursor: pointer; padding: 11px 0; font-size: 14px; font-weight: 700; list-style-position: inside; }
+    .mgr-fold > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 0; font-size: 14.5px; font-weight: 700; list-style: none; }
+    .mgr-fold > summary::-webkit-details-marker { display: none; }
+    .mgr-fold > summary::before { content: ''; flex: none; width: 7px; height: 7px; margin-inline: 3px 4px; border: solid var(--text-muted); border-width: 0 0 2px 2px; transform: rotate(45deg); transition: transform .15s; }
+    .mgr-fold[open] > summary::before { transform: rotate(-45deg); }
+    .mgr-fold > summary > .hq-q { margin-inline: auto 0; }
     .mgr-fold[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 10px; }
     .mgr-fold .card { margin-bottom: 10px; }
     .mgr-more { margin-top: 6px; }
@@ -505,7 +515,7 @@
     }
       .mgr-pub-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .mgr-pub-acts .btn { min-height: 44px; flex: 1 1 140px; }
-    .mgr-strip .mgr-pub-acts { flex-basis: 100%; margin-top: 6px; }
+    .mgr-strip + .mgr-pub-acts { margin: 2px 0 12px; }
     /* stage 9 (18/10): the staff card — the fold "👥 צוות" (what to handle, filters, one row per person) and the person's sheet */
     .mgr-staff-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
     .mgr-staff-asof { flex: 1; min-width: 0; margin-top: 0; word-break: break-word; }
@@ -855,32 +865,32 @@
     <!-- NAVIGATION: at the bottom of a phone, at the side of a computer (wide.css). First here, so that Tab meets it first -->
     <nav class="nav-tabs">
       <div class="nav-item active" data-tab="tabMyShifts" onclick="switchTab('tabMyShifts')">
-        <span><i>📅</i> שלי</span>
+        <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/></svg></i> שלי</span>
       </div>
       <div class="nav-item" data-tab="tabTasks" onclick="switchTab('tabTasks')">
         <span id="tasksBadge" class="badge">0</span>
-        <span><i>📋</i> משימות</span>
+        <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 4.5a3 3 0 0 1 6 0M8.7 13.2l2.3 2.3 4.4-4.8"/></svg></i> משימות</span>
       </div>
       <div class="nav-item" data-tab="tabWeek" onclick="switchTab('tabWeek')">
-        <span><i>🗓</i> הלוח השבועי</span>
+        <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16.5" rx="2.5"/><path d="M3.5 9.5h17M9.2 9.5v11M14.8 9.5v11"/></svg></i> הלוח השבועי</span>
       </div>
       <div class="nav-item" data-tab="tabSwaps" onclick="switchTab('tabSwaps')">
         <span id="swapsBadge" class="badge">0</span>
-        <span><i>🔄</i> החלפות</span>
+        <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8.5h14.5M15 4.8l3.7 3.7L15 12.2M20 15.5H5.5M9 11.8l-3.7 3.7L9 19.2"/></svg></i> החלפות</span>
       </div>
       <div class="nav-item" data-tab="tabSkills" onclick="switchTab('tabSkills')">
-        <span><i>🎓</i> כישורים</span>
+        <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4.5 2.5 9.2 12 14l9.5-4.8L12 4.5ZM6.5 11.3v4.9c1.4 1.4 3.3 2.1 5.5 2.1s4.1-.7 5.5-2.1v-4.9M21.5 9.2v5.3"/></svg></i> כישורים</span>
       </div>
       <div class="nav-item" data-tab="tabConstraints" onclick="switchTab('tabConstraints')">
-        <span><i>📝</i> אילוצים</span>
+        <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12.5 5H6.5A2.5 2.5 0 0 0 4 7.500v10A2.5 2.5 0 0 0 6.500 20h10a2.500 2.500 0 0 0 2.500-2.500v-6M10 14.200l.6-2.900 7.700-7.700a1.600 1.600 0 0 1 2.300 2.300l-7.700 7.700-2.900.6Z"/></svg></i> אילוצים</span>
       </div>
       <div id="navManager" class="nav-item" data-tab="tabManager" onclick="switchTab('tabManager')" style="display:none">
-        <span><i>🛠</i> ניהול</span>
+        <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h9M17.500 7H20M4 17h2.500M11 17h9"/><circle cx="15.200" cy="7" r="2.200"/><circle cx="8.800" cy="17" r="2.200"/></svg></i> ניהול</span>
       </div>
       <!-- 21/12 (guides.js): the guides' groups, only for a person the server marks once the groups are connected -->
       <div id="navGuides" class="nav-item" data-tab="tabGuides" onclick="switchTab('tabGuides')" style="display:none">
         <span id="guidesBadge" class="badge"></span>
-        <span><i>🎲</i> חוגים</span>
+        <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.800 20 7.400v9.200l-8 4.600-8-4.600V7.400l8-4.600ZM12 8.200l4.500 7.300h-9L12 8.200ZM12 2.800v5.400M4 16.600l3.500-1.100M20 16.600l-3.500-1.100"/></svg></i> חוגים</span>
       </div>
     </nav>
     <div class="container">
@@ -1016,8 +1026,8 @@
 
       <!-- TAB: ניהול (13/10) — רק למנהלים; השרת בודק את ההרשאה מהמפתח בכל קריאה -->
       <div id="tabManager" class="tab-content" style="display: none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-          <h3 style="font-size:17px;">🛠 ניהול</h3>
+        <div class="scr-h">
+          <h3>🛠 ניהול</h3>
           <button class="link-btn" type="button" onclick="loadManager()">↻ רענון</button>
         </div>
         <!-- 16/10: the strip (week, who submitted, ONE next step), the week table, then everything else folded -->
@@ -1059,6 +1069,7 @@
   <script src="./taskpics.js?v=p47"></script>
   <script src="./help.js?v=p47"></script>
   <script src="./keys.js?v=p47"></script>
+  <script src="./desk.js?v=p47"></script>
   <script>
     // Service worker: the shell is cached so the portal opens with no signal; index.html itself
     // is network-first (see sw.js). Registration failure is silent — the page works without it.

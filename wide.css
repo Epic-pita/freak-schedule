@@ -1,7 +1,7 @@
 /* The computer view (24/12/2026, GOL-26): the same app on a wide screen. Loaded last. Every rule sits inside the one block below, so a phone gets nothing from this file.
    The menu stands at the side, and everything of a screen sits between the same two edge lines: --edge, inside a column of up to 1400 px in the space that is left. */
 @media (min-width: 1000px) {
-  :root { --menu: 208px; --top: 64px; --edge: 24px; --wide: 1400px; }
+  :root { --menu: 208px; --top: 64px; --edge: 24px; --wide: 1760px; }
   body { padding-bottom: 24px; }
   body > header { height: var(--top); padding: 0 var(--edge); }
   .top-report { width: auto; padding: 0 14px; }
@@ -109,4 +109,159 @@
 @media (min-width: 1000px) and (max-width: 1199.9px) {
   #mainScreen > #oneLine:not(:empty), #mainScreen > #alrBox:not(:empty) { grid-template-columns: minmax(0, 1fr); }
   #weekBoardContainer:has(> .day-group), #myShiftsContainer:has(> .day-group), #constraintsMatrixContainer:has(> .day-block), #fixedMatrixContainer:has(> .day-block) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---- the example screen, "ניהול" (24/12/2026, APP-67). What is general here serves every screen; what is only this tab's starts with #tabManager ---- */
+@media (min-width: 1000px) {
+  :root { --sel: #312e81; --sel-line: #6366f1; --gap: 16px; }
+  /* words lead, a decorating picture is left out (desk.js marks it) */
+  .dk-em { display: none; }
+
+  /* the menu: the settings, the way out and the guides stand at its foot, not under every screen */
+  .nav-item { color: #b6c2d4; }
+  .nav-item > span:not(.badge) { display: flex; align-items: center; gap: 12px; }
+  .nav-item.active { background: var(--sel); color: #fff; }
+  @media (min-height: 660px) {
+    .nav-tabs { padding-bottom: 176px; }
+    #mainScreen .container > :is(#btnSettings, #btnLogout), #mainScreen .container > p:last-child { position: fixed; z-index: 101; right: 8px; width: calc(var(--menu) - 17px); margin: 0 !important; }
+    #mainScreen .container > .btn { min-height: 40px; justify-content: flex-start; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: #b6c2d4; font-size: 14px; font-weight: 400; }
+    #mainScreen .container > .btn:hover { background: var(--card-inner); filter: none; }
+    #mainScreen .container > #btnSettings { bottom: 96px; }
+    #mainScreen .container > #btnLogout { bottom: 54px; }
+    #mainScreen .container > p:last-child { bottom: 8px; padding: 12px 14px 8px; border-top: 1px solid var(--border); font-size: 13px !important; white-space: nowrap; }
+  }
+
+  /* the title line: the title on one end, the refresh and the "?" on the other */
+  .scr-h { position: relative; min-height: 44px; margin-bottom: 12px; }
+  .scr-h h3, .gm h3, .gd h3 { font-size: 20px; }
+  .scr-h:has(h3 > .hq-q) { padding-inline-end: 46px; }
+  .scr-h h3 > .hq-q { position: absolute; inset-inline-end: 0; top: 6px; margin: 0; }
+  .link-btn { font-size: 14px; }
+
+  /* the line of the alerts: no "?" on a closed line */
+  #alrBox > .alr-q { display: none; }
+  #alrBox:has(> .alr-fold[open]) > .alr-q { display: inline-flex; }
+
+  /* the parts of the screen, as in the groups' tab: all of one width */
+  .dk-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .dk-tabs button { min-height: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-inner); color: #b6c2d4; font: 600 14.5px/1.25 inherit; font-family: inherit; cursor: pointer; }
+  .dk-tabs button:hover { border-color: var(--sel-line); }
+  .dk-tabs button[aria-pressed="true"] { background: var(--sel); border-color: var(--sel-line); color: #fff; font-weight: 700; }
+  .dk-tabs i { display: inline-block; min-width: 20px; margin-inline-start: 8px; padding: 0 6px; border-radius: 10px; background: #4338ca; color: #fff; font-style: normal; font-size: 12px; line-height: 20px; }
+
+  /* one grid of six: the buttons, the days and the cards end on the same lines */
+  #tabManager.dk[style*="block"] { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap) 8px; align-items: start; padding: 0; }
+  :where(#tabManager.dk) > *, :where(#tabManager.dk) > :where(#mgrStrip, #mgrAssign, #mgrContainer) > * { grid-column: 1 / -1; }
+  #tabManager.dk > *, #tabManager.dk > :is(#mgrStrip, #mgrAssign, #mgrContainer) > * { margin: 0; }
+  #tabManager.dk > :is(#mgrStrip, #mgrAssign, #mgrContainer) { display: contents; }
+  #tabManager.dk > #mgrFixLead:empty { display: none; }
+  #tabManager.dk > .scr-h { order: -9; }
+  #tabManager.dk > .dk-tabs { order: -8; }
+  #tabManager.dk #mgrFresh { order: -7; }
+  #tabManager.dk .mgr-viewonly { order: -7; }
+  #tabManager.dk #mgrFixLead { order: -6; }
+  #tabManager.dk .mgr-strip { order: -5; min-height: 44px; gap: 12px; }
+  #tabManager.dk .mgr-strip-wk { font-size: 17px; }
+  #tabManager.dk .mgr-strip .mgr-go { min-height: 44px; padding: 8px 20px; font-size: 15px; }
+  #tabManager.dk #mgrAssign > :is(.mgr-note, .mgr-prop-card, .mgr-empty, .loader, .empty-state) { order: -4; }
+  #tabManager.dk .mgr-pub-acts { order: -3; grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #tabManager.dk .mgr-tools { order: -3; grid-column: span 4; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  #tabManager.dk:not(:has(.mgr-pub-acts)) .mgr-tools { grid-column: 1 / -1; }
+  #tabManager.dk :is(.mgr-pub-acts, .mgr-tools) .btn { width: 100%; margin: 0; padding: 6px 10px; font-size: 14.5px; font-weight: 600; background: #1b2740; border: 1px solid #334366; }
+  #tabManager.dk .mgr-scroll { order: -2; }
+  #tabManager.dk #mgrAssign > .mgr-legend { order: -1; font-size: 13.5px; }
+
+  /* the week: the first column for the names of the shifts, and days of one width */
+  .mgr-grid { table-layout: fixed; font-size: 14px; }
+  .mgr-grid th, .mgr-grid td { padding: 8px; }
+  .mgr-grid tr > :first-child { border-inline-start: 0; }
+  .mgr-grid tr:last-child > * { border-bottom: 0; }
+  .mgr-rowh { width: 164px; max-width: none; padding-inline: 14px 8px !important; }
+  .mgr-rowh b { font-size: 14.5px; }
+  .mgr-rowh small { font-size: 13px; }
+  .mgr-dayh { text-align: start; font-size: 14.5px; padding: 10px !important; }
+  .mgr-dayh small { display: inline; margin-inline-start: 6px; font-size: 13px; }
+  .mgr-dayh.today { background: var(--sel); }
+  .mgr-dayh.today small { color: #c7d2fe; }
+  .mgr-cell { text-align: start; padding: 8px 10px !important; }
+  .mgr-grid :is(td, th) { vertical-align: middle; }
+  .mgr-cell.tap { background: none; }
+  .mgr-cell.today, .mgr-cell.today.tap { background: #14183a; }
+  .mgr-cell.tap:hover { background: rgba(99, 102, 241, .16); }
+  .mgr-chp { max-width: 100%; margin: 2px 0; margin-inline-end: 6px; padding: 3px 10px; font-size: 14px; }
+  .mgr-chp i { font-size: 12px; }
+  .mgr-txt, .mgr-evt, .mgr-info-line { font-size: 13.5px; }
+  .mgr-hint, .mgr-grid .mgr-why { font-size: 13px; opacity: .8; }
+  .mgr-plus { display: inline-block; min-width: 24px; font-size: 17px; line-height: 28px; text-align: center; vertical-align: middle; }
+  .mgr-evt, .mgr-info-line { line-height: 1.45; }
+  .mgr-chp, .mgr-info .mgr-addnote { vertical-align: middle; }
+  .mgr-plus + .mgr-hint { display: inline; }
+  .mgr-info .mgr-addnote { font-size: 13.5px; line-height: 24px; }
+
+  /* two cards under the week, and an open part: a title line of their own, the "?" at its end */
+  #tabManager.dk > details:not(.dk-pin, .dk-on), #tabManager.dk > #mgrContainer > details:not(.dk-pin, .dk-on) { display: none; }
+  #tabManager.dk :is(.dk-pin, .dk-on) { padding: 4px 18px 16px; border-radius: 10px; }
+  #tabManager.dk .dk-pin.dk-pin { grid-column: span 3; height: 100%; }
+  #tabManager.dk > #mgrContainer > .dk-pin { order: 1; }
+  #tabManager.dk > .dk-pin { order: 2; }
+  #tabManager.dk :is(.dk-pin, .dk-on) > summary::before { display: none; }
+  #tabManager.dk :is(.dk-pin, .dk-on) > summary {  min-height: 48px; padding: 0; margin: 0 0 8px; border: 0; font-size: 16px; cursor: default; pointer-events: none; }
+  #tabManager.dk :is(.dk-pin, .dk-on) > summary .hq-q { pointer-events: auto; }
+  #tabManager.dk.dk-part :is(.mgr-strip, .mgr-pub-acts, .mgr-tools, .mgr-scroll, .dk-pin, #mgrFixLead), #tabManager.dk.dk-part #mgrAssign > * { display: none; }
+  /* a card inside a card loses its frame */
+  #tabManager.dk .dk-pin .card { padding: 0; margin: 0; background: none; border: 0; }
+  #tabManager.dk .dk-pin .card + .card { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); border-radius: 0; }
+  .dk-pin .mgr-line:last-child, .dk-on .mgr-line:last-child { border-bottom: 0; }
+  /* inside the parts */
+  #tabManager.dk .dk-on .card { background: var(--card-inner); margin: 0; padding: 16px 18px; }
+  #tabManager.dk .dk-on .card > b:first-child:has(+ div) { display: block; margin-bottom: 4px; font-size: 15px; }
+  #mgrDetBuild.dk-on::details-content { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); align-items: stretch; }
+  #mgrDetBuild.dk-on > :is(#mgrBuild, #mgrStatus) { display: contents; }
+  #mgrDetBuild.dk-on > summary { grid-column: 1 / -1; }
+  /* who can work: the six days beside each other, as in the week */
+  #mgrContainer > .dk-on:has(> .day-group)::details-content { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 0; }
+  #mgrContainer > .dk-on > :not(.day-group) { grid-column: 1 / -1; margin: 0; }
+  #mgrContainer > .dk-on > .day-group { grid-column: auto; margin: 0; border: 1px solid var(--border); border-inline-start-width: 0; background: var(--card-inner); }
+  #mgrContainer > .dk-on > .day-group:not(.day-group ~ .day-group) { border-inline-start-width: 1px; border-start-start-radius: 10px; border-end-start-radius: 10px; }
+  #mgrContainer > .dk-on > .day-group:last-child { border-start-end-radius: 10px; border-end-end-radius: 10px; }
+  #mgrContainer > .dk-on .day-head { margin: 0; padding: 10px 12px; font-size: 14.5px; color: var(--text); background: #0f172a; border-start-start-radius: inherit; border-start-end-radius: inherit; }
+  #mgrContainer > .dk-on .mgr-slot { padding: 10px 12px; }
+  #mgrContainer > .dk-on .mgr-slot:nth-child(2) { border-top: 0; }
+  .mgr-slot-h span { font-size: 13px; }
+  .mgr-st { font-size: 14px; }
+  /* the line "as of", with the refresh at its end */
+  .mgr-staff-top { min-height: 32px; margin: -8px 0 8px; }
+  .mgr-sub { font-size: 15px; margin: 16px 0 8px; }
+  /* the team: three cards in a row */
+  #mgrStaff { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  #mgrStaff > * { grid-column: 1 / -1; margin: 0; }
+  #mgrStaff > .mgr-sub { margin-top: 12px; }
+  #mgrStaff > .mgr-staff-row { grid-column: auto; }
+  .mgr-staff-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; padding: 10px 14px; background: var(--card-inner); }
+  .mgr-staff-row:hover, .mgr-clk-inrow:hover, .mgr-staff-agg:hover { border-color: var(--sel-line); }
+  .mgr-staff-row.warn { border-color: var(--border); }
+  .mgr-staff-badges { margin: 0; justify-content: flex-end; }
+  .mgr-staff-b { font-size: 13px; }
+  .mgr-chip { border-radius: 22px; }
+  .mgr-chip.on { background: var(--sel); border-color: var(--sel-line); color: #fff; }
+  /* attendance: what waits, each kind in a card of its own, two beside each other */
+  #mgrClock { display: flex; flex-wrap: wrap; gap: 12px var(--gap); }
+  #mgrClock > * { flex: 1 0 100%; min-width: 0; margin: 0; }
+  #mgrClock > .mgr-clk-sec { flex: 1 1 360px; padding: 14px 16px; background: var(--card-inner); border: 1px solid var(--border); border-radius: 10px; }
+  #mgrClock > .mgr-clk-sec > .mgr-sub { margin-top: 0; }
+  #mgrClock > .btn { flex: none; }
+  .mgr-clk-inrow { margin: 0; background: none; }
+  .mgr-clk-row:not(.mgr-clk-req) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .mgr-clk-table { font-size: 14px; }
+  .mgr-clk-month .mgr-sub { margin-top: 4px; }
+  /* the week check: its lists in two columns */
+  #mgrCheck .mgr-sec { columns: 2; column-gap: 40px; margin: 0; }
+  #mgrCheck .mgr-sec > :is(h4, .mgr-st, .mgr-legend, .btn) { column-span: all; }
+  #mgrCheck .mgr-sub { break-after: avoid; }
+  #mgrCheck .mgr-line { padding: 8px 0; break-inside: avoid; }
+  #mgrCheck .btn { margin: 12px 0 0; }
+  /* the hours of the month: a line for a person, the answer at its end */
+  .mm-p .mm-chip { margin-inline-start: auto; }
+
+  .mgr-legend, .mgr-reason, .mgr-empty, .mgr-note, .mgr-line, .mgr-skill { font-size: 13.5px; line-height: 1.5; }
 }

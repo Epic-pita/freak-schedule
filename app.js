@@ -626,6 +626,7 @@ function switchTab(tabId) {
   document.querySelectorAll('.nav-item').forEach(function(el) { el.classList.remove('active'); });
 
   document.getElementById(tabId).style.display = 'block';
+  if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);   // 24/12 (APP-67): every screen opens at its top, not where the one before was scrolled to
   var activeNav = document.querySelector('[data-tab="' + tabId + '"]');
   if (activeNav) activeNav.classList.add('active');
 
@@ -1035,7 +1036,7 @@ function renderManager(box, res) {
   var claimed = sw.claimed || [], open = sw.open || [];
   // 16/10: both sections are folded by default; the swaps open by themselves when a request waits
   var sec = mgrEl('details', 'mgr-fold');
-  sec.appendChild(mgrEl('summary', '', '🔄 החלפות' + (claimed.length ? ' (' + claimed.length + ' ממתינות)' : '')));
+  sec.appendChild(mgrEl('summary', '', '🔄 החלפות' + (claimed.length ? ' (' + (claimed.length === 1 ? 'אחת מחכה' : claimed.length + ' מחכות') + ')' : '')));
   sec.open = claimed.length > 0;
   if (sw.gateNote) sec.appendChild(mgrEl('p', 'mgr-note', '⚠️ כישורי המחליפים לא נבדקו: ' + esc(sw.gateNote)));
   if (!claimed.length) sec.appendChild(mgrEl('p', 'mgr-empty', 'אין בקשות שממתינות לאישור ✓'));
@@ -2188,7 +2189,7 @@ function renderMgrStrip() {
     strip.appendChild(mgrEl('span', 'mgr-pill' + (s.complete ? ' ok' : ''), '📬 ' + esc((s.submitted || []).length) + '/' + esc(s.required) + ' הגישו'));
   }
   var claimed = ((res.swaps || {}).claimed || []).length;
-  if (claimed) strip.appendChild(mgrEl('span', 'mgr-pill warn', '🔄 ' + esc(claimed) + ' החלפות'));
+  if (claimed) strip.appendChild(mgrEl('span', 'mgr-pill warn', '🔄 ' + (claimed === 1 ? 'החלפה אחת מחכה' : esc(claimed) + ' החלפות מחכות')));
   var pl = mgrBuildPlan(res);
   var go = null;
   if (mgrBuilding) {
@@ -2205,8 +2206,8 @@ function renderMgrStrip() {
     go.onclick = function () { mgrAskBuild(pl); };
   }
   if (go && mgrCanEdit()) strip.appendChild(go);
-  if (wk && bs.state !== 'draft') strip.appendChild(mgrPubActs());   // 17/10: the WhatsApp image and the hours, in sight once published
   box.appendChild(strip);
+  if (wk && bs.state !== 'draft') box.appendChild(mgrPubActs());   // 17/10: the WhatsApp image and the hours, in sight once published
 }
 
 /* ------------------------------------------------------------------
@@ -2428,6 +2429,9 @@ function mgrCellParts(res, row, text) {
     .filter(function (pt) { return pt.text; });
 }
 
+/** The day of the table that is today: its column stands out, as in the groups' week. */
+function mgrIsToday(d) { var n = new Date(); return String(d.short || '') === ('0' + n.getDate()).slice(-2) + '/' + ('0' + (n.getMonth() + 1)).slice(-2); }
+
 function mgrCellEl(res, row, day, cell) {
   var key = mgrKey(row.label, day.short), pend = mgrPending[key];
   var by = (res.by && res.by[key]) || {};
@@ -2457,7 +2461,7 @@ function mgrCellEl(res, row, day, cell) {
   }
   if (pend && pend.reason) h += '<span class="mgr-mark">⚠️</span>';
   else if (pend && pend.changed) h += '<span class="mgr-mark">↻</span>';
-  var td = mgrEl('td', 'mgr-cell ' + (tap ? 'tap' : 'off') + (day.closed ? ' closed' : '') + (pend ? ' pend' : '') + (pend && pend.reason ? ' bad' : ''), h);
+  var td = mgrEl('td', 'mgr-cell ' + (tap ? 'tap' : 'off') + (day.closed ? ' closed' : '') + (mgrIsToday(day) ? ' today' : '') + (pend ? ' pend' : '') + (pend && pend.reason ? ' bad' : ''), h);
   if (tap) td.onclick = function () { mgrOpenPicker(row.label, day.short); };
   return td;
 }
@@ -2483,7 +2487,7 @@ function renderMgrAssign() {
   var head = mgrEl('tr');
   head.appendChild(mgrEl('th', 'mgr-rowh mgr-corner', ''));
   res.days.forEach(function (d) {
-    head.appendChild(mgrEl('th', 'mgr-dayh' + (d.closed ? ' closed' : ''), '<span>' + esc(d.name) + '</span><small>' + esc(d.short) + (d.closed ? ' · סגור' : '') + '</small>'));
+    head.appendChild(mgrEl('th', 'mgr-dayh' + (d.closed ? ' closed' : '') + (mgrIsToday(d) ? ' today' : ''), '<span>' + esc(d.name) + '</span><small>' + esc(d.short) + (d.closed ? ' · סגור' : '') + '</small>'));
   });
   tbl.appendChild(head);
   if (mgrHasInfo(res)) tbl.appendChild(mgrInfoRowEl(res));   // "📌 הערות ואירועים": the day notes (an older server sends no info — no row)

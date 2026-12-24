@@ -39,6 +39,7 @@ const SHELL = [
   './mymonth.css?v=p47',
   './wide.css?v=p47', // 24/12: the computer view, and its keyboard: the same ?v= as app.js
   './keys.js?v=p47',
+  './desk.js?v=p47',
   './taskpics.js?v=p47', // 23/12: the pictures of a task — the same ?v= as app.js
   './help.js?v=p47',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
   './help.css?v=p47',
