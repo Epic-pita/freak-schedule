@@ -3921,7 +3921,7 @@ function mgrChugCard(res) {
   sw.onclick = function () { if (unknown) return; mgrChugAutoRun(!on); };   // the button is disabled too; a tap that gets through must not guess a direction
   row.appendChild(sw);
   card.appendChild(row);
-  if (unknown) card.appendChild(mgrEl('div', 'mgr-note mgr-chug-unk', '⚠️ לא ידוע אם העדכון האוטומטי דלוק' + '. לרענן את המסך ולנסות שוב.'));
+  if (unknown) card.appendChild(mgrEl('div', 'mgr-note mgr-chug-unk', '⚠️ לא ידוע אם העדכון האוטומטי דלוק. לרענן את המסך ולנסות שוב.'));
   var rf = mgrEl('button', 'btn btn-sm btn-secondary mgr-chug-refresh'); rf.type = 'button';
   rf.textContent = mgrChugBusy === 'refresh' ? MGR_BUSY : '🔄 רענן חוגים עכשיו';
   rf.disabled = busy;
