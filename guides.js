@@ -54,7 +54,7 @@
 
   function fresh() {
     return { tab: 'groups', boot: null, bootState: '', bootErr: '', alerts: [], duty: null, dutyAt: 0, focus: 0, gid: '', g: null, gState: '', gErr: '', gAt: 0, d: null, stale: false, newDate: '', hours: null, gigs: null,
-             links: null, all: false, grid: false, notes: {}, edit: false, msg: null, busy: '', cat: '', err: {}, forget: false, mode: '', bad: null, gigsN: null };
+             links: null, all: false, grid: false, notes: {}, guest: null, edit: false, msg: null, busy: '', cat: '', err: {}, forget: false, mode: '', bad: null, gigsN: null };
   }
 
   /* ---------- small things ---------- */
@@ -206,16 +206,26 @@
     if (dirty()) list.push({ owner: owner(), gid: S.g.gid, month: S.g.month, week: S.g.week, date: S.g.dates[S.g.week - 1] || '', at: Date.now(), d: S.d });
     try { if (list.length) root.localStorage.setItem(D_KEY, JSON.stringify(list)); else root.localStorage.removeItem(D_KEY); } catch (e) {}
   }
-  function dNew() { return { t: {}, notes: {}, status: '', hours: 0, by: '', held: '', grid: {}, gst: {}, auto: {} }; }   // auto: the sessions whose status a tap on a child set, not the person
+  function dNew() { return { t: {}, notes: {}, status: '', hours: 0, by: '', held: '', makeup: '', grid: {}, gst: {}, gmk: {}, auto: {} }; }   // auto: the sessions whose status a tap on a child set, not the person
   function noteIds() { return Object.keys(S.d.notes).filter(function (p) { return str(S.d.notes[p]).trim(); }); }
-  function dirtySession() { return some(S.d.t) || noteIds().length > 0 || !!S.d.status || !!S.d.hours || !!S.d.by || !!S.d.held; }
-  function dirty() { return !!S.d && (dirtySession() || some(S.d.grid) || some(S.d.gst)); }
+  function dirtySession() { return some(S.d.t) || noteIds().length > 0 || !!S.d.status || !!S.d.hours || !!S.d.by || !!S.d.held || !!S.d.makeup; }
+  function dirty() { return !!S.d && (dirtySession() || some(S.d.grid) || some(S.d.gst) || some(S.d.gmk)); }
 
   /* ---------- a group ---------- */
   /** A session that was opened from its missing report starts with no status: the guide says what it was, nothing is filled in for them. */
   function statusNow() { return S.d.status || S.g.statuses[S.g.week - 1] || (S.focus ? '' : STATUSES[0]); }
   /** The day field of a make-up: for a session that was reported as cancelled or holiday, or is reported late from its alert, once "held" is chosen. */
   function canMove() { var was = S.g.statuses[S.g.week - 1]; return statusNow() === STATUSES[0] && !!(S.focus || S.d.held || (was && was !== STATUSES[0])); }
+  /**
+   * The day of the make-up of a cancelled session, "yyyy-MM-dd" or "". S.g.makeups comes from the server; one that does not send it (an older version) would
+   * drop the day without a word, so then it is not asked at all.
+   */
+  function due(w) { return (S.g.makeups || [])[w - 1] || ''; }
+  function dm(iso) { return iso.slice(8) + '.' + iso.slice(5, 7); }
+  function dayIso(w) { var x = str(S.g.dates[w - 1]).split('.'); return x.length === 2 ? S.g.month.slice(0, 4) + '-' + x[1] + '-' + x[0] : ''; }
+  /** The group meets on that weekday anyway: that is a session of its own, and the server refuses it as a make-up. */
+  function ownDay(iso) { return !!iso && 'אבגדהוש'[new Date(iso + 'T12:00:00').getDay()] === S.g.day; }
+  var OWN_DAY = 'ביום הזה לקבוצה יש מפגש רגיל. לבחור להשלמה יום אחר.';
   function tick(p, w) {               // the session on the screen lives in d.t, the other sessions of the month in d.grid
     if (w === S.g.week && !table()) return has(S.d.t, p.pid) ? S.d.t[p.pid] : p.w[w - 1];
     return has(S.d.grid, p.pid + '|' + w) ? S.d.grid[p.pid + '|' + w] : p.w[w - 1];
@@ -232,14 +242,15 @@
     if (!g || body.gid !== g.gid || body.month !== g.month) return;
     body.ticks.forEach(function (x) { t[x[0]] = x[1]; });
     g.players.forEach(function (p) { if (has(t, p.pid)) p.w[body.week - 1] = t[p.pid]; });
-    if (typeof body.status === 'string') g.statuses[body.week - 1] = body.status;
+    if (typeof body.status === 'string') { if (g.makeups && body.status !== g.statuses[body.week - 1]) g.makeups[body.week - 1] = ''; g.statuses[body.week - 1] = body.status; }
+    if (body.makeup && g.makeups) g.makeups[body.week - 1] = body.makeup;
   }
   /** week: the session to report, when it is not the group's last one (a missing report, a make-up). A quiet read keeps the one that is open. */
   function openGroup(gid, quiet, week) {
     if (!quiet) {
       S.focus = +week || 0; S.madeUp = 0;
       if (!S.gid) try { root.history.pushState({ freakGuides: 1 }, ''); } catch (e) {}
-      S.gid = gid; S.g = null; S.d = null; S.grid = false; S.notes = {}; S.gState = 'loading';
+      S.gid = gid; S.g = null; S.d = null; S.grid = false; S.notes = {}; S.guest = null; S.gState = 'loading';
       say(); draw(); scrollUp();
     }
     return call('group', { gid: gid }).then(function (r) {
@@ -253,6 +264,8 @@
       }
       S.madeUp = 0;
       draw();
+      var ask = !quiet && S.focus && S.g.makeups && statusNow() === STATUSES[1] && el && el.querySelector('[data-f="makeup"]');
+      if (ask) ask.parentNode.scrollIntoView({ block: 'center' });     // opened for its make-up: the question is below the list of the players
     });
   }
   /**
@@ -262,7 +275,10 @@
   function take(r) {
     var had = S.g && dirty() ? { month: S.g.month, week: S.g.week, date: S.g.dates[S.g.week - 1] || '', d: S.d } : dRead().filter(dMine)[0], first = !S.g;
     if (S.focus && r.act && r.dates[S.focus - 1] && r.ahead.indexOf(S.focus) < 0) { r.week = S.focus; r.late = false; }   // the report names its session, so the turn of the month does not matter
-    else S.focus = 0;
+    else {
+      if (S.focus && r.grid && r.makeups && r.ahead.indexOf(S.focus) >= 0) { S.grid = true; say(true, 'את התאריך של ההשלמה כותבים בטבלה שלמטה.'); }   // called off before its day: it stands only in the table
+      S.focus = 0;
+    }
     S.g = r; S.gState = ''; S.gAt = Date.now(); S.d = dNew(); S.stale = false; S.newDate = '';
     mine().forEach(function (x) { if (x.state === 'wait') overlay(x.body); });
     if (!had) return;
@@ -274,7 +290,7 @@
     }
     if (!r.late) Object.keys(S.d.grid).forEach(function (k) { if (+k.split('|')[1] === r.week) { S.d.t[k.split('|')[0]] = S.d.grid[k]; delete S.d.grid[k]; } });
     if (first && dirty()) say(true, 'הסימונים מהפעם הקודמת כאן. הם עוד לא נשמרו.');
-    if (some(S.d.grid) || some(S.d.gst)) S.grid = true;
+    if (some(S.d.grid) || some(S.d.gst) || some(S.d.gmk)) S.grid = true;
   }
   function far() { return !!S.g && Date.now() - S.gAt > FAR_MS; }
   /** A group that was left open is read again. After hours nothing is marked or saved on it before that: it may be another session by now. */
@@ -283,11 +299,11 @@
     if (far()) { if (!dirty()) { openGroup(S.gid); return; } if (dirtySession()) S.stale = true; draw(); }
     openGroup(S.gid, true);
   }
-  function closeGroup() { S.focus = 0; S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; draw(); if (managing()) MGR.load(true); else loadBoot(true); }
+  function closeGroup() { S.focus = 0; S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; S.guest = null; draw(); if (managing()) MGR.load(true); else loadBoot(true); }
   function stepBack(n) { ownPop++; root.history.go(-(n || 1)); }  // the screen moved already: the steps in the history are only tidied
   /** Out of an open group (its marks stay as a draft) and out of n more steps of the managers' screen, in one move of the history. */
   function leave(n) {
-    if (S.gid) { n++; S.focus = 0; S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; }
+    if (S.gid) { n++; S.focus = 0; S.gid = ''; S.g = null; S.d = null; S.gState = ''; S.stale = false; S.grid = false; S.notes = {}; S.guest = null; }
     if (n && root.history.state && root.history.state.freakGuides) stepBack(n);
   }
   function back() { if (root.history.state && root.history.state.freakGuides) root.history.back(); else closeGroup(); }
@@ -296,6 +312,9 @@
     if (far() && !S.stale) { refresh(); return; }
     var g = S.g, w = g.week, d = S.d;
     if (!statusNow()) { bad('status', 'עוד לא נבחר מה היה במפגש.'); return; }
+    if (guestTyped()) { say(false, 'הפרטים של מי שלא ברשימה עוד לא נשלחו. לשלוח או לסגור אותם ואז לשמור.'); draw(); scrollUp(); return; }
+    var off = statusNow() === STATUSES[1];
+    if (off && ownDay(d.makeup)) { say(false, OWN_DAY); draw(); scrollUp(); return; }
     var body = { gid: g.gid, month: g.month, week: w, kind: 'session', status: statusNow(),
       ticks: g.players.map(function (p) { return [p.pid, tick(p, w)]; }),
       notes: noteIds().map(function (p) { return [p, str(d.notes[p]).trim()]; }),
@@ -303,9 +322,10 @@
     if (d.hours || !recorded()) body.hours = d.hours || g.len;   // hours that stand and were not touched are not sent: the server leaves them as they are
     if (d.by) body.by = d.by;
     if (d.held && canMove()) body.held = d.held;
+    if (off && d.makeup) body.makeup = d.makeup;
     enqueue(body, label(w));
     overlay(body);
-    d.t = {}; d.notes = {}; d.status = ''; d.hours = 0; d.by = ''; d.held = ''; S.notes = {};
+    d.t = {}; d.notes = {}; d.status = ''; d.hours = 0; d.by = ''; d.held = ''; d.makeup = ''; S.notes = {};
     saved();
   }
   function saveGrid() {
@@ -315,15 +335,19 @@
       p.w.forEach(function (was, i) { var k = p.pid + '|' + (i + 1); if (has(d.grid, k) && d.grid[k] !== was) (weeks[i + 1] = weeks[i + 1] || []).push([p.pid, d.grid[k], was]); });
     });
     Object.keys(d.gst).forEach(function (w) { if ((g.statuses[w - 1] || '') !== d.gst[w]) weeks[w] = weeks[w] || []; });
+    var mk = Object.keys(d.gmk).filter(function (w) { return d.gmk[w] && d.gmk[w] !== due(w) && gridStatus(+w) === STATUSES[1]; });
+    if (mk.some(function (w) { return ownDay(d.gmk[w]); })) { say(false, OWN_DAY); draw(); scrollUp(); return; }
+    mk.forEach(function (w) { weeks[w] = weeks[w] || []; });
     var list = Object.keys(weeks).map(Number).sort();
     list.forEach(function (w) {
       var body = { gid: g.gid, month: g.month, week: w, kind: 'grid', ticks: weeks[w].map(function (x) { return [x[0], x[1]]; }), notes: [],
         base: { t: weeks[w].map(function (x) { return [x[0], x[2]]; }), s: g.statuses[w - 1] || '' } };
       if (has(d.gst, w)) body.status = d.gst[w];
+      if (mk.indexOf(str(w)) >= 0) { body.status = STATUSES[1]; body.makeup = d.gmk[w]; }
       enqueue(body, label(w));
       overlay(body);
     });
-    d.grid = {}; d.gst = {};
+    d.grid = {}; d.gst = {}; d.gmk = {};
     if (list.length) saved(); else { dSave(); say(true, 'אין שינויים לשמור.'); draw(); }
   }
   /** Written on the phone and on its way: back to the list, so the next report starts from a group that is read again. */
@@ -472,7 +496,9 @@
       '<li>לוחצים על כל שחקן שהגיע. ליד השם מופיע ✓ ו"מי הגיע" סופר כמה סומנו.</li>' +
       '<li>"הערה" פותח שדה להערה על השחקן. ההערה מגיעה למנהל החוגים.</li>' +
       '<li>שחקן שעזב: בתוך ההערה לוחצים "עזב את הקבוצה" ושוב לאישור.</li>' +
+      '<li>הגיע מישהו שלא ברשימה? לוחצים "הגיע מישהו שלא ברשימה", כותבים שם ותאריך ולוחצים "להעביר למנהל החוגים". זה לא מסמן נוכחות ולא מחייב אף אחד.</li>' +
       '<li>"מה היה": התקיים, בוטל - פיצוי בשעות או חופשה. "משך": כמה זמן נמשך המפגש.</li>' +
+      '<li>המפגש בוטל עם פיצוי בשעות? כותבים מתי ההשלמה. אם לא תהיה השלמה, לוחצים "לא תהיה השלמה". אם התאריך עבר בלי דיווח, תופיע התראה.</li>' +
       '<li>לוחצים "סיימתי, לשמור". השעות שלך נרשמות עם הדיווח.</li>' +
       '<li>שכחת מפגש קודם? "תיקון מפגשים אחרים בחודש": מסמנים בטבלה, בוחרים מה היה בכל תאריך ולוחצים "לשמור את התיקונים".</li>' +
       '<li>מפגש שבוטל והתקיים ביום אחר: באותה טבלה לוחצים "הייתה השלמה", בוחרים את התאריך, מסמנים מי הגיע ושומרים.</li></ol>' +
@@ -551,12 +577,15 @@
     var today = own.filter(function (g) { return g.day === b.day; }), other = own.filter(function (g) { return g.day !== b.day; });
     var duty = S.alerts.filter(function (a) { return a.report; });
     if (duty.length) notes += '<div class="gd-card gd-duty" role="alert"><b class="gd-h">⏰ ' + (duty.length === 1 ? 'חסר דיווח של מפגש אחד' : 'חסרים דיווחים של ' + duty.length + ' מפגשים') + '</b><p>בלי דיווח לא נרשמות שעות. ההתראה יורדת אחרי שמדווחים.</p>' +
-      duty.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.report.group) + '</b> ' + esc(a.report.date) + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.report.gid + '.' + a.report.week) + '">לדווח</button></div>'; }).join('') + '</div>';
+      duty.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.report.group) + '</b> ' + esc(a.report.date) + (a.report.due ? '<br><span class="gd-dim">ההשלמה נקבעה ל-' + esc(a.report.due) + '</span>' : '') + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.report.gid + '.' + a.report.week) + '">לדווח</button></div>'; }).join('') + '</div>';
+    var open = S.alerts.filter(function (a) { return a.makeup; });
+    if (open.length) notes += '<div class="gd-card gd-duty"><b class="gd-h">📅 חסר תאריך להשלמה</b><p>המפגשים האלה בוטלו עם פיצוי בשעות. מתי ההשלמה?</p>' +
+      open.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.makeup.group) + '</b> ' + esc(a.makeup.date) + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.makeup.gid + '.' + a.makeup.week) + '">לכתוב תאריך</button></div>'; }).join('') + '</div>';
     main = cards('היום', today) + cards(today.length ? 'שאר הקבוצות שלי' : 'הקבוצות שלי', other);
     if (b.me.guide && !own.length) main += '<div class="gd-card"><p>אין קבוצות רשומות על שמך.</p></div>';
     if (b.me.all && !MGR) main += cards(own.length ? 'כל שאר הקבוצות' : 'כל הקבוצות', rest);
     S.alerts.forEach(function (a) {
-      if (!a.report) notes += '<div class="gd-card gd-note"><b>' + esc(a.icon) + ' ' + esc(a.title) + '</b><p>' + esc(a.sub) + '</p><button type="button" class="gd-b2" data-a="ack" data-id="' + esc(a.key) + '"' + off() + '>ראיתי</button></div>';
+      if (!a.report && !a.makeup) notes += '<div class="gd-card gd-note"><b>' + esc(a.icon) + ' ' + esc(a.title) + '</b><p>' + esc(a.sub) + '</p><button type="button" class="gd-b2" data-a="ack" data-id="' + esc(a.key) + '"' + off() + '>ראיתי</button></div>';
     });
     if (b.upcoming.length) notes += '<div class="gd-card gd-note"><b>גיג בשבוע הקרוב</b>' + b.upcoming.map(function (x) { return '<p>' + esc(x).replace(/\([^()]*\)/g, function (m) { return m.replace(/ /g, '\u00a0'); }) + '</p>'; }).join('') + '</div>';     // the date and the hour stay in one line
     if (b.missing.length) notes += '<div class="gd-card gd-note"><b>חסרים לנו פרטים שלך</b><p>כדי שנוכל לעדכן אותך על גיגים.</p>' +
@@ -583,7 +612,7 @@
       '<button type="button" class="gd-b2" data-a="save">לשמור ל-' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</button>' + two('staleDrop', '', 'לוותר על הסימונים', 'למחוק? עוד לחיצה') + '</div></div>';
     if (table() && !g.late) return h + '<div class="gd-card gd-note"><b>המפגש הזה עוד לא היה</b><p>מדווחים עליו אחרי שהוא מתקיים.</p></div>' + (g.grid ? gridHtml() : '');
     if (table()) return h + '<div class="gd-card gd-note"><b>' + esc(g.monthName) + ' עוד לא נסגר</b><p>' + (g.grid ? 'משלימים בטבלה את המפגשים של ' + esc(g.monthName) + ' שעוד לא דווחו.' : 'את המפגשים של ' + esc(g.monthName) + ' משלים המנחה של הקבוצה או מנהל החוגים.') +
-      ' מפגש של ' + esc(g.realMonth) + ' מדווחים אחרי ש' + esc(g.monthName) + ' נסגר. מנהל סוגר אותו אחרי שכל הקבוצות דיווחו.</p></div>' + (g.grid && gridWeeks().length ? gridHtml() : '');
+      ' מפגש של ' + esc(g.realMonth) + ' מדווחים אחרי ש' + esc(g.monthName) + ' נסגר. מנהל סוגר אותו אחרי שכל הקבוצות דיווחו.</p></div>' + (g.guests && (g.act || g.guests.length) ? '<div class="gd-card">' + guestHtml(w) + '</div>' : '') + (g.grid && gridWeeks().length ? gridHtml() : '');
     var here = g.players.filter(function (p) { return tick(p, w); }).length;
     h += '<div class="gd-card"><div class="gd-hd"><b class="gd-h">מי הגיע</b><span>' + here + ' מתוך ' + g.players.length + '</span></div>';
     if (!g.players.length) h += '<p>אין שחקנים בקבוצה.</p>';
@@ -596,10 +625,14 @@
         (g.gone ? two('gone', p.pid, 'עזב את הקבוצה', 'להוציא מהקבוצה? עוד לחיצה', 'gd-b3') : '') + '</div>';
       h += '</div>';
     });
+    if (g.guests) h += guestHtml(w);
     if (g.act && !S.stale) {
       h += '<div class="gd-two gd-when"><label>מה היה<select data-f="status">' + (statusNow() ? '' : opt('', 'לבחור', '')) + STATUSES.map(function (s) { return opt(s, s, statusNow()); }).join('') + '</select></label>' +
         '<label>משך<select data-f="hours">' + lengths(d.hours || recorded() || g.len).map(function (n) { return opt(n, n === 0.5 ? 'חצי שעה' : n === 1 ? 'שעה' : n === 2 ? 'שעתיים' : n + ' שעות', d.hours || recorded() || g.len); }).join('') + '</select></label></div>';
-      if (statusNow() && statusNow() !== STATUSES[0]) h += '<p class="gd-dim">' + (here ? 'סומנו נוכחים במפגש שלא התקיים. לבדוק מה נכון לפני ששומרים.' : 'בלי נוכחות לא נרשמות שעות. אם תהיה השלמה, מדווחים עליה אחרי שהיא מתקיימת.') + '</p>';
+      if (statusNow() && statusNow() !== STATUSES[0]) h += '<p class="gd-dim">' + (here ? 'סומנו נוכחים במפגש שלא התקיים. לבדוק מה נכון לפני ששומרים.' : statusNow() === STATUSES[2] && g.makeups ? 'המפגש לא התקיים ואין לו השלמה. לא נרשמות שעות.' : 'בלי נוכחות לא נרשמות שעות. אם תהיה השלמה, מדווחים עליה אחרי שהיא מתקיימת.') + '</p>';
+      if (statusNow() === STATUSES[1] && g.makeups) h += (due(w) && due(w) < today() && !d.makeup ? '<p class="gd-late">ההשלמה נקבעה ל-' + dm(due(w)) + ' ואין עליה דיווח. אם היא התקיימה, בוחרים "התקיים". אם היא נדחתה, כותבים תאריך חדש.</p>' : '') +
+        '<label class="gd-one">מתי ההשלמה?<input type="date" data-f="makeup" min="' + esc(g.month) + '-01" value="' + esc(d.makeup || due(w)) + '"></label>' +
+        (d.makeup || due(w) ? '' : '<p class="gd-dim">עוד אין תאריך? אפשר לשמור ולכתוב אותו אחר כך. תישאר התראה עד שיהיה תאריך.</p>') + '<button type="button" class="gd-b2" data-a="noMakeup">לא תהיה השלמה</button>';
       if (canMove()) h += '<label class="gd-one">התקיים ביום אחר? באיזה תאריך<input type="date" data-f="held" min="' + esc(g.month) + '-01" max="' + today() + '" value="' + esc(d.held) + '"></label><p class="gd-dim">ריק = ביום הרגיל, ' + esc(g.dates[w - 1]) + '. השעות נרשמות ביום שבו המפגש התקיים.</p>';
       if (!g.mine && !g.cover && guideNames().length) h += '<label class="gd-one">מי העביר<select data-f="by">' + opt('', g.dm || 'המנחה של הקבוצה', d.by) +
         guideNames().filter(function (n) { return n !== g.dm; }).map(function (n) { return opt(n, n, d.by); }).join('') + '</select></label>';
@@ -609,6 +642,20 @@
     if (g.grid && !S.stale && gridWeeks().length) h += '<button type="button" class="gd-fold" data-a="grid" aria-expanded="' + S.grid + '">תיקון מפגשים אחרים בחודש</button>' + (S.grid ? gridHtml() : '');
     return h;
   }
+  /** Who came and is not on the list: what was passed on and still waits for the groups manager, and the form. A name is never kept on the phone. */
+  function guestHtml(w) {
+    var g = S.g, f = S.guest, h = '<div class="gd-gu">';
+    if (g.guests.length) h += '<p class="gd-good">עבר למנהל החוגים ומחכה לטיפול:</p>' + g.guests.map(function (x) { return '<p><bdi translate="no">' + esc(x.name) + '</bdi> · ' + esc(x.days) + '</p>'; }).join('');
+    if (g.act && !S.stale && !f) h += '<button type="button" class="gd-b2" data-a="guestOpen">הגיע מישהו שלא ברשימה</button>';
+    if (g.act && !S.stale && f) h += '<b>הגיע מישהו שלא ברשימה</b><label>שם<input type="text" data-f="gu_name" maxlength="80" autocomplete="off" value="' + esc(f.name) + '"></label>' +
+      f.dates.map(function (x, i) { return '<label>' + (i ? 'הגיע גם בתאריך' : 'באיזה תאריך הגיע') + '<input type="date" data-f="gu_d' + i + '" max="' + today() + '" value="' + esc(x) + '"></label>'; }).join('') +
+      '<button type="button" class="gd-b2" data-a="guestDay">עוד תאריך</button>' +
+      '<label>הערה, לא חובה<textarea data-f="gu_note" maxlength="600" rows="2" placeholder="למשל טלפון או שם של הורה">' + esc(f.note) + '</textarea></label>' +
+      '<p class="gd-dim">הפרטים עוברים למנהל החוגים. זה לא מסמן נוכחות ולא מחייב אף אחד.</p>' +
+      '<div class="gd-row"><button type="button" class="gd-b2 gd-go" data-a="guestSend"' + off() + '>' + (S.busy === 'guest' ? 'שולח…' : 'להעביר למנהל החוגים') + '</button><button type="button" class="gd-b2" data-a="guestClose"' + off() + '>לסגור</button></div>';
+    return h + '</div>';
+  }
+  function guestTyped() { return !!S.guest && !!(S.guest.name.trim() || S.guest.note.trim()); }
   function today() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function guideNames() { return managing() ? MGR.guides() : S.boot ? S.boot.guides : []; }
   function lengths(cur) {             // half an hour to five; a length of the group's own (1.75) is added
@@ -620,6 +667,7 @@
     return g.dates.map(function (x, i) { return i + 1; }).filter(function (w) {   // as many weeks as the month has: the groups' script sends a date for each
       return (w !== g.week || table()) && (!any || g.dates[w - 1]); });
   }
+  function gridStatus(w) { return has(S.d.gst, w) ? S.d.gst[w] : S.g.statuses[w - 1] || ''; }
   function gridHtml() {
     var g = S.g, ws = gridWeeks();
     var h = '<div><div class="gd-card gd-mon"><div class="gd-gw"><table class="gd-grid"><thead><tr><th scope="col">' + esc(g.monthName) + '</th>' + ws.map(function (w) { return '<th scope="col">' + esc(g.dates[w - 1] || w) + '</th>'; }).join('') + '</tr></thead><tbody>';
@@ -630,8 +678,9 @@
       }).join('') + '</tr>';
     });
     h += '</tbody></table></div><div>' + ws.map(function (w) {
-      var cur = has(S.d.gst, w) ? S.d.gst[w] : g.statuses[w - 1] || '';
+      var cur = gridStatus(w);
       return '<div class="gd-gr"><label class="gd-gs"><span>' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</span><select data-f="gst_' + w + '">' + opt('', 'לא דווח', cur) + STATUSES.filter(function (s) { return !ahead(w) || s !== STATUSES[0] || s === cur; }).map(function (s) { return opt(s, s, cur); }).join('') + '</select></label>' +
+        (cur === STATUSES[1] && g.makeups ? '<label class="gd-gs"><span>מתי ההשלמה?</span><input type="date" data-f="gmk_' + w + '" min="' + esc(g.month) + '-01" value="' + esc(S.d.gmk[w] || due(w)) + '" aria-label="מתי ההשלמה של ' + esc(g.dates[w - 1] || 'מפגש ' + w) + '"></label>' : '') +
         (g.act && !ahead(w) && g.statuses[w - 1] ? '<button type="button" class="gd-b2" data-a="makeup" data-id="' + w + '">' + (g.statuses[w - 1] !== STATUSES[0] ? 'הייתה השלמה ל-' : 'לתקן את משך המפגש של ') + esc(g.dates[w - 1]) + '</button>' : '') + '</div>';
     }).join('');
     return h + '<button type="button" class="gd-b1" data-a="saveGrid">לשמור את התיקונים</button></div></div></div>';
@@ -716,6 +765,15 @@
     report: function (id) { var i = id.lastIndexOf('.'); openGroup(id.slice(0, i), false, +id.slice(i + 1)); },
     makeup: function (w) { openGroup(S.g.gid, false, +w); S.madeUp = +w; },
     grid: function () { S.grid = !S.grid; draw(); },
+    noMakeup: function () { S.d.status = STATUSES[2]; S.d.makeup = ''; dSave(); draw(); },
+    guestOpen: function () { S.guest = { name: '', dates: [dayIso(S.g.week) || today()], note: '' }; draw(); var t = el.querySelector('[data-f="gu_name"]'); if (t) t.focus(); },
+    guestDay: function () { S.guest.dates.push(''); draw(); var t = el.querySelector('[data-f="gu_d' + (S.guest.dates.length - 1) + '"]'); if (t) t.focus(); },
+    guestClose: function () { S.guest = null; say(); draw(); },
+    guestSend: function () {
+      var f = S.guest, gid = S.gid, days = f.dates.filter(Boolean);
+      if (!f.name.trim() || !days.length) { say(false, f.name.trim() ? 'חסר תאריך.' : 'חסר שם.'); draw(); scrollUp(); return; }
+      act('guest', { gid: gid, name: f.name.trim(), dates: days, note: f.note.trim() }, function (r) { if (r.ok && S.gid === gid) { S.guest = null; openGroup(gid, true); } });
+    },
     note: function (id) { S.notes[id] = !S.notes[id]; draw(); var t = el.querySelector('[data-f="n_' + id + '"]'); if (t) t.focus(); },
     tick: function (id) { turn(S.d.t, id, player(id), S.g.week); },
     cell: function (id) {             // a child was there = the session was held; without a status it stays "not reported" and the month cannot close
@@ -789,11 +847,20 @@
     if (f === 'cat') { S.cat = v; draw(); return; }
     if (managing() && f && f.indexOf('m:') === 0) { MGR.input(f, e.target); return; }
     if (!f || !S.g || !S.d) return;
-    if (f === 'status') { S.d.status = v; if (!canMove()) S.d.held = ''; dSave(); draw(); return; }
+    if (f.indexOf('gu_') === 0) { if (S.guest) { if (f === 'gu_name') S.guest.name = v; else if (f === 'gu_note') S.guest.note = v; else S.guest.dates[+f.slice(4)] = v; } return; }
+    if (f === 'status') {
+      S.d.status = v;
+      if (!canMove()) S.d.held = '';
+      else if (!S.d.held && due(S.g.week) && due(S.g.week) <= today()) S.d.held = due(S.g.week);     // the day that was set for the make-up; it can be changed
+      if (statusNow() !== STATUSES[1]) S.d.makeup = '';
+      dSave(); draw(); return;
+    }
+    else if (f === 'makeup') S.d.makeup = v === due(S.g.week) ? '' : v;
+    else if (f.indexOf('gmk_') === 0) S.d.gmk[f.slice(4)] = v;
     else if (f === 'held') S.d.held = v;
     else if (f === 'hours') S.d.hours = +v === recorded() ? 0 : +v;
     else if (f === 'by') S.d.by = v;
-    else if (f.indexOf('gst_') === 0) { S.d.gst[f.slice(4)] = v; delete S.d.auto[f.slice(4)]; }
+    else if (f.indexOf('gst_') === 0) { S.d.gst[f.slice(4)] = v; delete S.d.auto[f.slice(4)]; dSave(); draw(); return; }
     else if (f.indexOf('n_') === 0) S.d.notes[f.slice(2)] = v;
     dSave();
   }
@@ -879,7 +946,7 @@
     /** Straight to who waits for placement, on a manager's screen (the alert of the registrations). Its tab is open already. */
     place: function () { if (el && MGR && (!S.mode || managing())) { if (S.gid) leave(0); MGR.tab('place'); } },
     waiting: waiting,
-    unsaved: function () { return dirty(); },
+    unsaved: function () { return dirty() || guestTyped(); },
     part: function (make) {
       MGR = make({ str: str, esc: esc, url: url, has: has, call: call, act: act, say: say, bad: bad, words: words, draw: draw, two: two, off: off, opt: opt, failed: failed, scrollUp: scrollUp, group: groupHtml,
         openGroup: openGroup, links: linksHtml, help: help, helpPart: helpPart, qBtn: qBtn, loadPart: loadPart, waitsFor: function (gid) { return mine().some(function (x) { return x.body.gid === gid; }); }, letters: LETTERS, leave: leave, start: start, owner: owner,

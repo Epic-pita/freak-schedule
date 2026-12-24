@@ -10,10 +10,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./guides.css?v=p47">
-  <link rel="stylesheet" href="./groups.css?v=p47">
-  <link rel="stylesheet" href="./help.css?v=p47">
-  <link rel="stylesheet" href="./mymonth.css?v=p47">
+  <link rel="stylesheet" href="./guides.css?v=p49">
+  <link rel="stylesheet" href="./groups.css?v=p49">
+  <link rel="stylesheet" href="./help.css?v=p49">
+  <link rel="stylesheet" href="./mymonth.css?v=p49">
   <style>
     :root {
       --bg: #090d16;
@@ -39,10 +39,11 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       border-bottom: 1px solid var(--border);
       position: sticky; top: 0; z-index: 50;
     }
-    .brand-title { font-size: 18px; font-weight: 900; color: #a5b4fc; letter-spacing: 0.5px; }
+    .brand-title { font-size: 18px; font-weight: 900; color: #a5b4fc; letter-spacing: 0.5px; white-space: nowrap; }
     .user-pill { font-size: 13px; background: var(--border); padding: 5px 12px; border-radius: 20px; font-weight: 600; display: none; }
 
     .container { padding: 16px; max-width: 600px; margin: 0 auto; }
@@ -640,6 +641,18 @@
     .tsk-card.use a.btn { display: inline-flex; width: auto; min-height: 44px; padding: 6px 14px; margin: 6px 0 0; text-decoration: none; }
     .tsk-report textarea { width: 100%; min-height: 96px; box-sizing: border-box; font-size: 16px; }
     .tsk-report select { width: 100%; min-height: 44px; font-size: 16px; }
+    .tsk-report .btn { width: 100%; min-height: 48px; margin-top: 10px; }
+    .tsk-report .tsp-row .btn { width: auto; min-height: 44px; margin: 0; }
+    .tsk-report .mgr-x { width: 44px; height: 44px; }
+    .tsk-report label { display: block; margin: 12px 0 4px; }
+    .tsk-report-b { width: 100%; min-height: 48px; margin: 8px 0; }
+    .tsk-rep { border-top: 1px solid var(--border); padding: 8px 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+    .tsk-rep.done b { color: var(--success); }
+    #tskReportSheet { z-index: 990; }   /* over the full sheet of the week's events (950), under the app's own question (1000) */
+    /* APP-59: the button of a fault, in the top bar of every screen */
+    .top-report { flex: none; width: 64px; min-height: 44px; padding: 2px 4px; margin-inline-end: 8px; border-radius: 10px; border: 1px solid var(--warning); background: var(--card-bg); color: var(--warning);
+      font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; cursor: pointer; }
+    #userHeaderPill { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tsk-use-done { font-size: 13px; color: #86efac; line-height: 1.6; word-break: break-word; }
     .tsk-card.notdone { border-color: #b45309; }
     .tsk-card.pend { border-style: dashed; }
@@ -760,6 +773,11 @@
     .clock-mk { font-style: normal; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-muted); }
     .clock-mk.wait { color: var(--warning); border-color: var(--warning); }
     .clock-mk.no { color: #fca5a5; border-color: #7f1d1d; }
+    .clock-mk.ok { color: #86efac; border-color: #166534; }
+    .clock-days { margin-bottom: 8px; }
+    .clock-dayrow { padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; line-height: 1.5; word-break: break-word; }
+    .clock-dayrow .mgr-acts { margin-top: 6px; }
+    .clock-dayrow .btn { min-height: 44px; margin: 0; }
     .clock-mk.warn { color: var(--warning); border-color: #78350f; }
     .clock-mk.ed { color: var(--info); }
     .clock-pair .clock-fix { min-height: 40px; margin-top: 6px; }
@@ -769,6 +787,7 @@
     .clock-sheet .mgr-sheet-h b, .mgr-clksheet .mgr-sheet-h b { flex: 1; min-width: 0; word-break: break-word; }
     .clock-sheet .mgr-x { width: 44px; height: 44px; flex: none; }
     .clock-choice { min-height: 48px; word-break: break-word; }
+    .clock-reports { margin-bottom: 8px; }
     .clock-sheet .btn, .mgr-clk-form .btn { margin-top: 10px; min-height: 44px; }
     .clock-kinds { margin-top: 8px; }
     .clock-fix-now { margin: 0 0 6px; }
@@ -826,7 +845,7 @@
     /* 22/12: the "page did not load" line waits 8 seconds: at every opening it was seen for a moment before the script ran */
     @keyframes lateWarn { from { visibility: hidden; max-height: 0; margin: 0; padding: 0; overflow: hidden; } to { visibility: visible; max-height: 200px; } }
   </style>
-  <link rel="stylesheet" href="./wide.css?v=p47">
+  <link rel="stylesheet" href="./wide.css?v=p49">
 </head>
 <body>
 
@@ -868,6 +887,7 @@
   <header>
     <div class="brand-title">FREAK TLV</div>
     <div id="userHeaderPill" class="user-pill"></div>
+    <button id="btnReport" class="top-report" type="button" onclick="tskReportOpen()" style="display:none">דיווח תקלה</button>
   </header>
 
   <!-- SCREEN 1: LOGIN -->
@@ -945,6 +965,7 @@
         <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.800 20 7.400v9.200l-8 4.600-8-4.600V7.400l8-4.600ZM12 8.200l4.500 7.300h-9L12 8.200ZM12 2.800v5.400M4 16.600l3.500-1.100M20 16.600l-3.500-1.100"/></svg></i> חוגים</span>
       </div>
     </nav>
+    <div id="oneLine" aria-live="polite"></div>   <!-- 24/12: "הכול מעודכן", or what is missing (oneline.js) -->
     <div class="container">
 
       <!-- TAB 1: המשמרות שלי -->
@@ -972,6 +993,7 @@
         <div id="tskFixes"></div>
         <div id="tskUse"></div>
         <div id="tskMine"></div>
+        <div id="tskLate"></div>
         <div id="tskOpening"></div>
         <div id="tskClosing"></div>
         <div id="tskAdd"></div>
@@ -1085,6 +1107,7 @@
         <div id="mgrFresh" style="display:none;"></div>
         <div id="mgrStrip"></div>
         <div id="mgrFixLead"></div>
+        <details class="mgr-fold" id="mgrDetLine"><summary>📋 מה חסר לצוות</summary><div id="mgrLine"></div></details>
         <div id="mgrAssign"></div>
         <details class="mgr-fold"><summary>📬 הגשות</summary><div id="mgrSubmit"></div></details>
         <details class="mgr-fold" id="mgrDetBuild"><summary>🔨 בנייה</summary><div id="mgrBuild"></div><div id="mgrStatus"></div></details>
@@ -1107,20 +1130,22 @@
       <p class="foot-links"><a href="./quickstart.html" style="color:var(--info)">📖 התחלה מהירה</a> · <a href="./guide.html" style="color:var(--info)">המדריך המלא</a></p>
     </div>
 
+    <div id="tskReportSheet" class="mgr-picker" role="dialog" aria-modal="true" aria-labelledby="tskReportT"></div>
   </section>
 
-  <script src="./app.js?v=p47"></script>
-  <script src="./tasks.js?v=p47"></script>
-  <script src="./alerts.js?v=p47"></script>
-  <script src="./training.js?v=p47"></script>
-  <script src="./guides-en.js?v=p47"></script>
-  <script src="./guides.js?v=p47"></script>
-  <script src="./groups.js?v=p47"></script>
-  <script src="./mymonth.js?v=p47"></script>
-  <script src="./taskpics.js?v=p47"></script>
-  <script src="./help.js?v=p47"></script>
-  <script src="./keys.js?v=p47"></script>
-  <script src="./desk.js?v=p47"></script>
+  <script src="./app.js?v=p49"></script>
+  <script src="./tasks.js?v=p49"></script>
+  <script src="./alerts.js?v=p49"></script>
+  <script src="./oneline.js?v=p49"></script>
+  <script src="./training.js?v=p49"></script>
+  <script src="./guides-en.js?v=p49"></script>
+  <script src="./guides.js?v=p49"></script>
+  <script src="./groups.js?v=p49"></script>
+  <script src="./mymonth.js?v=p49"></script>
+  <script src="./taskpics.js?v=p49"></script>
+  <script src="./help.js?v=p49"></script>
+  <script src="./keys.js?v=p49"></script>
+  <script src="./desk.js?v=p49"></script>
   <script>
     // Service worker: the shell is cached so the portal opens with no signal; index.html itself
     // is network-first (see sw.js). Registration failure is silent — the page works without it.

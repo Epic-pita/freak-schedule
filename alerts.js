@@ -84,7 +84,7 @@ function alrDrop(tapId) {
 
 /* ---- "ראיתי" ---- */
 function alrSeen(id) {
-  if (!alrOn() || !alrList.some(function (a) { return a.id === id && a.mine === 'must' && !a.report; })) return;
+  if (!alrOn() || !alrList.some(function (a) { return a.id === id && a.mine === 'must' && !a.report && !a.list; })) return;
   if (alrQueue().some(function (x) { return x.id === id; })) return;   // the first tap is already on its way
   var a = alrList.filter(function (x) { return x.id === id; })[0];
   alrPut({ tapId: clockTapId(), id: id, title: alrStr(a.title).slice(0, 140), deviceAt: clockNowText(), nextAt: 0, why: '' });
@@ -159,6 +159,9 @@ function alrTake(res) {
   if (fresh) try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}
 }
 
+/** Something was finished on another tab: the alerts are read now, also over a read that left before it. */
+function alrAgain() { alrSeq++; alrReading = false; alrLoad(); }
+
 /* ---- the strip ---- */
 /** The guide's missing reports now: the alert as it should be shown, or null when everything was reported meanwhile. */
 function alrDuty(a) {
@@ -168,6 +171,12 @@ function alrDuty(a) {
   if (!d.length || (tab && tab.style.display === 'block')) return null;   // on the guides' tab the same reports are listed one by one
   return Object.assign({}, a, { report: { n: d.length, gid: d[0].gid, week: d[0].week },
     title: (d.length === 1 ? 'חסר דיווח מפגש: ' : 'חסרים ' + d.length + ' דיווחי מפגש. הראשון: ') + alrStr(d[0].group) + ' · ' + alrStr(d[0].date) });
+}
+/** A reminder about the clock that is not needed any more: the line at the top says it (an exit), or the clock on this very screen already shows it done. */
+function alrClockSaid(kind) {
+  if (kind === 'out' && typeof olnShows === 'function' && olnShows('clock')) return true;
+  if (typeof clockData === 'undefined' || !clockData || typeof clockView !== 'function') return false;
+  return (kind === 'in') === !!clockView().open;
 }
 function alrReport(id) {
   var a = alrList.filter(function (x) { return x.id === id && x.report; })[0];
@@ -191,6 +200,40 @@ function alrSeek(what, left) {
 }
 /** The tab of the groups is on this person's bar. */
 function alrHasGuides() { var n = document.getElementById('navGuides'); return !!n && n.style.display !== 'none'; }
+/* A report of a fault that waits (24/12/2026, APP-74), for whoever handles them: its words, its picture, and "טופל". */
+var alrFault = {};        // report id -> {busy, err, pic: 'loading' | 'no' | 'signin' | 'wait' | a picture}
+function alrFaultRow(a) {
+  var f = a.fault, s = alrFault[f.id] || {}, at = alrStr(a.at), h = '<div class="alr-s">' + esc([alrStr(f.who), at.slice(8, 10) + '/' + at.slice(5, 7) + ' ' + at.slice(11, 16), alrStr(f.system)].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="alr-say"><bdi>' + esc(f.text) + '</bdi></div>';
+  if (/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(alrStr(s.pic))) h += '<img class="alr-pic" alt="התמונה של הדיווח" src="' + s.pic + '">';
+  else if (s.pic) h += alrLine('alr-m', { loading: 'התמונה נטענת…', no: 'אין לך גישה לתמונה הזאת.', signin: 'כדי לראות תמונות נכנסים פעם אחת ב-FREAK צוות בטלפון הזה.', wait: 'התמונה עוד לא הגיעה. לנסות שוב בעוד דקה.' }[s.pic]);
+  if (s.err) h += alrLine('alr-m', s.err);
+  return h + '<div class="alr-acts"><button type="button" data-alr="fixed" data-id="' + esc(f.id) + '"' + (s.busy ? ' disabled' : '') + '>' + (s.busy ? 'נשמר…' : 'טופל') + '</button>' +
+    (f.pic && !/^(loading|data:)/.test(alrStr(s.pic)) ? '<button type="button" data-alr="faultpic" data-id="' + esc(f.id) + '">📷 לראות תמונה</button>' : '') +
+    (a.mine === 'must' ? '<button type="button" data-alr="seen" data-id="' + esc(a.id) + '">ראיתי</button>' : '') + '</div>';
+}
+function alrFixed(id) {
+  if ((alrFault[id] || {}).busy) return;
+  var gen = loginGen, s = alrFault[id] = Object.assign({}, alrFault[id], { busy: true, err: '' });
+  alrRender();
+  api('reportDone', { id: id }, { post: true }).then(function (res) {
+    if (gen !== loginGen) return;
+    res = res || {}; s.busy = false;
+    if (res.success) { delete alrFault[id]; alrSeq++; alrReading = false; alrTake(res); }
+    else s.err = res.transport ? 'אין קליטה, ולכן זה לא סומן. ללחוץ שוב כשיש קליטה.' : alrStr(res.error).slice(0, 200) || 'זה לא סומן. ללחוץ שוב.';
+    alrRender();
+  });
+}
+function alrFaultPic(id) {
+  var a = alrList.filter(function (x) { return x.fault && x.fault.id === id; })[0], gen = loginGen, s = alrFault[id] = Object.assign({}, alrFault[id], { pic: 'loading' });
+  if (!a || typeof tspAsk !== 'function') return;
+  alrRender();
+  tspAsk({ action: 'taskPhotoGet', ref: alrStr(a.fault.pic) }).then(function (r) {
+    if (gen !== loginGen) return;
+    s.pic = r && r.ok ? 'data:image/jpeg;base64,' + alrStr(r.imageBase64).replace(/^data:image\/jpeg;base64,/, '') : r && r.error === 'NOT_ALLOWED' ? 'no' : r && r.why === 'signin' ? 'signin' : 'wait';
+    alrRender();
+  });
+}
 function alrRow(o) {
   var busy = o.item && alrSending === o.item.tapId, h = '<div class="alr-row' + (o.done ? ' ok' : '') + '"><div class="alr-t">🔔 <bdi>' + esc(o.title) + '</bdi></div>';
   if (o.a && o.a.unknownShift) h += alrLine('alr-s', 'לא ידוע מי במשמרת היום, לכן זה מופיע אצל כולם.');
@@ -198,9 +241,11 @@ function alrRow(o) {
   if (o.done) h += alrLine('alr-m', '✓ נרשם שראית');
   else if (o.item) h += alrLine('alr-m', !busy && o.item.why === 'net' ? 'אין קליטה. האישור יישלח לבד כשהקליטה תחזור.'
                                       : !busy && o.item.why ? 'האישור עוד לא נרשם. הוא יישלח שוב לבד בעוד דקה.' : 'נשלח…');
+  else if (o.a.fault) h += alrFaultRow(o.a);
   else if (o.a.report) h += '<div class="alr-acts"><button type="button" data-alr="report" data-id="' + esc(o.a.id) + '">לדווח</button></div>';
+  else if (o.a.list) h += '<div class="alr-acts"><button type="button" data-alr="list" data-id="' + esc(o.a.id) + '">לרשימה</button></div>';   // APP-59
   else {
-    h += '<div class="alr-acts">' + '<button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
+    h += '<div class="alr-acts">' + (o.a.clock ? '<button type="button" data-alr="clock">לשעון</button>' : '') + '<button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
          (o.a.go === 'tasks' || ((o.a.go === 'guides' || o.a.go === 'place') && alrHasGuides()) ? '<button type="button" data-alr="go" data-id="' + esc(o.a.id) + '">לטפל</button>' : ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
   }
   return h + '</div>';
@@ -213,7 +258,9 @@ function alrRender() {
     var q = alrQueue();
     alrList.forEach(function (a) {
       if (a.in && alrList.some(function (x) { return x.id === a.in && x.mine === 'must'; })) return;   // 24/12: it is counted in the one line of its subject
-      if (a.report && !(a = alrDuty(a))) return;
+      if (a.list && typeof olnShows === 'function' && olnShows('list')) return;   // the line at the top says it already
+      if (a.report && ((typeof olnShows === 'function' && olnShows('report')) || !(a = alrDuty(a)))) return;   // the line at the top says it already (oneline.js)
+      if (a.clock && alrClockSaid(a.clock)) return;
       var it = q.filter(function (x) { return x.id === a.id; })[0], done = Number(alrDone[a.id]) > now;
       if (a.mine === 'must' || done) rows.push({ a: a, title: a.title, item: a.mine === 'must' ? it : null, done: done && a.mine !== 'must' });
     });
@@ -239,7 +286,7 @@ function alrRender() {
 /** "התראות של היום": what is not on the strip now, for a manager; and the line to the alerts of a closed app, for everyone, once that page exists. */
 function alrFoldHtml(shown) {
   var mgr = alrNotes.length > 0 || alrList.some(function (a) { return !!a.team; });
-  var rest = alrList.filter(function (a) { return !shown[a.id] && !a.report && (mgr || (ALR_PUSH_PAGE && a.mine === 'seen')); });   // a worker sees what they confirmed today
+  var rest = alrList.filter(function (a) { return !shown[a.id] && !a.report && !a.list && (mgr || (ALR_PUSH_PAGE && a.mine === 'seen')); });   // a worker sees what they confirmed today
   if (!rest.length && !(mgr && alrNotes.length) && !ALR_PUSH_PAGE) return '';
   return '<details class="alr-fold"' + (alrFold ? ' open' : '') + '><summary>התראות של היום' + (rest.length ? ' · ' + rest.length : '') + '</summary>' +
     rest.map(function (a) {
@@ -250,7 +297,7 @@ function alrFoldHtml(shown) {
     (rest.length || alrNotes.length || Object.keys(shown).length ? '' : alrLine('alr-s', 'אין התראות היום.')) +
     (ALR_PUSH_PAGE ? '<a class="alr-push" href="./push/">🔔 התראות גם כשהאפליקציה סגורה</a>' : '') + '</details>';
 }
-/** The strip's place: the first thing inside #mainScreen, made once with its style. */
+/** The strip's place: inside #mainScreen under the one line (oneline.js), above every tab, made once with its style. */
 function alrBox() {
   var box = document.getElementById('alrBox'), main = document.getElementById('mainScreen');
   if (box || !main) return box;
@@ -261,6 +308,7 @@ function alrBox() {
     '.alr-acts button,.alr-acts a{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;border-radius:10px;border:1px solid #fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}' +
     '.alr-acts button{background:#fff;color:#7f1d1d}.alr-acts a{background:none;color:#fff}.alr-more,.alr-old{margin-top:8px;color:var(--warning)}' +
     '.alr-fold{margin-top:10px;padding:0 12px;border-radius:10px;background:var(--card-bg);border:1px solid var(--border)}.alr-fold summary{display:flex;align-items:center;gap:8px;min-height:46px;font-weight:700;cursor:pointer;list-style:none}.alr-fold summary::-webkit-details-marker{display:none}.alr-fold summary::before{content:"";flex:none;width:7px;height:7px;margin-inline:3px 4px;border:solid var(--text-muted);border-width:0 0 2px 2px;transform:rotate(45deg)}.alr-fold[open] summary::before{transform:rotate(-45deg)}' +
+    '.alr-say{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.alr-pic{display:block;max-width:100%;max-height:60vh;border-radius:8px;margin:8px 0}.alr-acts{flex-wrap:wrap}' +
     '.alr-old1{padding:9px 0;border-top:1px solid var(--border)}.alr-fold .alr-s{color:var(--text-muted)}.alr-fold>.alr-s{padding:8px 0;border-top:1px solid var(--border)}' +
     '.alr-push{display:flex;align-items:center;min-height:48px;border-top:1px solid var(--border);color:var(--info)}' +
     '.alr-q{position:absolute;top:11px;inset-inline-end:20px;width:44px;height:44px;border-radius:50%;border:1px solid var(--border);background:var(--card-inner);color:var(--info);font-size:16px;font-weight:800;cursor:pointer}' +
@@ -270,13 +318,17 @@ function alrBox() {
   box = document.createElement('div');
   box.id = 'alrBox';
   box.setAttribute('aria-live', 'polite');
-  main.insertBefore(box, main.firstChild);
+  var line = document.getElementById('oneLine');   // 24/12: the one line stays first, the alerts are under it
+  main.insertBefore(box, line ? line.nextSibling : main.firstChild);
   box.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-alr]') : null;
     if (!b) return;
     var what = b.getAttribute('data-alr'), id = b.getAttribute('data-id');
     if (what === 'seen') alrSeen(id);
     else if (what === 'report') alrReport(id);
+    else if (what === 'fixed') alrFixed(id);
+    else if (what === 'faultpic') alrFaultPic(id);
+    else if (what === 'list') alrList.forEach(function (a) { if (a.id === id && a.list && typeof tskOpenList === 'function') tskOpenList(alrStr(a.list.key)); });
     else if (what === 'go') {   // to the place where it is handled. It is a "ראיתי" too: the strip is out of the way, and what was not done comes back after some hours
       var to = alrList.filter(function (a) { return a.id === id; })[0];
       alrSeen(id);
@@ -286,6 +338,11 @@ function alrBox() {
       window.scrollTo(0, 0);
     }
     else if (what === 'ok') alrOk(id);
+    else if (what === 'clock') {
+      switchTab('tabMyShifts');
+      var card = document.getElementById('clockCard');
+      if (card) try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e2) {}
+    }
     else if (typeof window.openScheduleHelp === 'function') window.openScheduleHelp('alerts');
   });
   box.addEventListener('toggle', function (e) { if (e.target && e.target.className === 'alr-fold') alrFold = !!e.target.open; }, true);

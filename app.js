@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p47';
+const BUILD = 'p49';
 
 /* ==================================================================
    The key (personal link)
@@ -70,6 +70,16 @@ var TAB_ASKED = '', PLACE_ASKED = false;
     TAB_ASKED = 'tabGuides';
     PLACE_ASKED = tab === 'place';
     openAgain('?tab=' + tab);
+    window.history.replaceState(null, '', './');
+  } catch (e) {}
+})();
+/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?fault=push": the report of a fault from the page of the phone's alerts. */
+var TASKS_ASKED = '';
+(function readTasks() {
+  try {
+    var q = new URLSearchParams(window.location.search), list = q.get('list'), fault = q.get('fault');
+    if (!list && !fault) return;
+    if (/^(opening|closing|late)$/.test(list) || fault === 'push') { TASKS_ASKED = list || 'fault'; openAgain(list ? '?list=' + list : '?fault=push'); }
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
@@ -287,7 +297,10 @@ async function apiPost(action, body, ms) {
 function api(action, params, opts) {
   const p = (opts && opts.post) ? apiPost(action, params || {}, opts.ms)
                                 : apiGet(action, params || {}, opts && opts.ms);
-  return p.then(function (res) { return res; }, function (e) {
+  return p.then(function (res) {
+    if (opts && opts.post && res && res.success && window.FreakOneLine) window.FreakOneLine.touched(action);   // 24/12: the line at the top is read again
+    return res;
+  }, function (e) {
     const timeout = !!(e && e.name === 'AbortError');
     return {
       success: false,
@@ -522,6 +535,7 @@ function performLogin(empId, me) {
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
   if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
   if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
+  if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask === 'fault') tskReportOpen('S-WS', 'התראות לטלפון'); else tskOpenList(ask); }
 }
 
 /** The guides' tab (21/12, guides.js): only for a person the server marks, entered with a personal key, once the groups are connected (init: guides). */
@@ -534,7 +548,7 @@ function guidesMount() {
     owner: clockOwner(),
     getPass: function () { return api('guidePass', {}, { post: true }); },
     onWaiting: function (n) { var b = document.getElementById('guidesBadge'); if (b) { b.textContent = n || ''; b.style.display = n ? 'inline-block' : 'none'; } },
-    onDuty: function () { if (typeof alrRender === 'function') alrRender(); }   // 23/12: the strip follows what the guides' screen just read
+    onDuty: function () { if (window.FreakOneLine) window.FreakOneLine.render(); if (typeof alrRender === 'function') alrRender(); }   // 23/12: the strip follows what the guides' screen just read
   });
   window.FreakGuides.prepare();
 }
@@ -646,6 +660,7 @@ function switchTab(tabId) {
   if (tabId === 'tabSkills') loadMySkills();
   if (tabId === 'tabManager') openManagerTab();   // stage 7: the last answers at once, the fresh ones behind them
   if (tabId === 'tabGuides' && window.FreakGuides) window.FreakGuides.open();   // 21/12, guides.js
+  if (window.FreakOneLine) window.FreakOneLine.render();   // 24/12: the line is on "שלי" and on the guides' tab
   if (typeof alrRender === 'function') alrRender();   // 23/12: a guide's missing reports are on the guides' tab itself, so the strip leaves them to it there
   if (tabId === 'tabTasks' && typeof tasksOpen === 'function') tasksOpen();   // S-TSK (20/10, tasks.js): the daily tasks
   if (tabId === 'tabSkills' && typeof trnOpen === 'function') trnOpen();   // S-TRN (15/11, training.js): the procedure cards and approvals
@@ -2016,6 +2031,8 @@ function renderMgrBuildSheet() {
   var pl = bs.pl;
   var head = mgrEl('div', 'mgr-bs-head');
   head.appendChild(mgrEl('b', 'mgr-bs-titlet', 'אירועי השבוע · ' + esc(mgrBsDates(bs))));
+  var fb = mgrEl('button', 'top-report'); fb.type = 'button'; fb.textContent = 'דיווח תקלה'; fb.onclick = function () { tskReportOpen(); };   // this sheet covers the top bar
+  head.appendChild(fb);
   var xb = mgrEl('button', 'mgr-x mgr-bs-x'); xb.type = 'button'; xb.textContent = '✕'; xb.setAttribute('aria-label', 'סגור'); xb.onclick = closeMgrBuildSheet;
   head.appendChild(xb);
   box.appendChild(head);
@@ -4866,7 +4883,7 @@ function clockDraftNew() {
   return { stale: {}, tap: { note: '' }, fix: clockFormDraft(), add: clockFormDraft() };
 }
 /** One form's typed text: the kind chip, a time, the picked choice ("purpose|ref"), its note, the reason, and the add's date and hours. */
-function clockFormDraft() { return { kind: 'hours', time: '', tin: null, tout: null, pick: '', note: '', reason: '', date: '', from: '', to: '' }; }
+function clockFormDraft() { return { kind: 'hours', time: '', tin: null, tout: null, pick: '', note: '', reason: '', date: '', from: '', to: '', days: [], edit: null }; }
 clockDraft = clockDraftNew();
 
 /* ---- time: every wall time is "yyyy-MM-dd HH:mm" (Israel); a difference reads both sides the same way ---- */
@@ -5301,6 +5318,31 @@ function clockBtn(cls, html, fn) {
   return b;
 }
 
+/**
+ * Whoever guides a group today: straight to the report of its session, whose hours are written by the report (24/12/2026, APP-59). Only for a person with the
+ * guides' tab. An own group is reported and not clocked (APP-61): the server takes it out of the lists of the clock and sends it in `reports`, so the button is
+ * what is left of it here. On a day with a shift it stays in both. list = choices; main = the button is the card's main one. How many buttons were drawn.
+ */
+function clockReportEl(card, list, main) {
+  var nav = document.getElementById('navGuides'), n = 0;
+  if (!nav || nav.style.display === 'none' || !window.FreakGuides) return n;
+  list.forEach(function (c) {
+    if (!/^chug:/.test(String(c.purpose || ''))) return;
+    n++;
+    card.appendChild(clockBtn('btn ' + (main ? '' : 'btn-secondary ') + 'clock-report', '📝 לדווח על המפגש · ' + esc(c.label), function () {
+      if (clockSheet) closeClockSheet();
+      if (/^[A-Za-z0-9_-]{1,20}$/.test(String(c.ref || ''))) openGuideReport(String(c.ref), ''); else switchTab('tabGuides');
+    }));
+  });
+  return n;
+}
+/** The groups of today that have a report: the own ones the server names, and any other on the schedule of the person. */
+function clockReportsToday(d) {
+  var seen = {};
+  return clockList(d && d.reports).concat(clockList(d && d.plan)).filter(function (c) { return !seen[c.purpose] && (seen[c.purpose] = 1); });
+}
+/** Is this an own group, whose hours come from the report and not from the clock? */
+function clockIsReported(c) { return !!clockData && Array.isArray(clockData.reported) && clockData.reported.indexOf(String(c.purpose)) !== -1; }
 /** A choice from the card or the sheet: "אחר" first asks for its note (in the sheet); every other one is ONE tap. */
 function clockChoose(c) {
   if (clockNeedsNote(c)) {
@@ -5316,6 +5358,7 @@ function clockChoose(c) {
 function renderClock() {
   var box = document.getElementById('clockCard');
   if (!box) return;
+  if (typeof alrRender === 'function') alrRender();   // a reminder about the clock goes with what the clock shows (alerts.js)
   box.innerHTML = '';
   clockElapsedEl = null;
   if (!AppState.currentUserId) { clockTimersSync(); return; }
@@ -5350,15 +5393,18 @@ function renderClock() {
     acts.appendChild(clockBtn('btn clock-out', '⏹ יציאה', function () { clockTap('clockOut', o.pairId ? { pairId: String(o.pairId) } : {}, ''); }));
     acts.appendChild(clockBtn('btn btn-secondary clock-switch', '🔁 עברתי ל…', function () { clockOpenSheet('switch'); }));
     card.appendChild(acts);
+    clockReportEl(card, clockReportsToday(d));
   } else {
     if (v.last && v.last.action === 'clockOut') card.appendChild(mgrEl('div', 'clock-now clock-left', '⏹ יציאה ב-<bdi>' + clockHM(v.last.deviceAt) + '</bdi> ' + clockTapMark(v.last)));
-    var plan = clockList(d && d.plan).filter(function (c) { return c.purpose; });
+    var plan = clockList(d && d.plan).filter(function (c) { return c.purpose; }), only = !plan.length && clockReportEl(card, clockReportsToday(d), true);
+    if (only) card.appendChild(mgrEl('div', 'mgr-legend clock-by-report', 'השעות של הקבוצה נרשמות עם הדיווח, בלי שעון.'));
     if (plan.length) {
       card.appendChild(mgrEl('div', 'mgr-sub clock-plan-h', 'בסידור היום:'));
       plan.forEach(function (c) { card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה עכשיו · ' + clockChoiceHtml(c), function () { clockChoose(c); })); });
+      clockReportEl(card, clockReportsToday(d));
       card.appendChild(clockBtn('btn btn-secondary clock-other', '▶ משהו אחר…', function () { clockOpenSheet('pick'); }));
     } else {
-      card.appendChild(clockBtn('btn clock-go clock-any', '▶ כניסה עכשיו…', function () { clockOpenSheet('pick'); }));
+      card.appendChild(clockBtn('btn ' + (only ? 'btn-secondary' : 'clock-go') + ' clock-any', only ? '▶ כניסה לעבודה אחרת…' : '▶ כניסה עכשיו…', function () { clockOpenSheet('pick'); }));
     }
     card.appendChild(mgrEl('div', 'mgr-legend clock-is-now', 'הכניסה נרשמת להיום, לשעה של הלחיצה.'));
     if (d) card.appendChild(clockBtn('btn btn-secondary clock-past', CLOCK_PAST, function () { clockOpenSheet('add'); }));
@@ -5367,7 +5413,7 @@ function renderClock() {
   // the principle (FIX_ROUND2): a tap the server refused for good is said with what it was and when it was pressed, until the person dismisses it
   clockQRefused().forEach(function (x) {
     var line = mgrEl('div', 'mgr-note clock-refused', '⚠️ לא נרשמה: ' + (x.action === 'clockIn' ? 'כניסה' + (x.label ? ' (' + esc(x.label) + ')' : '') : 'יציאה') +
-      ' שנלחצה ב-<bdi>' + clockWhen(x.deviceAt) + '</bdi> — ' + esc(x.error.replace(/[.\s]+$/, '')) + '. אפשר לבקש תיקון ב׳🧾 השעות שלי׳. ');
+      ' שנלחצה ב-<bdi>' + clockWhen(x.deviceAt) + '</bdi> — ' + esc(x.error.replace(/[.\s]+$/, '')) + (/לא נכנסים בשעון/.test(x.error) ? '. ' : '. אפשר לבקש תיקון ב׳🧾 השעות שלי׳. '));   // an own group is reported, not corrected (APP-61)
     var ok = mgrEl('button', 'btn btn-sm btn-secondary clock-refused-ok', '✕ הבנתי'); ok.type = 'button';
     ok.onclick = function () { clockQDismiss(x.tapId); };
     line.appendChild(ok);
@@ -5501,6 +5547,31 @@ function clockAddBody(dr, win, choices) {
                    note: clockNeedsNote(c) && !named ? note : '', reason: reason } };
 }
 
+/** The day in the form joins the days that will be sent together (APP-59). What repeats stays in the fields: the hours, the purpose, the reason. "" = joined, else why not. */
+function clockDayPush(dr, win, choices) {
+  var b = clockAddBody(dr, win, choices), c = clockChoiceOf(choices, dr.pick);
+  if (b.err) return b.err;
+  b = b.body;
+  var hit = dr.days.filter(function (x) { return clockMs(x.body.start) < clockMs(b.end) && clockMs(b.start) < clockMs(x.body.end); })[0];
+  if (hit) return 'השעות האלה כבר ברשימה: ' + clockDM(hit.body.start) + ', ' + clockHM(hit.body.start) + ' עד ' + clockHM(hit.body.end) + '.';
+  var keep = Object.assign({}, dr); delete keep.days; delete keep.edit; dr.edit = null;
+  dr.days.push({ body: b, what: String(c.label || '') + (clockNeedsNote(c) ? ', ' + mgrFold(dr.note) : ''), draft: keep, err: '' });
+  dr.date = '';
+  if (/^(event|oneshot):/.test(dr.pick)) { dr.pick = ''; dr.note = ''; }   // the events are those of one day
+  return '';
+}
+/** What the clock already holds on a day, so that nobody sends it twice: "בוקר 09:31–16:02". */
+function clockDayHas(date) {
+  var out = [];
+  [clockData && clockData.month, clockData && clockData.prevMonth].forEach(function (m) {
+    clockList(m && m.pairs).forEach(function (p) {
+      if (String(p.date || '') !== date || p.status === 'void') return;
+      out.push(esc(p.label) + ' <bdi>' + clockHM(clockAt(p, 'start')) + '–' + (clockAt(p, 'end') ? clockHM(clockAt(p, 'end')) : '…') + '</bdi>' + (p.status === 'pending-add' ? ' (מחכה למנהל)' : ''));
+    });
+  });
+  return out.join(', ');
+}
+
 /** A correction answered "try again" (nothing written, nothing kept): the server's words, and "send again" only when they do not say it (N2). */
 function clockAgainWords(msg) {
   var m = String(msg || 'השרת עסוק');
@@ -5513,14 +5584,14 @@ function clockFixFail(tag, text) {
   renderClock(); renderClockSheet();
 }
 
-/** ONE clockFix POST, one at a time. Taken: the server's words, and the state read again. No answer: said — the same correction again keeps its tapId. */
-function clockFixRun(tag, body) {
+/** ONE clockFix POST (clockFixDays: several days; clockFixDrop: a request taken back), one at a time. Taken: the server's words, and the state read again. No answer: said — the same correction again keeps its tapId. */
+function clockFixRun(tag, body, action) {
   if (clockFixBusy || !AppState.currentUserId) return;
   var gen = loginGen, key = tag + '|' + JSON.stringify(body);
   if (!clockFixTap || clockFixTap.key !== key) clockFixTap = { key: key, id: clockTapId() };
   clockFixBusy = tag; clockFixErr = null;
   renderClock(); renderClockSheet();
-  api('clockFix', Object.assign({}, body, { tapId: clockFixTap.id }), { post: true }).then(function (r) {
+  api(action || 'clockFix', Object.assign({}, body, { tapId: clockFixTap.id }), { post: true }).then(function (r) {
     if (gen !== loginGen) return;   // logged out meanwhile (shared phone)
     clockFixBusy = '';
     if (r && r.success) {
@@ -5528,8 +5599,9 @@ function clockFixRun(tag, body) {
       if (body.pairId) { clockFixSent[body.pairId] = true; delete clockDraft.stale[body.pairId]; }
       if (clockSheet && (clockSheet.mode === 'fix' || clockSheet.mode === 'add')) clockSheet = null;
       if (tag === 'add') clockDraft.add = clockFormDraft(); else if (tag.indexOf('fix:') === 0) clockDraft.fix = clockFormDraft();
-      if (tag === 'add') clockMsg = { ok: true, text: 'נשלח לאישור מנהל' };
-      showToast(tag === 'add' ? 'נשלח לאישור מנהל' : r.message || 'נשלח לאישור ✓', 'success');
+      var sent = body.days && body.days.length > 1 ? body.days.length + ' ימים נשלחו לאישור מנהל' : 'נשלח לאישור מנהל';
+      if (tag === 'add') clockMsg = { ok: true, text: sent };
+      showToast(tag === 'add' ? sent : r.message || 'נשלח לאישור ✓', 'success');
       loadClock();
     } else if (r && r.transport) {
       clockFixErr = { at: tag, text: CLOCK_NO_ANSWER };
@@ -5539,6 +5611,7 @@ function clockFixRun(tag, body) {
       showToast(clockFixErr.text, 'error');
     } else {
       clockFixTap = null;
+      if (body.days) clockList(r && r.taken).forEach(function (t) { var x = clockDraft.add.days[t.i]; if (x) x.err = String(t.text || ''); });   // nothing was sent: each day says why
       clockFixErr = { at: tag, text: String(r && r.error ? r.error : 'לא נשלח.') };
       showToast(clockFixErr.text, 'error');
     }
@@ -5575,11 +5648,14 @@ function clockPendText(pd) {
 /** The marks of a pair: ⏳ waiting, ✏️ corrected, ⚠️ missing exit / long, ✖ cancelled or rejected (with the reason); forMgr: + the night the clocks go back. */
 function clockMarks(p, current, forMgr) {
   var out = [], add = function (cls, html) { out.push('<em class="clock-mk ' + cls + '">' + html + '</em>'); };
-  if (p.status === 'void') add('no', '✖ בוטל');
-  if (p.status === 'pending-add') add('wait', '⏳ ממתין לאישור');
-  if (p.pending && typeof p.pending === 'object') add('wait', '⏳ ממתין: ' + clockPendText(p.pending));
+  var ans = p.answer && typeof p.answer === 'object' ? p.answer : null, pd = p.pending && typeof p.pending === 'object' ? p.pending : null;
+  var since = pd && pd.at ? '⏳ מחכה למנהל מאז <bdi>' + clockWhen(pd.at) + '</bdi>' : '';
+  if (p.status === 'void') add('no', ans && ans.own ? '✖ הבקשה בוטלה' : '✖ בוטל');
+  if (p.status === 'pending-add') add('wait', since || '⏳ ממתין לאישור');
+  else if (pd) add('wait', (since || '⏳ ממתין') + ': ' + clockPendText(pd));
   else if (clockFixSent[p.pairId]) add('wait', '⏳ נשלח לאישור');
-  if (p.rejected && typeof p.rejected === 'object') add('no', '✖ נדחה' + (p.rejected.reason ? ': ' + esc(p.rejected.reason) : ''));
+  if (ans && !ans.own && !pd) add(ans.ok ? 'ok' : 'no', (ans.ok ? '✓ המנהל אישר' : '✖ המנהל לא אישר') + ' ב־<bdi>' + clockWhen(ans.at) + '</bdi>' + (ans.reason ? ': ' + esc(ans.reason) : ''));
+  else if (p.rejected && typeof p.rejected === 'object') add('no', '✖ נדחה' + (p.rejected.reason ? ': ' + esc(p.rejected.reason) : ''));
   if (clockFlag(p, 'edited')) add('ed', '✏️ תוקן');
   if (clockFlag(p, 'stale') || (p.status === 'open' && !current)) add('warn', '⚠️ חסרה יציאה');
   if (clockFlag(p, 'short')) add('warn', 'קצר מאוד, לבדיקה');
@@ -5589,7 +5665,7 @@ function clockMarks(p, current, forMgr) {
   return out.join('');
 }
 
-function clockPairEl(p, current, fixable, onFix, forMgr) {
+function clockPairEl(p, current, fixable, onFix, forMgr, onDrop) {
   var st = clockAt(p, 'start'), en = clockAt(p, 'end');
   var row = mgrEl('div', 'clock-pair' + (p.status === 'void' ? ' void' : ''));
   var hrs = p.status === 'closed' ? ' · <b>' + clockNum(p.hours) + '</b> ש׳' : '';
@@ -5600,6 +5676,11 @@ function clockPairEl(p, current, fixable, onFix, forMgr) {
     var b = mgrEl('button', 'btn btn-sm btn-secondary clock-fix'); b.type = 'button'; b.textContent = '✏️ תיקון';
     b.onclick = onFix;
     row.appendChild(b);
+  }
+  if (onDrop) {
+    var x = mgrEl('button', 'btn btn-sm btn-secondary clock-fix clock-drop'); x.type = 'button'; x.textContent = 'לבטל את הבקשה';
+    x.disabled = !!clockFixBusy; x.onclick = onDrop;
+    row.appendChild(x);
   }
   return row;
 }
@@ -5624,7 +5705,11 @@ function clockMonthEl(box, m, title) {
   var pairs = clockList(m.pairs);
   if (!pairs.length) box.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין עדיין רישומים בחודש הזה.'));
   pairs.forEach(function (p) {
-    box.appendChild(clockPairEl(p, !!openId && p.pairId === openId, clockEditable(p), function () { clockOpenSheet('fix', p.pairId); }));
+    box.appendChild(clockPairEl(p, !!openId && p.pairId === openId, clockEditable(p), function () { clockOpenSheet('fix', p.pairId); }, false, p.pending && p.pending.id ? function () {
+      openAppModal('לבטל את הבקשה?', clockDM(p.date || clockAt(p, 'start')) + ' · ' + String(p.label || '') + '. אפשר לשלוח אחר כך בקשה אחרת.', false, 'לבטל את הבקשה', function () {
+        clockFixRun('drop:' + p.pairId, { reqId: String(p.pending.id) }, 'clockFixDrop');
+      });
+    } : null));
   });
 }
 
@@ -5648,7 +5733,11 @@ function clockOpenSheet(mode, pairId) {
   clockSheet = { mode: mode, pairId: pairId || '' };
   clockNoteFor = ''; clockFixErr = null;
   if (mode === 'fix') clockDraft.fix = clockFormDraft();
-  if (mode === 'add') { clockDraft.add = clockFormDraft(); clockDraft.add.date = clockYesterday(); }
+  if (mode === 'add') {   // the days that were collected stay until they are sent or removed, also the one that is being changed; the fields start anew
+    var days = clockDraft.add.days.concat(clockDraft.add.edit || []);
+    clockDraft.add = clockFormDraft(); clockDraft.add.days = days;
+    if (!days.length) clockDraft.add.date = clockYesterday();
+  }
   renderClockSheet();
 }
 
@@ -5661,6 +5750,7 @@ function clockYesterday() {
 function clockDayChoices(any, date) {
   var out = {}, past = (clockData && clockData.pastEvents) || {}, today = clockWindow().to;
   Object.keys(any || {}).forEach(function (k) { out[k] = any[k]; });
+  out.chugs = clockList(out.chugs).filter(function (c) { return !clockIsReported(c); });   // an own group is reported, not added here
   out.events = (date === today ? clockList(out.events) : clockList(past[date])).concat([CLOCK_EVENT_OTHER]);
   return out;
 }
@@ -5673,7 +5763,7 @@ function closeClockSheet() {
 /**
  * The choices by group (plan, shifts, chugs, events, extras), each once. o.skip(c) leaves one out (the current one on a switch),
  * o.sel = the key picked in a form, o.noteFor = the key whose note field is open, o.dr = the draft the note is typed into,
- * o.onPick(c), o.noteGo = the button under the note (a tap) or null (a form), o.disabled.
+ * o.onPick(c), o.noteGo = the button under the note (a tap) or null (a form), o.disabled, o.reports = the own groups that lead to their report instead.
  */
 function clockChoicesEl(parent, choices, o) {
   var ch = choices && typeof choices === 'object' ? choices : {}, seen = {}, n = 0;
@@ -5685,8 +5775,11 @@ function clockChoicesEl(parent, choices, o) {
       seen[k] = 1;
       return true;
     });
-    if (!items.length) return;
+    var reports = g[0] === 'chugs' ? clockList(o.reports).filter(function (c) { return !seen[clockKey(c)]; }) : [], at = mgrEl('div', 'clock-reports');
+    if (reports.length && !clockReportEl(at, reports)) reports = [];
+    if (!items.length && !reports.length) return;
     parent.appendChild(mgrEl('div', 'mgr-gh', esc(g[1])));
+    if (reports.length) { n++; parent.appendChild(at); }
     items.forEach(function (c) {
       n++;
       var k = clockKey(c);
@@ -5748,7 +5841,26 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) 
   if (win.from) dt.min = win.from;
   if (win.to) dt.max = win.to;
   if (own) dt.onchange = redraw;   // the events are those of the chosen day
+  var many = own && !!(clockData && clockData.many), days = many ? dr.days : [], has = own && dr.date ? clockDayHas(dr.date) : '';
+  if (days.length) {
+    var ul = mgrEl('div', 'clock-days');
+    ul.appendChild(mgrEl('div', 'mgr-sub', days.length === 1 ? 'יום אחד לשליחה' : days.length + ' ימים לשליחה'));
+    days.forEach(function (x, i) {
+      var r = mgrEl('div', 'clock-dayrow' + (x.err ? ' no' : ''), '<div class="clock-pair-t"><bdi>' + clockDM(x.body.start) + '</bdi> · ' + esc(x.what) + ' · <bdi>' + clockHM(x.body.start) + '–' + clockHM(x.body.end) + '</bdi></div>' + (x.err ? '<div class="clock-fix-err">' + esc(x.err) + '</div>' : ''));
+      var a = mgrEl('div', 'mgr-acts');
+      [['לשנות', function () { dr.days.splice(i, 1); if (dr.edit) dr.days.push(dr.edit); Object.assign(dr, x.draft); dr.edit = x; }], ['להסיר', function () { dr.days.splice(i, 1); }]].forEach(function (y) {
+        var b = mgrEl('button', 'btn btn-sm btn-secondary'); b.type = 'button'; b.textContent = y[0]; b.disabled = !!busy;
+        b.onclick = function () { y[1](); clockFixErr = null; redraw(); };
+        a.appendChild(b);
+      });
+      r.appendChild(a);
+      ul.appendChild(r);
+    });
+    parent.appendChild(ul);
+    parent.appendChild(mgrEl('div', 'mgr-sub', 'עוד יום'));
+  }
   parent.appendChild(dt);
+  if (has) parent.appendChild(mgrEl('div', 'mgr-note clock-has', 'ביום הזה כבר רשום: ' + has));
   var row = mgrEl('div', 'mgr-day-times');
   row.appendChild(mgrEl('label', 'mgr-day-lbl', 'מ-'));
   row.appendChild(mgrToolInput('clock-add-from', 'HH:MM', 5, 'time', function () { return dr.from; }, function (x) { dr.from = x; }));
@@ -5757,10 +5869,19 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) 
   parent.appendChild(row);
   parent.appendChild(mgrEl('div', 'mgr-sub', 'על מה?'));
   if (own && /^(event|oneshot):/.test(dr.pick)) parent.appendChild(mgrEl('div', 'mgr-note clock-game', 'לאירוע רושמים מתחילת המשחק עד סופו. ההגעה לפני המשחק לא נספרת.'));
-  clockChoicesEl(parent, choices, { first: own ? 'events' : '', sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(choices, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null,
+  clockChoicesEl(parent, choices, { first: own ? 'events' : '', reports: own ? clockList(clockData && clockData.choicesAny && clockData.choicesAny.chugs).filter(clockIsReported) : [], sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(choices, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null,
     onPick: function (c) { dr.pick = clockKey(c); redraw(); } });
   clockReasonEl(parent, dr);
-  clockGoEl(parent, busy, err, onGo);
+  if (many) {
+    var more = mgrEl('button', 'btn btn-secondary clock-more'); more.type = 'button'; more.textContent = '＋ להוסיף עוד יום'; more.disabled = !!busy;
+    more.onclick = function () {
+      var why = clockDayPush(dr, win, choices);
+      if (why) { clockFixFail('add', why); return; }
+      clockFixErr = null; redraw();
+    };
+    parent.appendChild(more);
+  }
+  clockGoEl(parent, busy, err, onGo, days.length ? 'לשלוח לאישור: ' + (days.length + (dr.date ? 1 : 0) === 1 ? 'יום אחד' : days.length + (dr.date ? 1 : 0) + ' ימים') : '');
 }
 
 function clockReasonEl(parent, dr) {
@@ -5768,10 +5889,10 @@ function clockReasonEl(parent, dr) {
 }
 
 /** busy: 'mine' (this form's request is on its way: the hourglass) | 'other' (another one is) | ''. */
-function clockGoEl(parent, busy, err, onGo) {
+function clockGoEl(parent, busy, err, onGo, text) {
   if (err) parent.appendChild(mgrEl('div', 'mgr-note clock-fix-err', '⚠️ ' + esc(err)));
   var go = mgrEl('button', 'btn clock-fix-go'); go.type = 'button';
-  go.textContent = busy === 'mine' ? MGR_BUSY : /mgr-clk-form/.test(parent.className || '') ? 'לשמור' : 'שלח לאישור';   // a manager does not ask for an approval
+  go.textContent = busy === 'mine' ? MGR_BUSY : text || (/mgr-clk-form/.test(parent.className || '') ? 'לשמור' : 'שלח לאישור');   // a manager does not ask for an approval
   go.disabled = !!busy;
   go.onclick = function () { if (!go.disabled) onGo(); };
   parent.appendChild(go);
@@ -5807,7 +5928,7 @@ function renderClockSheet() {
     var cur = ctx.mode === 'switch' ? clockView().open : null;
     clockChoicesEl(sheet, choices, {
       skip: cur ? function (c) { return (cur.purpose && clockKey(c) === clockKey(cur)) || String(c.label) === String(cur.label); } : null,   // what the person is in now is never offered, also when the schedule calls it by another ref
-      sel: '', noteFor: clockNoteFor, dr: clockDraft.tap, disabled: !!clockSending,
+      reports: clockData && clockData.reports, sel: '', noteFor: clockNoteFor, dr: clockDraft.tap, disabled: !!clockSending,
       onPick: function (c) { clockChoose(c); },
       noteGo: function (c) {
         return clockBtn('btn clock-note-go', '▶ כניסה', function () {
@@ -5828,7 +5949,15 @@ function renderClockSheet() {
   } else {
     anyDay = clockDayChoices(anyDay, clockDraft.add.date);
     clockAddFormEl(sheet, clockDraft.add, clockWindow(), anyDay, clockFixBusy === 'add' ? 'mine' : clockFixBusy ? 'other' : '', clockFixErr && clockFixErr.at === 'add' ? clockFixErr.text : '', function () {
-      var b = clockAddBody(clockDraft.add, clockWindow(), anyDay);
+      var dr = clockDraft.add;
+      if (dr.days.length) {            // several days: the one in the fields joins them, and they go together
+        var why = dr.date ? clockDayPush(dr, clockWindow(), anyDay) : '';
+        if (why) { clockFixFail('add', why); return; }
+        dr.days.forEach(function (x) { x.err = ''; });
+        clockFixRun('add', { days: dr.days.map(function (x) { return x.body; }) }, 'clockFixDays');
+        return;
+      }
+      var b = clockAddBody(dr, clockWindow(), anyDay);
       if (b.err) { clockFixFail('add', b.err); return; }
       clockFixRun('add', b.body);
     }, renderClockSheet, true);
@@ -5873,6 +6002,8 @@ var mgrClkWriteErr = '';     // the last failed write (the server's words), said
 var mgrClkSeq = 0;           // only the latest read is drawn
 var mgrClkLoaded = false;    // the fold asked once since the login: opening it again does not ask again (↻ does)
 var mgrClkBusy = '';         // the tag of the write on its way ('' = none): its button shows the hourglass, every write button is disabled
+var mgrClkAll = null;        // "approve all" is open: the requests as they were on the screen when it opened. These are shown in it and these are sent
+var mgrClkLeft = [];         // what the last "approve all" did not approve, and why
 var mgrClkInline = null;     // the form open in the fold: {kind: 'close'|'reject', id}
 var mgrClkCtx = null;        // the open sheet: {mode: 'person', empId, name, ym} or {mode: 'people'}
 var mgrClkP = null;          // the last mgrClockPerson answer of the open sheet
@@ -5894,7 +6025,7 @@ mgrClkDraft = mgrClkDraftNew();
 /** Login / logout: the screen, the sheet and the fold belong to the previous user. The fold is closed, so the next open asks again. */
 function mgrClockReset() {
   mgrClk = null; mgrClkState = ''; mgrClkErr = ''; mgrClkWriteErr = ''; mgrClkSeq++; mgrClkLoaded = false; mgrClkBusy = '';
-  mgrClkInline = null; mgrClkCtx = null; mgrClkP = null; mgrClkPState = ''; mgrClkPErr = ''; mgrClkPSeq++; mgrClkForm = null;
+  mgrClkInline = null; mgrClkAll = null; mgrClkLeft = []; mgrClkCtx = null; mgrClkP = null; mgrClkPState = ''; mgrClkPErr = ''; mgrClkPSeq++; mgrClkForm = null;
   mgrClkDraft = mgrClkDraftNew(); mgrClkTap = null;
   var fold = document.getElementById('mgrDetClock');
   if (fold) fold.open = false;   // closed: the next manager's first open asks again
@@ -5914,10 +6045,14 @@ function loadMgrClock() {
   var gen = loginGen, seq = ++mgrClkSeq;
   mgrClkLoaded = true; mgrClkState = 'loading';
   renderMgrClock();
-  api('mgrClock', {}, { ms: 45000 }).then(function (r) {
+  return api('mgrClock', {}, { ms: 45000 }).then(function (r) {
     if (gen !== loginGen || seq !== mgrClkSeq) return;   // logged out meanwhile (shared phone), or a newer answer is coming
     if (r && r.success) {
       mgrClk = r; mgrClkState = ''; mgrClkErr = '';
+      if (mgrClkAll && mgrClkEasy().map(mgrClkKey).join('\n') !== mgrClkAll.map(mgrClkKey).join('\n')) {   // another list is on the screen now: nobody approves it with the old question
+        mgrClkAll = null;
+        showToast('הרשימה התעדכנה. לעבור עליה שוב לפני שמאשרים.', 'error');
+      }
       if (mgrClkWriteErr === MGR_CLK_NO_ANSWER) mgrClkWriteErr = '';   // the screen after a write with no answer is the truth now
     } else if (r && r.transport && mgrClk) {   // no answer: what is on screen stays, and says so
       mgrClkState = 'error'; mgrClkErr = 'לא התקבלה תשובה מהשרת — מוצג מה שנטען קודם. ↻ לנסות שוב.';
@@ -5965,6 +6100,7 @@ function mgrClkSec(box, title, cls) {
   return s;
 }
 /** A request's side ("כניסה 16:00 · יציאה 22:00 · סגירה"), escaped; '—' when it says nothing. */
+function clockHeld(a) { return (Array.isArray(a) ? a : []).filter(function (t) { return typeof t === 'string' && t; }); }
 function mgrClkSide(x) {
   if (!x || typeof x !== 'object') return '—';
   var bits = [];
@@ -6023,6 +6159,12 @@ function renderMgrClock() {
   var reqs = clockList(d.requests), s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + reqs.length + ')', 'mgr-clk-reqs');
   if (!reqs.length) s3.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין בקשות ✓'));
   reqs.forEach(function (q) { s3.appendChild(mgrClkReqEl(q)); });
+  mgrClkAllEl(s3, reqs);
+  if (mgrClkLeft.length) {
+    var lf = mgrEl('div', 'mgr-note mgr-clk-left', 'לא אושרו:');
+    mgrClkLeft.forEach(function (x) { lf.appendChild(mgrEl('div', '', [x.name, x.day].filter(Boolean).map(esc).join(', ') + ': ' + esc(x.text))); });
+    s3.appendChild(lf);
+  }
 
   if (d.month && typeof d.month === 'object') box.appendChild(mgrClkMonthEl(d.month, '📊 החודש'));
   if (d.prevMonth && typeof d.prevMonth === 'object') box.appendChild(mgrClkMonthEl(d.prevMonth, '📊 החודש הקודם'));
@@ -6081,7 +6223,9 @@ function mgrClkReqEl(q) {
   var id = String(q.reqId || ''), k = String(q.kind || '');
   var w = mgrEl('div', 'mgr-clk-row mgr-clk-req');
   w.appendChild(mgrEl('div', 'mgr-clk-rowt', '<b>' + esc(q.name) + '</b> · ' + esc(CLOCK_KIND_LABEL[k] || k) + (q.at ? ' · <bdi>' + clockWhen(q.at) + '</bdi>' : '')));
-  w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-ba', 'לפני: ' + mgrClkSide(q.before) + '<br>אחרי: ' + mgrClkSide(q.after)));
+  w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-ba', 'לפני: ' + mgrClkSide(q.before) + '<br>אחרי: ' + mgrClkSide(q.after) + (Number(q.hours) > 0 ? ' · <b><bdi>' + clockNum(q.hours) + '</bdi></b> שעות' : '')));
+  clockHeld(q.held).forEach(function (t) { w.appendChild(mgrEl('div', 'mgr-note mgr-clk-held', esc(t))); });
+  if (q.stop === true) w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-stop', 'את הבקשה הזאת בודקים בנפרד. ״לאשר הכול״ לא כולל אותה.'));
   if (mgrFold(q.reason)) w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-why', 'סיבה: ' + esc(q.reason)));
   if (q.own === true) { w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-own', 'שלך — מנהל אחר מאשר')); return w; }
   var on = !!mgrClkInline && mgrClkInline.kind === 'reject' && mgrClkInline.id === id;
@@ -6108,7 +6252,37 @@ function mgrClkReqEl(q) {
   return w;
 }
 
+/** The requests that go together: not the manager's own, and nothing is recorded on their hours (stop; a server that does not say it gives no print, and there is no button). */
+function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.stop === false && q.own !== true && typeof q.print === 'string'; }); }
+function mgrClkKey(q) { return String(q.reqId) + '|' + q.print; }
+/** One request in one line: who, the day, from-to, the hours, the reason. */
+function mgrClkShort(q) {
+  var a = q.after || {};
+  return '<b>' + esc(q.name) + '</b> · ' + esc(CLOCK_KIND_LABEL[q.kind] || q.kind) + (a.start || a.end || a.label ? ' · ' + mgrClkSide(a) : '') + (Number(q.hours) > 0 ? ' · <b><bdi>' + clockNum(q.hours) + '</bdi></b> שעות' : '') + (mgrFold(q.reason) ? '<br>' + esc(q.reason) : '');
+}
+/** "Approve all": the button under the list, and then the question with exactly what will be approved. */
+function mgrClkAllEl(box, reqs) {
+  var easy = mgrClkEasy();
+  if (!mgrCanEdit() || (!mgrClkAll && easy.length < 2)) return;
+  if (!mgrClkAll) {
+    box.appendChild(mgrClkBtn('btn mgr-clk-all', 'לאשר הכול (' + easy.length + ')', '', function () { mgrClkAll = mgrClkEasy().slice(); mgrClkInline = null; mgrClkLeft = []; renderMgrClock(); }));
+    return;
+  }
+  var shown = mgrClkAll, w = mgrEl('div', 'mgr-clk-row mgr-clk-allq'), rest = reqs.filter(function (q) { return q.stop && q.own !== true; }).length;
+  w.appendChild(mgrEl('div', 'mgr-sub', 'לאשר ' + shown.length + ' בקשות?'));
+  shown.forEach(function (q) { w.appendChild(mgrEl('div', 'mgr-line', mgrClkShort(q))); });
+  w.appendChild(mgrEl('div', 'mgr-legend', 'הבקשות יאושרו בשמך.' + (rest ? ' ' + (rest === 1 ? 'בקשה אחת נשארת לבדיקה בנפרד.' : rest + ' בקשות נשארות לבדיקה בנפרד.') : '')));
+  var acts = mgrEl('div', 'mgr-acts');
+  acts.appendChild(mgrClkBtn('btn btn-sm mgr-clk-all-go', 'כן, לאשר', 'all', function () {
+    mgrClkRun('all', 'mgrClockDecideAll', { items: shown.map(function (q) { return { reqId: String(q.reqId), print: q.print }; }) }, 'אושר ✓');
+  }));
+  acts.appendChild(mgrClkBtn('btn btn-sm btn-secondary mgr-clk-cancel', 'ביטול', '', function () { mgrClkAll = null; renderMgrClock(); }));
+  w.appendChild(acts);
+  box.appendChild(w);
+}
+
 function mgrClkInlineOpen(kind, id) {
+  mgrClkAll = null;
   mgrClkInline = { kind: kind, id: id };
   mgrClkDraft.inline = { time: '', reason: '' };
   mgrClkWriteErr = '';
@@ -6377,6 +6551,11 @@ function mgrClkRun(tag, action, body, okText) {
     if (gen !== loginGen) return;   // logged out meanwhile (shared phone)
     mgrClkBusy = '';
     if (r && r.success) {
+      mgrClkLeft = clockList(r.left).map(function (x) {
+        var q = (mgrClkAll || []).filter(function (y) { return y.reqId === x.reqId; })[0];
+        return { name: q ? q.name : '', day: q && q.after ? clockDM(q.after.start || q.after.end) : '', text: String(x.text || '') };
+      });
+      mgrClkAll = null;
       mgrClkTap = null; mgrClkInline = null; mgrClkForm = null; mgrClkDraft = mgrClkDraftNew();
       showToast(r.message || okText, 'success');
     } else if (r && r.transport) {
@@ -7095,7 +7274,8 @@ function triggerShiftSwapPrompt(shift) {
   );
 }
 
-function showLinksOnlyNotice(invalid, signedOut) {
+/** early (24/12/2026): a phone with no key gets the button and the paste field at once. Until then they came only with the server's first answer, 5 to 9 seconds later. */
+function showLinksOnlyNotice(invalid, signedOut, early) {
   // הסלקט והתווית שלו יורדים, ההודעה נשארת. הסתרת הקבוצה כולה (עד 09/10) הסתירה גם את ההודעה —
   // הקישור הכללי הציג רק כותרת, בלי "הכניסה דרך הקישור האישי" (נמדד בהעברה ל-PWA).
   var sel = document.getElementById('userSelect');
@@ -7106,7 +7286,7 @@ function showLinksOnlyNotice(invalid, signedOut) {
   if (btn) btn.style.display = 'none';
   var msg = document.getElementById('loginValidationMsg');
   // p29: the server says the app's sign-in is connected to the schedule (an older server, or one not connected, says nothing: no button)
-  var on = !!INITIAL_DATA && INITIAL_DATA.appEntry === true, stay = on && signedOut === true && !!appSid(), n = appName();
+  var on = early === true || (!!INITIAL_DATA && INITIAL_DATA.appEntry === true), stay = on && signedOut === true && !!appSid(), n = appName();
   var hint = document.getElementById('loginHint');
   if (hint) hint.textContent = on ? 'נכנסים בכפתור, או בקישור האישי שקיבלת מהמנהל.' : '';   // there is no list of names here
   msg.textContent = invalid ? (on ? '⚠️ הקישור הזה אינו תקף. אפשר להיכנס בכפתור, או לבקש מהמנהל קישור חדש ולהדביק אותו כאן.'
@@ -7246,6 +7426,8 @@ function bootInit() {
   var seq = ++bootSeq, asked = KEY;
   var loader = document.getElementById('initLoader');
   var btn = document.getElementById('btnLogin');
+  var early = !KEY;                                 // nobody to wait for: how to come in is on the card now
+  if (early) { if (loader) loader.style.display = 'none'; showLinksOnlyNotice(false, false, true); }
   api('init').then(function(data) {
     if (seq !== bootSeq || KEY !== asked) return;   // a later start, or another key since: this answer is not about who is here now
     if (storedKey() !== keySeen) {                  // another tab signed out, or opened a newer link, while this answer was on its way:
@@ -7266,6 +7448,7 @@ function bootInit() {
     if (loader) loader.style.display = 'none';
     if (btn) btn.disabled = false;
     if (!KEY && !INITIAL_DATA.linksOnly) nameLogin(true);
+    if (early && INITIAL_DATA.linksOnly && INITIAL_DATA.appEntry === true) return;   // the card already says it; what was typed or said there meanwhile stays
     autoLoginCheck();
   });
 }

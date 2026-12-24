@@ -43,7 +43,7 @@
     <div data-screen="none" hidden><p>הדפדפן הזה לא יודע לקבל התראות. אפשר לפתוח את האפליקציה בכרום.</p></div>
     <div data-screen="blocked" hidden><p>ההתראות חסומות במכשיר הזה. בטלפון פותחים אותן בהגדרות תחת התראות. במחשב לוחצים על הסמל שליד כתובת האתר ומאשרים התראות. אחר כך חוזרים לכאן.</p></div>
     <div data-screen="ready" hidden>
-      <p>התראה תגיע למכשיר הזה גם כשהאפליקציה סגורה: הזמנה חדשה מהאתר כשאתם במשמרת או משימה שנתנו לכם.</p>
+      <p>התראה תגיע למכשיר הזה גם כשהאפליקציה סגורה: הזמנה חדשה מהאתר כשאתם במשמרת, משימה שנתנו לכם או רשימת פתיחה וסגירה שלא הושלמה.</p>
       <button type="button" class="main" id="btnOn">להפעיל התראות</button>
     </div>
     <div data-screen="again" hidden><button type="button" class="main" id="btnAgain">לנסות שוב</button></div>
@@ -54,6 +54,7 @@
       <p id="arrived"></p>
     </div>
     <p id="msg" role="status"></p>
+    <a href="../?fault=push">דיווח תקלה במסך הזה</a>
   </div>
   <details class="card">
     <summary>? איך זה עובד</summary>
@@ -73,6 +74,6 @@
     </ol>
   </details>
 </main>
-<script src="./push-page.js?v=p47"></script>
+<script src="./push-page.js?v=p49"></script>
 </body>
 </html>

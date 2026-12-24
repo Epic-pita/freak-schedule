@@ -293,8 +293,13 @@
       miss.slice(0, 6).forEach(function (g) { a += todo(esc(g.name), mark('bad', 'חסר דיווח של ' + missDays(g)), '', act ? remind(g, 'לתזכר') + btn('mReport', g.gid, 'לדווח') : '', 'groups|' + g.gid); });
       d.groups.forEach(function (g) { (g.odd || []).forEach(function (m) { a += todo(esc(g.name), mark('bad', 'לבדוק את הדיווח של ' + esc(bare(m.date))), esc(m.text), act ? btn('mFix', g.gid + '.' + m.w, 'לפתוח את הדיווח') : '', 'groups|' + g.gid); }); });
       if (miss.length > 6) a += '<div class="gd-row"><button type="button" class="gd-b2" data-a="mMissing" data-id="">לכל הדיווחים החסרים (' + miss.length + ' קבוצות)</button></div>';
+      (d.makeups || []).forEach(function (m) {
+        a += todo(esc(m.group), m.state === 'late' ? mark('bad', 'חסר דיווח על השלמה') : m.state === 'closed' && m.due ? mark('bad', 'השלמה של חודש שנסגר') : mark(m.state === 'closed' ? 'bad' : 'now', 'חסר תאריך להשלמה'),
+          dot(['המפגש שבוטל: ' + esc(m.date), m.due && 'ההשלמה נקבעה ל-' + esc(m.due), m.state === 'closed' && 'החודש נסגר. לברר עם המנחה אם ההשלמה התקיימה', m.group.indexOf(m.dm) < 0 && esc(m.dm)]), '', 'groups|' + m.gid);
+      });
       if ((d.applies || []).length) a += '<span data-seek="applies"></span>';
       (d.applies || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'נרשם להנחיה'), dot([x.since && (days(x.since) < 1 ? 'היום' : esc(x.since.slice(8) + '/' + x.since.slice(5, 7))), tel(x.phone), esc(x.mail)]), act ? K.two('mApplyDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', ''); });
+      (d.guests || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'הגיע ולא ברשימה'), dot([esc(x.group), esc(x.days), esc(x.note), esc(x.dm)]), act ? K.two('mGuestDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', x.gid ? 'groups|' + x.gid : ''); });
       firsts().forEach(function (t) { var g = grp(t.gid); a += todo(esc(t.name), mark('now', 'מפגש ראשון היום'), esc(dot([g && g.hour, g ? short(g) : t.group])), act ? waLink(t.phone, t.wa, 'להזכיר למשפחה') : '', 'trial|' + t.pid); });
       due.forEach(function (x) { a += todo(esc(x.name), mark('now', 'לחזור היום'), dot([waitSub(x), x.last && esc(x.last.note)]), '', 'place|' + x.wid); });
       d.trials.ready.forEach(function (t) { a += todo(esc(t.name), mark('now', 'ניסיון, צריך להחליט'), t.n + ' מפגשים · ' + esc(t.group), '', 'trial|' + t.pid); });
@@ -591,6 +596,7 @@
       /* one session's own report: from the list of contradictions, or a manager who is also a guide from their own alert */
       mFix: function (id) { report(id); },
       mApplyDone: function (id) { var x = by(M.d.applies, 'id', id); if (x) K.act('mApplyDone', { id: id }, done(), x.name); },
+      mGuestDone: function (id) { var x = by(M.d.guests, 'id', id); if (x) K.act('mGuestDone', { id: id, v: x.v }, done(), x.name); },
       mMissing: function () { go('groups'); M.filter = 'miss'; K.draw(); },
       /* who waits */
       mOut: function (id) { var i = id.indexOf('|'), k = 'w' + id.slice(0, i) + ':out', o = id.slice(i + 1); M.f[k] = M.f[k] === o ? '' : o; K.draw(); },
