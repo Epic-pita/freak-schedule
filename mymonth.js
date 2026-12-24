@@ -484,7 +484,7 @@
     var t = S.turn;
     return ask('hoursOkMine', S.month ? { month: S.month } : {}).then(function (r) {
       if (dead(r)) return null;
-      if (quiet && S.mine && t !== S.turn) { S.missed = true; return r; }       // answers were pressed or saved since this read began: a newer read follows
+      if (quiet && S.mine && t !== S.turn) { S.missed = true; if (!keys(S.hold).length && !S.rdyGo) readyRest(); return r; }       // answers were pressed or saved since this read began: a newer read follows
       if (r.success && t === S.turn && !keys(S.hold).length && Object.keys(S.hold).length) { S.hold = {}; if (!S.msg && !S.fix && !S.noting && !S.busy) { say(true, 'נשמר.'); S.msg.top = true; } }
       if (r.lost) { if (!S.mine || !quiet) S.mineState = 'net'; }
       else if (!r.success) S.mineState = 'refused';
@@ -738,6 +738,7 @@
     if (!Object.keys(S.qHold).length || !o) return;
     later(function () {
       if (t !== S.queueSeq || keys(S.qHold).length) return;
+      qClock();                        // a reason that was opened meanwhile wiped it
       var done = !o.done ? '' : o.done === 1 && !o.n ? 'על הבקשה הזאת כבר ענו, או שהשעות כבר תוקנו.' : o.done === 1 ? ' על בקשה אחת כבר ענו קודם.' : ' על ' + o.done + ' בקשות כבר ענו קודם.';
       if (!S.qMsg['']) S.qMsg[''] = { ok: true, text: (!o.n ? '' : o.n === 1 ? o.last : 'ענית על ' + o.n + ' בקשות.') + done };
       else if (o.done) S.qMsg[''].text += (o.n ? '' : ' ') + done;
