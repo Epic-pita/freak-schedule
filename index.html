@@ -10,10 +10,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./guides.css?v=p46">
-  <link rel="stylesheet" href="./groups.css?v=p46">
-  <link rel="stylesheet" href="./help.css?v=p46">
-  <link rel="stylesheet" href="./mymonth.css?v=p46">
+  <link rel="stylesheet" href="./guides.css?v=p47">
+  <link rel="stylesheet" href="./groups.css?v=p47">
+  <link rel="stylesheet" href="./help.css?v=p47">
+  <link rel="stylesheet" href="./mymonth.css?v=p47">
   <style>
     :root {
       --bg: #090d16;
@@ -385,7 +385,9 @@
     .mgr-tool-chip { min-height: 44px; min-width: 44px; padding: 8px 14px; font-size: 14px; }
     .mgr-tin { width: 100%; background: #0b0f19; border: 1px solid var(--border); color: #fff; padding: 10px 12px; border-radius: 8px;
       font-size: 15px; min-height: 44px; margin-top: 8px; font-family: inherit; color-scheme: dark; }
-    .mgr-day-times .mgr-tin { margin-top: 0; flex: 1; }
+    .mgr-day-times .mgr-tin { margin-top: 0; flex: 1 1 0; min-width: 0; max-width: 100%; }
+    .mgr-tin[type=time], .mgr-tin[type=date] { -webkit-appearance: none; appearance: none; min-height: 44px; }   /* an iPhone gives such a field a width of its own */
+    .mgr-tin::-webkit-date-and-time-value { text-align: start; margin: 0; }
     .mgr-toolsheet .mgr-days { margin-top: 10px; }
     .mgr-toolsheet .btn { margin-top: 10px; min-height: 44px; }
     .mgr-toolsheet .mgr-acts .btn { margin-top: 10px; }
@@ -1045,16 +1047,16 @@
     </nav>
   </section>
 
-  <script src="./app.js?v=p46"></script>
-  <script src="./tasks.js?v=p46"></script>
-  <script src="./alerts.js?v=p46"></script>
-  <script src="./training.js?v=p46"></script>
-  <script src="./guides-en.js?v=p46"></script>
-  <script src="./guides.js?v=p46"></script>
-  <script src="./groups.js?v=p46"></script>
-  <script src="./mymonth.js?v=p46"></script>
-  <script src="./taskpics.js?v=p46"></script>
-  <script src="./help.js?v=p46"></script>
+  <script src="./app.js?v=p47"></script>
+  <script src="./tasks.js?v=p47"></script>
+  <script src="./alerts.js?v=p47"></script>
+  <script src="./training.js?v=p47"></script>
+  <script src="./guides-en.js?v=p47"></script>
+  <script src="./guides.js?v=p47"></script>
+  <script src="./groups.js?v=p47"></script>
+  <script src="./mymonth.js?v=p47"></script>
+  <script src="./taskpics.js?v=p47"></script>
+  <script src="./help.js?v=p47"></script>
   <script>
     // Service worker: the shell is cached so the portal opens with no signal; index.html itself
     // is network-first (see sw.js). Registration failure is silent — the page works without it.

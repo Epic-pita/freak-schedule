@@ -23,7 +23,10 @@ div.mm-day::after { content: none; }
 .mm-fix { padding: 1px 8px 14px; margin-bottom: 8px; border-radius: 0 0 10px 10px; }
 .mm-fix .mm-small { overflow-wrap: anywhere; }
 .mm-two { display: flex; gap: 12px; }
-.mm-two .mm-lab { flex: 1; min-width: 0; }
+.mm-two .mm-lab { flex: 1 1 0; min-width: 0; }
+/* an iPhone gives a time or a date field a width of its own, wider than its half of the row: its own look is taken off, and it stays inside the frame */
+.mm-in[type=time], .mm-in[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; line-height: 46px; }
+.mm-in::-webkit-date-and-time-value { text-align: start; margin: 0; }
 .mm-in { display: block; width: 100%; min-height: 48px; margin: 4px 0 0; font-size: 17px; box-sizing: border-box; color-scheme: dark; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; }
 .mm-calc { margin-top: 8px; font-size: 15px; font-weight: 700; }
 .mm-whys { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
