@@ -52,6 +52,8 @@ const SHELL = [
   './guide/g-alerts.jpg',
   './guide/g-week.jpg',
   './guide/g-wide.jpg',
+  './guide/g-pc-tasks.jpg',
+  './guide/g-pc-manager.jpg',
   './guide/g-avail.jpg',
   './guide/g-swaps.jpg',
   './guide/g-skills.jpg',
