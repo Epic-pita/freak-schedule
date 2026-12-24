@@ -139,7 +139,7 @@ async function turnOn() {
   $('msg').textContent = '';
   try {
     const p = await Notification.requestPermission();   // first, straight from the tap: an iPhone asks only then
-    if (p !== 'granted') { show(p === 'denied' ? 'blocked' : 'ready'); return; }
+    if (p !== 'granted') { show(p === 'denied' ? 'blocked' : 'ready'); if (p !== 'denied') $('msg').textContent = 'לא התקבל אישור. ללחוץ שוב ולאשר בשאלה של הדפדפן.'; return; }
     $('msg').textContent = 'רגע…';
     const k = await api('pushKey');
     if (!k.success) { show('ready', k.error); return; }
