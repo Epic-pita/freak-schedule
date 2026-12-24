@@ -297,6 +297,7 @@
         a += todo(esc(m.group), m.state === 'late' ? mark('bad', 'חסר דיווח על השלמה') : m.state === 'closed' && m.due ? mark('bad', 'השלמה של חודש שנסגר') : mark(m.state === 'closed' ? 'bad' : 'now', 'חסר תאריך להשלמה'),
           dot(['המפגש שבוטל: ' + esc(m.date), m.due && 'ההשלמה נקבעה ל-' + esc(m.due), m.state === 'closed' && 'החודש נסגר. לברר עם המנחה אם ההשלמה התקיימה', m.group.indexOf(m.dm) < 0 && esc(m.dm)]), '', 'groups|' + m.gid);
       });
+      if ((d.applies || []).length) a += '<span data-seek="applies"></span>';
       (d.applies || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'נרשם להנחיה'), dot([x.since && (days(x.since) < 1 ? 'היום' : esc(x.since.slice(8) + '/' + x.since.slice(5, 7))), tel(x.phone), esc(x.mail)]), act ? K.two('mApplyDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', ''); });
       (d.guests || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'הגיע ולא ברשימה'), dot([esc(x.group), esc(x.days), esc(x.note), esc(x.dm)]), act ? K.two('mGuestDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', x.gid ? 'groups|' + x.gid : ''); });
       firsts().forEach(function (t) { var g = grp(t.gid); a += todo(esc(t.name), mark('now', 'מפגש ראשון היום'), esc(dot([g && g.hour, g ? short(g) : t.group])), act ? waLink(t.phone, t.wa, 'להזכיר למשפחה') : '', 'trial|' + t.pid); });

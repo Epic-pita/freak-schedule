@@ -192,6 +192,12 @@ function alrTeam(a) {
   return 'ראו ' + Number(t.seen) + ' מתוך ' + Number(t.of) + (a.open === false ? '. ההתראה נסגרה' : '. עוד לא: ' + (t.missing || []).map(alrStr).join(', '));
 }
 function alrLine(cls, text) { return text ? '<div class="' + cls + '">' + esc(text) + '</div>' : ''; }
+/** The groups' screen may still be loading: the row the alert speaks of is brought into view when it is there. */
+function alrSeek(what, left) {
+  var row = document.querySelector('#tabGuides [data-seek="' + what + '"]');
+  if (row) { row.scrollIntoView({ block: 'start' }); window.scrollBy(0, -90); }
+  else if (left > 0) setTimeout(function () { alrSeek(what, left - 1); }, 400);
+}
 /** The tab of the groups is on this person's bar. */
 function alrHasGuides() { var n = document.getElementById('navGuides'); return !!n && n.style.display !== 'none'; }
 function alrRow(o) {
@@ -288,6 +294,7 @@ function alrBox() {
       var to = alrList.filter(function (a) { return a.id === id; })[0];
       alrSeen(id);
       switchTab(to && to.go === 'tasks' ? 'tabTasks' : 'tabGuides');
+      if (to && to.go === 'guides') alrSeek('applies', 20);
       if (to && to.go === 'place' && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place();
       window.scrollTo(0, 0);
     }
