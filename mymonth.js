@@ -370,7 +370,7 @@
       h += '<div class="mm-small">אחרי שהעניין מסתדר מאשרים כאן את השעות' + (m.running ? ', עד ' + esc(dm(m.until)) : '') + '.</div>';
     } else {
       if (self.v && self.old) h += '<div class="mm-msg warn">השעות עודכנו מאז שענית. צריך לבדוק ולאשר שוב' + (m.running ? ' עד ' + esc(dm(m.until)) : '') + '.</div>';
-      else if (m.running) h += '<div class="mm-line"><b>לאשר עד ' + esc(dm(m.until)) + '</b>, אחרי המשמרת האחרונה שלך בחודש.</div>';
+      else if (m.running) h += '<div class="mm-line"><b>לאשר עד ' + esc(dm(m.until)) + '</b>, אחרי המשמרת האחרונה שלך בחודש. לא צריך להקליד שעות: בודקים את מה שרשום ומה שלא נכון מתקנים בלחיצה על המשמרת.</div>';
       if (m.running === false) h += '<div class="mm-msg warn">האישור היה עד ' + esc(dm(m.until)) + '. אפשר לאשר עכשיו.</div>';
     }
     if (S.noting) {
