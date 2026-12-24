@@ -7,6 +7,7 @@
 .gd i { font-style: normal; }
 .gd a { color: var(--info, #38bdf8); }
 .gd button, .gd select, .gd input, .gd textarea { font: inherit; }
+.gd .gd-fold, .gd .gd-b1, .gd .gd-b2, .gd .gd-b3 { font-weight: 700; }
 .gd button { cursor: pointer; touch-action: manipulation; }
 .gd button:disabled { opacity: .55; cursor: default; }
 .gd .gd-t:disabled { opacity: 1; }
@@ -176,11 +177,11 @@
 .gd.gd-help { position: fixed; inset: 0; z-index: 300; display: block; overflow-y: auto; background: var(--bg, #090d16); padding: 0 0 40px; }
 .gd.gd-help[hidden] { display: none; }
 .gd-help-top { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; min-height: 64px; padding: 10px 16px; background: var(--card-bg, #151d30); border-bottom: 1px solid var(--border, #23304c); }
-.gd-help-top b { font-size: 18px; color: var(--info, #38bdf8); }
+.gd-help-top b { font-size: 18px; color: var(--text, #f8fafc); }
 .gd-help-top .gd-b2 { align-self: center; }
 .gd-help-in { max-width: 640px; margin: 0 auto; padding: 12px 16px 0; display: flex; flex-direction: column; gap: 12px; }
 .gd-help section { scroll-margin-top: 76px; }
-.gd-help h4 { margin: 0; font-size: 17px; color: var(--info, #38bdf8); }
+.gd-help h4 { margin: 0; font-size: 16px; color: #a5b4fc; }
 .gd-help ol { margin: 6px 0 0; padding-inline-start: 22px; }
 .gd-help li { margin: 7px 0; }
 .gd-foot { text-align: center; }

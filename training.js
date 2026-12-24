@@ -50,6 +50,8 @@ var trnReq = null;            // the request a manager is answering: {id, act, d
 
 function trnEl(id) { return document.getElementById(id); }
 function trnStr(v) { return String(v == null ? '' : v); }
+/** "2026-12-24" or "2026-12-24 10:30" of the server as the app writes a date: "24/12", with the hour when there is one. */
+function trnDay(v) { return trnStr(v).replace(/^(\d{4})-(\d{2})-(\d{2})/, function (m, y, o, d) { return d + '/' + o + (y === String(new Date().getFullYear()) ? '' : '/' + y); }); }
 function trnList(a) { return Array.isArray(a) ? a.filter(function (x) { return x && typeof x === 'object'; }) : []; }
 function trnN(v) { return Number(v) || 0; }
 
@@ -129,7 +131,7 @@ function trnCardBody(c) {
 function trnMineText(c) {
   var m = c.mine;
   if (!m) return 'עוד לא אושרת על הנוהל הזה.';
-  if (m.valid) return '✓ ' + esc(m.state) + ' · ' + esc(m.at) + ' · ' + esc(m.by) + (m.stale ? ' · <b>הנוהל עודכן מאז האישור</b>' : '');
+  if (m.valid) return '✓ ' + esc(m.state) + ' · ' + esc(trnDay(m.at)) + ' · ' + esc(m.by) + (m.stale ? ' · <b>הנוהל עודכן מאז האישור</b>' : '');
   return esc(m.state) + (m.reason ? ' · ' + esc(m.reason) : '') + (m.note ? ' · ' + esc(m.note) : '') + ' · אין אישור בתוקף.';
 }
 /** The "איך?" sheet of a task card: every active procedure that explains it. */
@@ -337,7 +339,7 @@ function trnApproveHtml(d) {
       h += '<button class="mgr-chip trn-trainee" type="button" onclick="trnPick(\'' + t.emp + '\')">' + esc(t.name) + ' · ' + esc(t.day) + (t.withYou ? ' · איתך' : '') + '</button>';
     });
   }
-  h += '<label>על מי?</label><select onchange="trnPick(this.value)"><option value="">בחירת עובד</option>';
+  h += '<label>על מי?</label><select style="margin-bottom:12px" onchange="trnPick(this.value)"><option value="">בחירת עובד</option>';
   people.forEach(function (p) {
     if (!TRN_EMP_RE.test(trnStr(p.id))) return;
     h += '<option value="' + p.id + '"' + (trnPickEmp === p.id ? ' selected' : '') + '>' + esc(p.name) + (p.trainee ? ' (בהתלמדות)' : '') + '</option>';
@@ -351,7 +353,7 @@ function trnApproveHtml(d) {
       var s = team[c.id] || null, id = c.id;
       var pend = trnAct && trnAct.emp === p.id && trnAct.proc === id;
       h += '<div class="trn-row"><div class="trn-row-t">' + esc(c.title) + ' ' + trnChip(s) + '</div>';
-      if (s && s.valid) h += '<div class="trn-row-s">' + esc(s.state) + ' · ' + esc(s.at) + ' · ' + esc(s.by) + (s.stale ? ' · הנוהל עודכן מאז' : '') + '</div>';
+      if (s && s.valid) h += '<div class="trn-row-s">' + esc(s.state) + ' · ' + esc(trnDay(s.at)) + ' · ' + esc(s.by) + (s.stale ? ' · הנוהל עודכן מאז' : '') + '</div>';
       else if (s) h += '<div class="trn-row-s">' + esc(s.state) + (s.reason ? ' · ' + esc(s.reason) : '') + (s.note ? ' · ' + esc(s.note) : '') + '</div>';
       if (pend) h += trnConfirmHtml(d);
       else {
@@ -443,7 +445,7 @@ function trnReqsHtml(d) {
     if (!TRN_REQ_RE.test(trnStr(r.id))) return;
     var lv = Array.isArray(r.levels) ? r.levels : [];
     h += '<div class="trn-row"><div class="trn-row-t">' + esc(r.name) + ' · ' + esc(r.skill) + ' ' +
-         (r.set ? '<span class="trn-chip with">נקבעה' + (r.date ? ' ' + esc(r.date) : '') + '</span>' : '<span class="trn-chip none">חדשה</span>') + '</div>' +
+         (r.set ? '<span class="trn-chip with">נקבעה' + (r.date ? ' ' + esc(typeof yearOff === 'function' ? yearOff(r.date) : r.date) : '') + '</span>' : '<span class="trn-chip none">חדשה</span>') + '</div>' +
          '<div class="trn-row-s">' + [r.at ? 'ביקשו ב-' + esc(r.at) : '', 'רמה ' + trnN(r.have) + ' ← ' + trnN(r.want), r.set && r.trainer ? 'עם ' + esc(r.trainer) : '', esc(r.reason)].filter(Boolean).join(' · ') + '</div>';
     if (trnReq && trnReq.id === r.id) h += trnReqFormHtml(r, lv);
     else {
@@ -482,14 +484,14 @@ function trnReqFormHtml(r, lv) {
 
 function trnMgrHtml() {
   var h = '<details class="mgr-fold"' + (trnFold.mgr ? ' open' : '') + ' ontoggle="trnFoldSet(\'mgr\', this.open)"><summary>🛠 נהלים: מסך מנהלים</summary>';
-  h += '<button class="btn btn-action" type="button" onclick="trnMgrLoad()">' + (trnMgrState === 'loading' ? '⏳ טוען…' : '↻ רענון') + '</button>';
+  h += '<button class="btn btn-action fold-reload" type="button" onclick="trnMgrLoad()">' + (trnMgrState === 'loading' ? '⏳ טוען…' : '↻ רענון') + '</button>';
   if (trnMgrState === 'error') h += '<div class="tsk-err">' + esc(trnMgrErr) + '</div>';
   var m = trnMgrData;
   if (!m) return h + '</details>';
   (m.notes || []).forEach(function (n) { h += '<div class="tsk-note">⚠️ ' + esc(n) + '</div>'; });
   var w = m.week;
   if (w) {
-    h += '<div class="tsk-sec-h">השבוע מול האישורים · ' + (w.state === 'draft' ? 'טיוטה' : 'שפורסם') + ' (אזהרה בלבד. לא חוסם ולא משנה שיבוץ)</div>' +
+    h += '<div class="tsk-sec-h">' + (w.state === 'draft' ? 'הטיוטה של השבוע' : 'השבוע שפורסם') + ' מול האישורים</div><div class="tsk-card-s">אזהרה בלבד. לא חוסם ולא משנה שיבוץ.</div>' +
          '<div class="tsk-mark">משמרות פתיחה וסגירה: ' + trnN(w.total) + ' · עם אדם שמאושר עליהן: ' + trnN(w.covered) + ' · בלי אדם: ' + trnN(w.empty) + '</div>';
     var titleOf = {};
     trnList(m.cards).forEach(function (c) { titleOf[c.id] = c.title; });

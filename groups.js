@@ -469,7 +469,7 @@
       if (g.shift) h += shiftHtml(g.shift);
       h += card('קבוצות', M.d.groups.filter(function (x) { return x.dm === g.name; }).map(function (x) { return row('mOpen', 'groups|' + x.gid, false, esc(dot([dayName(x.day), x.hour, x.aud])) + tag(x), seats(x), missText(x)); }).join('') || empty('אין קבוצות.'));
       if (act) h += fold('d' + g.name, 'עדכון פרטים', function () {
-        return card('', '<div class="gd-two">' + field('טלפון', k + 'phone', g.phone, 'type="tel" dir="ltr"') + field('מייל', k + 'mail', g.mail, 'type="email" dir="ltr"') + '</div>' + (r.skills.length ? '<h5>כישורים לגיגים</h5>' + skillBoxes(k, r.skills, g.skills) : '') + '<div class="gd-row">' + btn('mGuideEdit', g.name, 'לשמור פרטים') +
+        return card('', '<div class="gd-two gd-long">' + field('טלפון', k + 'phone', g.phone, 'type="tel" dir="ltr"') + field('מייל', k + 'mail', g.mail, 'type="email" dir="ltr"') + '</div>' + (r.skills.length ? '<h5>כישורים לגיגים</h5>' + skillBoxes(k, r.skills, g.skills) : '') + '<div class="gd-row">' + btn('mGuideEdit', g.name, 'לשמור פרטים') +
           (g.active ? K.two('mGuideOff', g.name, 'להוריד מהרשימות', 'השם לא יופיע יותר ברשימות. להוריד?', 'gd-b3') : btn('mGuideBack', g.name, 'להחזיר לרשימות')) + '</div>');
       });
       return h;

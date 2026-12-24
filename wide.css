@@ -52,7 +52,7 @@
   /* cards */
   #skillsContainer .card-desc { margin-top: 4px; }
   /* lists of cards: two columns, and a line that is not a card takes the whole row */
-  #tskUse, #tskMine, #tskLate:not(:has(> details)), details.mgr-fold[open]:has(> :is(.trn-row, .tsk-card, .tsk-task))::details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  #tskUse, #tskMine, #tskLate:not(:has(> details)), details.mgr-fold[open]:has(> :is(.trn-row, .tsk-card, .tsk-task))::details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
   :is(#tskUse, #tskMine) > :not(.tsk-card, .tsk-task), details.mgr-fold > :not(summary, .trn-row, .tsk-card, .tsk-task) { grid-column: 1 / -1; }
   #tabTasks .mgr-empty, #mgrAssign > p { margin-bottom: 12px; }
 
@@ -217,13 +217,13 @@
   .mgr-chip { border-radius: 22px; }
   .mgr-chip.on { background: var(--sel); border-color: var(--sel-line); color: #fff; }
   /* attendance: what waits, each kind in a card of its own, two beside each other */
-  #mgrClock { display: flex; flex-wrap: wrap; gap: 12px var(--gap); }
+  #mgrClock { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px var(--gap); }
   #mgrClock > * { flex: 1 0 100%; min-width: 0; margin: 0; }
   #mgrClock > .mgr-clk-sec { flex: 1 1 360px; padding: 14px 16px; background: var(--card-inner); border: 1px solid var(--border); border-radius: 10px; }
   #mgrClock > .mgr-clk-sec > .mgr-sub { margin-top: 0; }
   #mgrClock > .btn { flex: none; }
   .mgr-clk-inrow { margin: 0; background: none; }
-  .mgr-clk-row:not(.mgr-clk-req, :has(.mgr-tin)) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .mgr-clk-row:not(.mgr-clk-req, .mgr-clk-allq, :has(.mgr-tin)) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .mgr-clk-table { font-size: 14px; }
   .mgr-clk-month .mgr-sub { margin-top: 4px; }
   /* the week check: its lists in two columns */
@@ -303,17 +303,16 @@
   #skillsContainer .card > .btn { margin-top: auto !important; }
 
   /* swaps: a card for a request, three in a row; nothing open: said in the middle */
-  #openSwapsContainer:has(> .card:not(:has(> .empty-state))) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+  #openSwapsContainer:not(:has(> .card > .empty-state)):has(> .card) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
   #openSwapsContainer > .card { margin: 0; }
   .empty-state { padding: 40px 20px; line-height: 1.7; font-size: 15px; text-align: center; }
-  .empty-state .btn { margin: 12px auto 0; }
   .mm-open { width: fit-content; min-height: 44px; line-height: 26px; }
 
   /* constraints: the six days beside each other */
   #tabConstraints .field-group { margin-bottom: 12px; }
   #tabConstraints .mark-row { display: flex; align-items: center; gap: 12px; }
   #tabConstraints .mark-row label { margin: 0; }
-  :is(#constraintsMatrixContainer, #fixedMatrixContainer):has(> .day-block) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; margin-bottom: var(--gap); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card-bg); }
+  :is(#constraintsMatrixContainer, #fixedMatrixContainer):has(> .day-block) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: stretch; gap: 0; margin-bottom: var(--gap); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card-bg); }
   :is(#constraintsMatrixContainer, #fixedMatrixContainer) > .day-block { margin: 0; padding: 0 8px 4px; border: 0; border-inline-start: 1px solid var(--border); border-radius: 0; }
   :is(#constraintsMatrixContainer, #fixedMatrixContainer) > .day-block:first-child { border-inline-start: 0; }
   .day-title { margin: 0 -8px 8px; padding: 10px; font-size: 14.5px; color: var(--text); background: #0f172a; border-bottom: 1px solid var(--border); }
@@ -406,7 +405,7 @@
   #tabManager.dk .mgr-pub-acts, #tabManager.dk .mgr-tools { grid-column: 1 / -1; }
   #tabManager.dk > #mgrStrip:has(> .mgr-pub-acts) ~ #mgrAssign > .mgr-tools { margin-top: -8px; }
   #mgrStaff { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #openSwapsContainer:has(> .card:not(:has(> .empty-state))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #openSwapsContainer:not(:has(> .card > .empty-state)):has(> .card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dk-on:has(> .tsk-day)::details-content { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mgr-bs-body:has(> .mgr-bs-day) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .status-pill { padding: 4px; font-size: 12.5px; }
@@ -414,4 +413,17 @@
 @media (min-width: 880px) and (max-width: 1049.9px) {
   #tskMine, #tskUse, details.mgr-fold[open]:has(> .tsk-card)::details-content { grid-template-columns: minmax(0, 1fr) !important; }
   .tsk-card > .tsk-card-t { flex-basis: 200px; }
+}
+/* what the check of 25/12 found */
+@media (min-width: 880px) {
+  /* the help: a pop-up in the middle, as in the other pages */
+  .hq-ov, .gd.gd-help { inset: auto; top: 5vh; left: 50%; width: 640px; max-height: 90vh; padding-bottom: 20px; transform: translateX(-50%); background: var(--card-bg); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .72); }
+  .hq-head, .gd-help-top { padding-inline: 18px; border-radius: 16px 16px 0 0; }
+  .hq-body, .gd-help-in { padding-inline: 18px; }
+  .gd-help section { background: var(--card-inner); }
+  /* buttons outside a row have the width of their words */
+  #mgrStaff > .btn, .mgr-staffsheet > .btn, .mgr-staffsheet > a.btn { width: fit-content; }
+  .clock-pair:not(:has(.mgr-clk-form)):has(> .mgr-acts) { position: relative; padding-inline-end: 100px; }
+  .clock-pair:not(:has(.mgr-clk-form)) > .mgr-acts:last-child:has(> .btn:only-child) { position: absolute; top: 8px; inset-inline-end: 0; margin: 0; }
+  #toastNotification { max-width: 760px; }
 }
