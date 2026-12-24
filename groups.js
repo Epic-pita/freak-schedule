@@ -18,7 +18,7 @@
   'use strict';
   if (!root.FreakGuides || !root.FreakGuides.part) return;
   root.FreakGuides.part(function (K) {
-    var KEEP = 'freak_groups_view', OLD_MS = 60000, NAMES_MS = 30 * 60000, WIDE = root.matchMedia('(min-width: 1000px)');
+    var KEEP = 'freak_groups_view', OLD_MS = 60000, NAMES_MS = 30 * 60000, WIDE = root.matchMedia('(min-width: 880px)');
     var TABS = [['today', 'היום'], ['groups', 'קבוצות'], ['place', 'שיבוץ'], ['players', 'שחקנים'], ['guides', 'מנחים'], ['gigs', 'גיגים'], ['links', 'קישורים']];
     var FIRST = 4;                       // a phone shows the first four and "עוד"
     var OUTCOMES = ['נשלחה הודעה', 'דיברנו - לחזור ביום', 'לא ענה', 'מספר לא תקין', 'אחר'], BACK = OUTCOMES[1];
@@ -64,7 +64,7 @@
     function card(title, inner, side) { return '<section class="gd-card">' + (title ? '<div class="gd-hd"><h4>' + title + '</h4>' + (side ? '<span>' + side + '</span>' : '') + '</div>' : '') + inner + '</section>'; }
     function fold(id, title, inner) {
       var on = !!M.fold[id];
-      return '<button type="button" class="gd-fold" data-a="mFold" data-id="' + esc(id) + '" aria-expanded="' + on + '">' + (on ? '▾' : '◂') + ' ' + title + '</button>' + (on ? inner() : '');
+      return '<button type="button" class="gd-fold" data-a="mFold" data-id="' + esc(id) + '" aria-expanded="' + on + '">' + title + '</button>' + (on ? inner() : '');
     }
 
     /* ---------- the server ---------- */
@@ -483,7 +483,7 @@
       return split('<div class="gm-stack">' + (may() ? '<button type="button" class="gd-b2" data-a="mOpen" data-id="gigs|new">+ גיג חדש</button>' : '') + list.map(function (g) {
         return row('mOpen', 'gigs|' + g.id, wide() && g.id === id, esc(dot([g.type, g.name])), dim(esc(dot([gigDay(g), span(g)]))) + dim('מנחים: ' + g.dms.length + ' מתוך ' + g.slots),
           g.status !== 'פתוח' ? '<span class="gm-s ' + (closed(g) ? 'off' : 'ok') + '">' + esc(g.status) + '</span>' : g.urgent ? '<span class="gm-s bad">דחוף</span>' : '<span class="gm-s now">פתוח</span>');
-      }).join('') + (list.length ? '' : empty('אין גיגים פתוחים.')) + (r.list.length > live.length ? '<button type="button" class="gd-fold" data-a="mFold" data-id="gigsAll" aria-expanded="' + !!M.fold.gigsAll + '">' + (M.fold.gigsAll ? '▾ רק הפעילים' : '◂ גם גיגים שעברו או בוטלו') + '</button>' : '') + '</div>',
+      }).join('') + (list.length ? '' : empty('אין גיגים פתוחים.')) + (r.list.length > live.length ? '<button type="button" class="gd-fold" data-a="mFold" data-id="gigsAll" aria-expanded="' + !!M.fold.gigsAll + '">' + 'גם גיגים שעברו או בוטלו' + '</button>' : '') + '</div>',
       id === 'new' ? gigForm(null, r) : gigItem(by(r.list, 'id', id), r));
     }
     function gigItem(g, r) {
@@ -509,7 +509,7 @@
     function off(wid) { M.d.waiting = M.d.waiting.filter(function (y) { return y.wid !== wid; }); }
     function player(pid, what, more, then) { K.act('mPlayer', Object.assign({ pid: pid, do: what }, more), done(what === 'phone' ? 'p' + pid + ':' : null, then), who(pid)); }
     function shiftOf(n) { var r = M.parts.guides, g = by(r.list, 'name', n); return g && g.shift || by(r.orphans, 'dm', n); }
-    function sayNo(t) { K.say(false, t); K.draw(); K.scrollUp(); }
+    function sayNo(t, f) { K.bad('m:' + f, t); }                    // under its field
     /* ---------- the "?" (SCR-26, 22/12/2026): the steps of each part, from the buttons on this screen. Text only ---------- */
     var HELP = [
       ['today', 'היום', '<ol><li>למעלה השבוע: כל קבוצה, השעה שלה ואם המפגש דווח. בטלפון רואים יום אחד ולוחצים על אות כדי לעבור יום.</li>' +
@@ -544,7 +544,7 @@
       ['gigs', 'גיגים', '<ol><li>"+ גיג חדש": סוג, שם, תאריך, שעות, כמה מנחים, מקום ומה צריך לדעת. כישורים שמסמנים כאן נדרשים מכל מי שנרשם.</li>' +
         '<li>"לפרסם למנחים" מציג את הגיג אצל כל המנחים.</li>' +
         '<li>בגיג קיים: "לערוך את הגיג", "לבטל את הגיג", שמוריד אותו גם מהיומן, או "להוריד" מנחה ושוב לאישור.</li>' +
-        '<li>"◂ גם גיגים שעברו או בוטלו" מראה את כל הגיגים.</li></ol>' +
+        '<li>"גם גיגים שעברו או בוטלו" מראה את כל הגיגים.</li></ol>' +
         '<p class="gd-dim">בונוס למנחה קובעים באפליקציית השיבוץ.</p>'],
       ['links', 'קישורים', '<ol><li>הקבצים והדפים שכל המנחים רואים. "להציג" מסנן לפי קטגוריה.</li>' +
         '<li>קישור חדש: כותרת, כתובת, הערה וקטגוריה ואז "להוסיף".</li>' +
@@ -598,8 +598,8 @@
       mPlace: function (wid) { var x = waits(wid), g = chosen(x); if (g) K.act('mPlace', { wid: wid, gid: g.gid }, done('w' + wid + ':', function (r, here) { off(wid); placed(r, here); }), 'השיבוץ של ' + x.name); },
       mPlaceNew: function () {
         var v = function (n) { return str(val('new:' + n, '')).trim(); };
-        if (!v('fn')) return sayNo('חסר שם פרטי.');
-        if (!v('gid')) return sayNo('לבחור קבוצה.');
+        if (!v('fn')) return sayNo('חסר שם פרטי.', 'new:fn');
+        if (!v('gid')) return sayNo('לבחור קבוצה.', 'new:gid');
         K.act('mPlaceNew', { fn: v('fn'), ln: v('ln'), age: v('age'), tier: v('tier'), phone: v('phone'), mail: v('mail'), gid: v('gid'), trial: val('new:trial', true) }, done('new:', placed), 'השיבוץ של ' + v('fn'));
       },
       mNext: function () { M.done = null; M.open.place = ''; K.say(); if (M.seg !== 'new' && !wide() && M.trail.length) shut(); else K.draw(); K.scrollUp(); },
@@ -609,7 +609,7 @@
       mArchive: function (wid) { K.act('mArchive', { wid: wid }, done('w' + wid + ':', function (r, here) { off(wid); if (here) { M.open.place = ''; shut(); } }), waits(wid).name); },
       mCall: function (wid) {
         var k = 'w' + wid + ':', o = val(k + 'out', ''), back = o === BACK;
-        if (back && !val(k + 'date', '')) return sayNo('לבחור תאריך לחזרה.');
+        if (back && !val(k + 'date', '')) return sayNo('לבחור תאריך לחזרה.', k + 'date');
         K.act('mCall', { wid: wid, outcome: o, date: back ? val(k + 'date', '') : '', time: back ? val(k + 'time', '') : '', note: val(k + 'cnote', '') }, done([k + 'out', k + 'date', k + 'time', k + 'cnote'], function () { delete M.hist[wid]; }), 'השיחה');
       },
       mAsked: function (wid) {           // after the link itself did its part: the drawing would take it away

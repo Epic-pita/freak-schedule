@@ -16,7 +16,7 @@
     // the screen
     'טוען…': 'Loading…', 'טוען את הקבוצות…': 'Loading the groups…', 'טוען את הקבוצה…': 'Loading the group…', 'לנסות שוב': 'Try again', 'לסגור': 'Close', 'סגור': 'Close', 'בטוח? עוד לחיצה': 'Sure? Tap again',
     'קבוצות': 'Groups', 'שעות': 'Hours', 'גיגים': 'Gigs', 'קישורים': 'Links', 'עזרה': 'Help', 'חלקים': 'Parts', 'דיווח מפגש': 'Report a session', 'בלי קליטה': 'No signal', 'הדיווח': 'the report',
-    'חוגים': 'Groups', '→ לכל החוגים': '← To all the groups', 'דף מהיר:': 'Quick page (Hebrew):',
+    'חוגים': 'Groups', '→ לכל החוגים': '← To all the groups', 'התחלה מהירה': 'Quick start (Hebrew)', 'המדריך המלא': 'Full guide (Hebrew)', 'עדכונים': 'Updates', 'מנחים': 'Guides', 'מנחים:': 'Guides:',
     'היום': 'Today', 'שאר הקבוצות שלי': 'My other groups', 'הקבוצות שלי': 'My groups', 'כל שאר הקבוצות': 'All other groups', 'כל הקבוצות': 'All groups', 'אין קבוצות רשומות על שמך.': 'No groups are listed under your name.',
     'החלפה': 'Cover', 'אני מחליף/ה': 'I am covering', 'לאשר החלפה': 'Confirm cover', 'ההחלפה נרשמת על שמך ופתוחה עד סוף מחר.': 'The cover is written under your name and stays open until the end of tomorrow.',
     'בלי דיווח לא נרשמות שעות. ההתראה יורדת אחרי שמדווחים.': 'Without a report no hours are written. The alert goes away after you report.', 'לדווח': 'Report', 'ראיתי': 'Got it',
@@ -35,8 +35,8 @@
     'עוד לא נבחר מה היה במפגש. בוחרים ב"מה היה" ושומרים.': 'You have not chosen what happened in the session. Choose under "What happened" and save.',
     // what waits on the phone
     'שומר…': 'Saving…', 'שולח…': 'Sending…', 'לשלוח עכשיו': 'Send now', 'עוד לא נשמר במערכת': 'Not saved in the system yet', 'לשמור את הסימון שלי': 'Save my marks', 'לוותר על הדיווח': 'Drop the report',
-    'הסימונים שמורים בטלפון ויישלחו לבד כשהאפליקציה פתוחה.': 'The marks are kept on the phone and will be sent by themselves while the app is open.',
-    'הטלפון לא מצליח לשמור את הסימונים. לא לסגור את האפליקציה עד שהם נשלחים.': 'The phone cannot keep the marks. Do not close the app until they are sent.',
+    'הסימונים שמורים במכשיר הזה ויישלחו לבד כשהאפליקציה פתוחה.': 'The marks are kept on this device and will be sent by themselves while the app is open.',
+    'המכשיר לא מצליח לשמור את הסימונים. לא לסגור את האפליקציה עד שהם נשלחים.': 'This device cannot keep the marks. Do not close the app until they are sent.',
     // hours, gigs, links
     'שעון לאירוע, יום פעילות או וואן-שוט': 'Clock for an event, an activity day or a one-shot', 'יציאה': 'Clock out', 'כניסה': 'Clock in', 'סוג': 'Type', 'תיאור קצר': 'Short description', 'אין רישומים עדיין.': 'Nothing is written yet.',
     'השעון עובד רק עם קליטה. שעות של קבוצה נרשמות לבד עם הדיווח.': 'The clock works only with a signal. Group hours are written by themselves with the report.',
@@ -50,7 +50,7 @@
     'מבוכים ודרקונים': 'Dungeons & Dragons', 'פאת\'פיינדר': 'Pathfinder', 'עולמות פראיים': 'Savage Worlds', 'קתולהו': 'Cthulhu', 'וואן-שוטים': 'One-shots', 'ימי הולדת': 'Birthdays', 'אירועי חוץ': 'Outside events', 'קייטנות': 'Activity days',
     'מועדון': 'Club', 'חנות': 'Shop',
     // messages of the screen
-    'אין חיבור לשרת.': 'No connection to the server.', 'המערכת עסוקה כרגע.': 'The system is busy right now.', 'השרת לא הצליח לבצע את הפעולה.': 'The server could not do this.', 'הכניסה לא אושרה. לסגור את האפליקציה ולפתוח שוב.': 'The sign-in was not accepted. Close the app and open it again.',
+    'אין חיבור לשרת.': 'No connection to the server.', 'המערכת עסוקה כרגע.': 'The system is busy right now.', 'זה לא הצליח כרגע. לנסות שוב בעוד דקה.': 'This did not work right now. Try again in a minute.', 'הכניסה לא אושרה. לסגור את האפליקציה ולפתוח שוב.': 'The sign-in was not accepted. Close the app and open it again.',
     'המסך הזה פתוח למנחים ולמנהלים.': 'This screen is open to guides and managers.', 'השם שלך עוד לא מחובר לרשימת המנחים. לבקש ממנהל החוגים להוסיף את קוד העובד שלך.': 'Your name is not connected to the list of guides yet. Ask the groups manager to add your worker code.',
     'אין לך הרשאה לפעולה הזאת.': 'You do not have permission for this.', 'הקבוצה לא נמצאה.': 'The group was not found.', 'הפעולה לא התקבלה. לרענן את האפליקציה ולנסות שוב.': 'This was not accepted. Refresh the app and try again.', 'המסך הזה נפתח רק מהקישור האישי.': 'This screen opens only from your personal link.',
     'סימון אחד לא נשמר, כי הילד כבר לא ברשימת הקבוצה.': 'One mark was not saved, because the player is no longer on the group\'s list.', 'לעדכן את מנהל החוגים.': 'Tell the groups manager.', 'השעות נשארו על שם מי שהעביר את המפגש.': 'The hours stay under the name of whoever ran the session.',
@@ -69,6 +69,17 @@
     'אין שינוי בכישורים': 'No change in your skills', 'חסרה כותרת לקישור': 'The link has no title', 'קישור לא תקין - חייב להתחיל ב-http או https': 'The link is not valid, it has to start with http or https',
     'גרסה ישנה של הדף - רעננו את הדף (משכו למטה) ודווחו שוב. שום דבר לא נשמר.': 'This is an old version of the page. Refresh it and report again. Nothing was saved.', 'החודש נסגר ונפתח חודש חדש בזמן השמירה - רעננו את הדף ודווחו שוב. שום דבר לא נשמר.': 'The month was closed while this was being saved. Refresh the page and report again. Nothing was saved.',
     'מפגש שהתקיים בחודש אחר מדווחים בחודש שלו.': 'A session of another month is reported in its own month.', 'שום דבר לא נשמר.': 'Nothing was saved.', '⚠ לבדיקה': '⚠ to be checked',
+    // how a saved report ends (07_DmApp of the groups' server)
+    'התיקון נשמר': 'The correction is saved', 'התיקון נשמר.': 'The correction is saved.', 'בלי שעות': 'no hours', 'אף אחד לא סומן, לכן לא נרשמו שעות': 'nobody was marked, so no hours were written',
+    'השעות של המפגש נרשמו או תוקנו ביד, לכן הן לא שונו. אם יש הבדל, המנהלים רואים אותו לבדיקה': 'the hours of this session were written or corrected by hand, so they were not changed. If there is a difference, the managers see it and check',
+    'בוחרים באיזה תאריך הייתה ההשלמה, מסמנים מי הגיע ושומרים.': 'Choose the date of the make-up, mark who came and save.', 'עוד לא נבחר מה היה במפגש.': 'You have not chosen what happened in the session.',
+    // a make-up that the server does not take
+    'התאריך של ההשלמה לא תקין.': 'The date of the make-up is not valid.', 'ההשלמה עוד לא הייתה. מדווחים עליה אחרי שהיא מתקיימת.': 'The make-up has not happened yet. Report it after it takes place.',
+    'ההשלמה הייתה בחודש שכבר נסגר, ולכן אי אפשר לדווח עליה כאן.': 'The make-up was in a month that is already closed, so it cannot be reported here.',
+    'להגיד למנהל החוגים את התאריך ואת מספר השעות, והוא ירשום אותן כפעילות בחודש הפתוח.': 'Tell the groups manager the date and the number of hours, and they will write them as an activity in the open month.',
+    'ביום הזה לקבוצה יש מפגש רגיל משלה. מדווחים עליו במפגש של אותו יום.': 'On this day the group has a regular session of its own. Report it in the session of that day.',
+    'החודש הפתוח בלוח בקרה (C3) אינו בפורמט yyyy-MM - פנו לכריס.': 'The open month is not set correctly in the groups\' sheet. Talk to Chris.', 'אין גיליון נוכחות לחודש הנוכחי': 'There is no attendance sheet for this month. Talk to the groups manager.',
+    'חסרה כותרת.': 'The title is missing.', 'חסרה כתובת.': 'The address is missing.', 'מסמנים ושומרים.': 'Mark and save.', 'החלפה של מנחה אחר': 'Cover for another guide', 'תיקון מפגשים אחרים בחודש': 'Correct other sessions of the month',
     // alerts
     'דיווח מפגש חסר': 'A session report is missing', 'גיג דחוף מחפש מדריך': 'An urgent gig needs a guide', 'תזכורת גיג מחר': 'Reminder: a gig tomorrow', 'שעון פתוח מעל 16 שעות': 'The clock has been open for more than 16 hours', 'תאריך גיג הוזז': 'A gig was moved to another date', 'שחקן ניסיון ראשון היום': 'A trial player comes for the first time today', 'לפי חשבונית': 'by invoice'
   };
@@ -91,8 +102,11 @@
     [/^(\d+(?:\.\d+)?) שעות$/, function (m) { return hours(m[1]); }],
     [/^(\d+(?:\.\d+)?) שעות ⚠ לבדיקה$/, function (m) { return hours(m[1]) + ' ⚠ to be checked'; }],
     [/^(\d[\d:. -]*) ⚠ לבדיקה$/, function (m) { return m[1] + ' ⚠ to be checked'; }],
-    [/^(\d+(?:\.\d+)?) שעות נרשמו ⏱(?: (.+))?$/, function (m) { return hours(m[1]) + ' written ⏱' + (m[2] ? ' ' + tr(m[2]) : ''); }],
-    [/^נשמר! (\d+) נוכחים במפגש (\d)(?: (.+))?$/, function (m) { return 'Saved! ' + m[1] + ' present in session ' + m[2] + (m[3] ? ' ' + tr(m[3]) : ''); }],
+    [/^(\d+(?:\.\d+)?) שעות נרשמו ⏱(?:\.? (.+))?$/, function (m) { return hours(m[1]) + ' written ⏱' + (m[2] ? '. ' + tr(m[2]) : ''); }],
+    [/^יש סימוני נוכחות במפגש שדווח "(.+?)"\. השעות לא שונו(?:\. (.+))?$/, function (m) { return 'players are marked as present in a session that was reported as "' + tr(m[1]) + '". The hours were not changed' + (m[2] ? '. ' + tr(m[2]) : ''); }],
+    [/^(.+)\. השעות שנרשמו קודם למפגש \(([\d.]+)\) לא נספרות יותר(?:\. (.+))?$/, function (m) { return tr(m[1]) + '. The hours that were written before for this session (' + m[2] + ') are no longer counted' + (m[3] ? '. ' + tr(m[3]) : ''); }],
+    [/^(בלי שעות|אף אחד לא סומן, לכן לא נרשמו שעות|השעות של המפגש נרשמו או תוקנו ביד, לכן הן לא שונו\. אם יש הבדל, המנהלים רואים אותו לבדיקה)\. (.+)$/, function (m) { return D[m[1]] + '. ' + tr(m[2]); }],
+    [/^נשמר! (\d+) נוכחים במפגש (\d)(?:\.? (.+))?$/, function (m) { return 'Saved! ' + m[1] + ' present in session ' + m[2] + (m[3] ? '. ' + tr(m[3]) : ''); }],
     [/^אין מפגש בשבוע (\d) - לא נשמר דבר$/, function (m) { return 'There is no session in week ' + m[1] + ', nothing was saved'; }],
     [new RegExp('^לקבוצה (.+) אין מפגש בשבוע (\\d) של ' + M + '\\. (.+)$'), function (m) { return 'The group ' + tr(m[1]) + ' has no session in week ' + m[2] + ' of ' + D[m[3]] + '. ' + tr(m[4]); }],
     [new RegExp('^המפגש הזה שייך ל' + M + ', והחודש כבר נסגר\\. לפנות למנהל החוגים\\.$'), function (m) { return 'This session belongs to ' + D[m[1]] + ' and the month is already closed. Talk to the groups manager.'; }],
@@ -115,13 +129,11 @@
     [/^([◂▾]) (החלפה של מנחה אחר|תיקון מפגשים אחרים בחודש)$/, function (m) { return (m[1] === '◂' ? '▸' : m[1]) + (m[2].charAt(0) === 'ה' ? ' Cover for another guide' : ' Correct other sessions of the month'); }],
     [/^(הערה|עזרה) על (.+)$/, function (m) { return m[1] === 'הערה' ? 'Note on ' + m[2] : 'Help on ' + tr(m[2]); }],
     [/^לא נשמר\. (.+)$/, function (m) { return 'Not saved. ' + tr(m[1]); }],
-    [/^מדריך מלא עם תמונות:$/, function () { return 'Full guide with pictures (Hebrew):'; }],
     [/^לא נשמר: (.+)$/, function (m) { return 'Not saved: ' + tr(m[1]); }],
     [/^משמרת פתוחה מ-(.+)$/, function (m) { return 'Clocked in since ' + m[1]; }],
     [/^כבר רשומה כניסה מ-(.+) - עשו יציאה קודם$/, function (m) { return 'You are clocked in since ' + m[1] + '. Clock out first'; }],
     [/^כניסה נרשמה: (.+) ✓$/, function (m) { return 'Clocked in: ' + m[1] + ' ✓'; }],
     [/^כניסה (\d[\d:. ]*) - יציאה לא נרשמה, להשלים שעות ידנית ⚠$/, function (m) { return 'in at ' + m[1] + ', no clock-out was written. The hours have to be filled in by hand ⚠'; }],
-    [/^· דף מהיר:$/, function () { return '· Quick page (Hebrew):'; }],
     [/^לוג השעות לא קלט את השורה - .*$/, function () { return 'The hours were not written. Talk to Chris.'; }],
     [/^כניסה (\d.*)$/, function (m) { return 'in at ' + m[1]; }],
     [/^נרשם: (.+)$/, function (m) { return 'Written: ' + m[1]; }],
@@ -158,13 +170,14 @@
     var w = document.createTreeWalker(el, 4, null, false), n, all = [];
     while ((n = w.nextNode())) all.push(n);
     all.forEach(function (x) { if (x.parentNode.nodeName !== 'TEXTAREA' && !x.parentNode.closest('[translate="no"]') && HEB.test(x.nodeValue)) x.nodeValue = tr(x.nodeValue); });
-    ['aria-label', 'placeholder'].forEach(function (a) { el.querySelectorAll('[' + a + ']:not([translate="no"])').forEach(function (x) { x.setAttribute(a, tr(x.getAttribute(a))); }); });
+    ['aria-label', 'placeholder', 'data-alt'].forEach(function (a) { el.querySelectorAll('[' + a + ']:not([translate="no"])').forEach(function (x) { x.setAttribute(a, tr(x.getAttribute(a))); }); });
   }
 
   var HELP = [
-    ['groups', 'Groups', '<ol><li>"Today" shows your groups that meet today. Your other groups are below it.</li>' +
+    ['groups', 'Groups', '<ol><li>"Session reports are missing": an orange card with your sessions that are not reported yet. Tap "Report", mark who came, choose what happened and save.</li>' +
+      '<li>"Today" shows your groups that meet today. Your other groups are below it.</li>' +
       '<li>Tap a group to report it.</li>' +
-      '<li>Covering for another guide? Open "▸ Cover for another guide", tap "I am covering" next to the group and then "Confirm cover". The cover is written under your name and stays open until the end of tomorrow.</li>' +
+      '<li>Covering for another guide? Open "Cover for another guide", tap "I am covering" next to the group and then "Confirm cover". The cover is written under your name and stays open until the end of tomorrow.</li>' +
       '<li>An alert from the management shows as a card. Read it and tap "Got it".</li>' +
       '<li>"We are missing some of your details": fill in a phone or an email and tap "Save", so that we can tell you about gigs.</li>' +
       '<li>The round button next to the question mark switches this tab back to Hebrew.</li></ol>'],
@@ -174,17 +187,18 @@
       '<li>A player who left: inside the note tap "Left the group" and tap again to confirm.</li>' +
       '<li>"What happened": Took place, Cancelled with a make-up in hours, or Holiday. "Length": how long the session was.</li>' +
       '<li>Tap "Done, save". Your hours are written with the report.</li>' +
-      '<li>Forgot an earlier session? "▸ Correct other sessions of the month": mark in the table, choose what happened on each date and tap "Save the corrections".</li></ol>' +
+      '<li>Forgot an earlier session? "Correct other sessions of the month": mark in the table, choose what happened on each date and tap "Save the corrections".</li>' +
+      '<li>A session that was cancelled and took place on another day: in the same table tap "There was a make-up", choose the date, mark who came and save.</li></ol>' +
       '<p class="gd-dim">A session that has not happened yet can only be cancelled. Report it after it takes place.</p>'],
-    ['queue', 'No signal', '<ol><li>A report that you saved without a signal waits on the phone in an orange frame, "Not saved in the system yet". It is sent by itself when there is a signal and the app is open.</li>' +
+    ['queue', 'No signal', '<ol><li>A report that you saved without a signal waits on the device in an orange frame, "Not saved in the system yet". It is sent by itself when there is a signal and the app is open.</li>' +
       '<li>"Send now" tries at once.</li>' +
-      '<li>A red frame, "Not saved", says why. "Try again" sends it again. "Drop the report" and one more tap delete it from the phone.</li>' +
+      '<li>A red frame, "Not saved", says why. "Try again" sends it again. "Drop the report" and one more tap delete it from the device.</li>' +
       '<li>Did someone else change the same session meanwhile? Choose "Save my marks" or drop the report.</li></ol>' +
-      '<p class="gd-dim">Do not close the app when it says that the phone cannot keep the marks.</p>'],
+      '<p class="gd-dim">Do not close the app when it says that the device cannot keep the marks.</p>'],
     ['hours', 'Hours', '<ol><li>Group hours are written by themselves with the report.</li>' +
       '<li>An event, an activity day or a one-shot: choose a type, write a short description and tap "Clock in" when you start.</li>' +
       '<li>Tap "Clock out" at the end. The clock works only with a signal.</li>' +
-      '<li>Below the clock: all the hours written for you this month.</li></ol>'],
+      '<li>In the card of the month: all the hours written for you.</li></ol>'],
     ['gigs', 'Gigs', '<ol><li>"My skills for gigs": tap "Edit", mark your skills and tap "Save skills".</li>' +
       '<li>In an open gig tap "I am in" and tap again to confirm. If the gig has requirements, the second tap says that you read them.</li>' +
       '<li>Missing a skill for a gig? "I am interested in training".</li>' +
