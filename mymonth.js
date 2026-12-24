@@ -164,10 +164,14 @@
   function shiftOf(key) { return shifts().filter(function (x) { return x.key === key; })[0] || null; }
   var FIX_CHIP = { open: ['warn', 'מחכה למנהל'], app: ['ok', 'אושר באפליקציה'], no: ['no', 'לא אושר'], closed: ['', 'המנהל סגר'] };
   var WHY = ['שכחתי להחתים כניסה', 'שכחתי להחתים יציאה', 'נשארתי יותר'];
+  /** The hours in the open panel are the very hours that are written for this shift: nothing to correct, and that is what the person is told (24/12/2026). */
+  var SAME = 'אלה השעות שכבר רשומות. אם הן נכונות, אין מה לתקן. לוחצים "ביטול".';
+  function unchanged(p) { var o = S.fix; return !!p && o.tin === pad(p.tin) && o.tout === pad(p.tout) && Math.abs(between(o.tin, o.tout) - num(p.hours)) < 0.2; }
   /** The hours of the open panel in words: "7.5 שעות במקום 7". */
   function calc() {
     var o = S.fix, n = between(o.tin, o.tout), was = o.key === 'rdy' ? num(o.was && o.was.hours) : o.key === 'add' ? 0 : num((shiftOf(o.key) || {}).p && shiftOf(o.key).p.hours);
     if (!n || (o.tin === o.tout)) return 'לבחור שעת כניסה ושעת יציאה.';
+    if (o.key !== 'rdy' && o.key !== 'add' && unchanged((shiftOf(o.key) || {}).p)) return SAME;
     return hrs(n) + ' שעות' + (was ? ' במקום ' + hrs(was) : '') + (o.tout < o.tin ? ', עד למחרת' : '') + '.';
   }
   function fixForm(x) {
@@ -179,7 +183,7 @@
          '<div class="mm-calc" id="mmCalc" aria-live="polite">' + esc(calc()) + '</div>' +
          '<label class="mm-lab" for="mmFixWhy">למה?</label><div class="mm-whys">' +
          WHY.map(function (w) { return '<button type="button" class="mm-why" data-act="why" data-v="' + esc(w) + '"' + d + '>' + esc(w) + '</button>'; }).join('') + '</div>' +
-         '<input type="text" id="mmFixWhy" class="mm-in" maxlength="200" placeholder="או לכתוב כאן" value="' + esc(o.note) + '"' + d + '>' + (S.fixMsg ? '<div class="mm-msg no" role="status">' + esc(S.fixMsg) + '</div>' : '') +
+         '<input type="text" id="mmFixWhy" class="mm-in" maxlength="200" placeholder="או לכתוב כאן" value="' + esc(o.note) + '"' + d + '>' + (S.fixMsg && S.fixMsg !== SAME ? '<div class="mm-msg no" role="status">' + esc(S.fixMsg) + '</div>' : '') +   // SAME stands above already, and it is no fault
          '<div class="mm-acts"><button type="button" class="btn" data-act="fixSend"' + d + '>' + (S.busy ? 'נשלח…' : 'לשלוח למנהל') + '</button><button type="button" class="btn btn-secondary" data-act="fixClose"' + d + '>ביטול</button></div>';
     return h + '</div>';
   }
@@ -519,7 +523,7 @@
     var same = function (l) { return !!l && l.state !== 'check' && o.tin === pad(l.tin) && o.tout === pad(l.tout); };
     if (S.busy) return;
     if (o.key !== 'add' && o.key !== 'rdy' && !x) { fixClose(); drawCard(); return; }
-    S.fixMsg = o.key === 'add' && !o.date ? 'צריך לבחור יום.' : !o.tin || !o.tout ? 'צריך לבחור שעת כניסה ושעת יציאה.' : x && o.tin === pad(x.p.tin) && o.tout === pad(x.p.tout) && Math.abs(between(o.tin, o.tout) - num(x.p.hours)) < 0.2 ? 'השעות לא השתנו. צריך לבחור את השעות הנכונות.' : !x && o.key === 'rdy' && same(lineOf(o.id)) ? 'אלה אותן שעות. אם הן נכונות, לסגור כאן וללחוץ "נכון".' : note.length < NOTE_MIN ? 'צריך לכתוב למה, בכמה מילים.' : '';
+    S.fixMsg = o.key === 'add' && !o.date ? 'צריך לבחור יום.' : !o.tin || !o.tout ? 'צריך לבחור שעת כניסה ושעת יציאה.' : x && unchanged(x.p) ? (o.key === 'rdy' ? 'השעות לא השתנו. צריך לבחור את השעות הנכונות.' : SAME) : !x && o.key === 'rdy' && same(lineOf(o.id)) ? 'אלה אותן שעות. אם הן נכונות, לסגור כאן וללחוץ "נכון".' : note.length < NOTE_MIN ? 'צריך לכתוב למה, בכמה מילים.' : '';
     if (S.fixMsg) { drawCard(); return; }
     var send = { date: x ? x.p.date : o.date, oldIn: x ? x.p.tin : '', oldOut: x ? x.p.tout : '', tin: o.tin, tout: o.tout, note: note };
     if (o.log) send.log = 1;                          // written from a line of the groups' log: its hours take the place of that line

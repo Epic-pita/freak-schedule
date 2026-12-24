@@ -47,7 +47,7 @@ var tskQ = [];            // this person's presses the server has not answered, 
 var tskRefused = [];      // presses refused for good: {tapId, label, error}
 var tskSending = '';      // the tap id on its way ('' = none)
 var tskMsg = null;        // {ok, text} — the last answer's words
-var tskFold = {};         // which folds are open: opening, closing, late, add, team, mgr; report = the sheet of a report
+var tskFold = {};         // which folds are open: opening, closing, late, add, team, mgr
 var tskWant = '';         // the list an alert led to: scrolled to when it is drawn
 var tskPick = '';         // the card whose "not done" reasons are open: "<list>|<id>"
 var tskNf = '';           // the order task whose "לא מצאתי" reasons are open (a task id)
@@ -60,7 +60,7 @@ var tskResendT = 0;       // the resend timer (0 = off)
 var tskHoldT = 0;         // the timer of a held press
 
 function tskDraftNew() {
-  return { notes: {}, add: { text: '', to: 'next', due: 'none', time: '', pic: 'none', names: ['', ''] }, report: { system: '', text: '', screen: '', pic: null },
+  return { notes: {}, add: { text: '', to: 'next', due: 'none', time: '', pic: 'none', names: ['', ''] }, report: { system: '', text: '' },
            sum: { calls: '', inc: [], note: '', open: [{ text: '', to: 'next' }] } };
 }
 function tskEl(id) { return document.getElementById(id); }
@@ -137,7 +137,6 @@ function tskQLoad() {
   var owner = typeof clockOwner === 'function' ? clockOwner() : '';
   var o = tskStoreRead();
   tskQ = owner ? tskList(o.byOwner[owner]).map(tskQItem).filter(Boolean) : [];
-  tskReportBtn(!!owner);
   tskRefused = owner ? tskList(o.refused[owner]).filter(function (r) { return /^[A-Za-z0-9-]{8,40}$/.test(tskStr(r.tapId)); }) : [];
   if (tskQ.length) { tskQ.forEach(function (it) { it.why = 'net'; }); tskSendNext(); }
   if (typeof tspLoad === 'function') tspLoad();   // APP-53 (taskpics.js): this person's pictures that wait
@@ -211,7 +210,6 @@ function tskAnswer(it, res) {
     tskQ = tskQ.filter(function (x) { return x.tapId !== it.tapId; });
     tskQSave(it.tapId);
     if (res.lists) { tskData = res; tskAt = Date.now(); tskSeq++; tskSeenOrders = tskOrderIds(res); }   // a poll already on its way is now older than this answer: dropped
-    if (it.action === 'taskReport' && typeof tspSend === 'function') tspSend();   // its picture goes after it, and needs to know who I am (tskData)
     if (it.action === 'taskTick' && !tskQ.some(function (x) { return x.action === 'taskTick'; }) && typeof alrAgain === 'function') alrAgain();   // the alert of a list that was finished goes now
     tskMsg = { ok: true, text: tskStr(res.message) || '✓ נשמר' };
     tasksRender();
@@ -237,7 +235,7 @@ function tskAnswer(it, res) {
   // refused for good: off the queue, said with the server's words until "✕ הבנתי"
   if (typeof tspAnswered === 'function') tspAnswered(it, res);
   tskQ = tskQ.filter(function (x) { return x.tapId !== it.tapId; });
-  it.why2 = res.error;
+  if (it.action === 'taskReport' && /כבר שלחת \d+ דיווחים/.test(tskStr(res.error)) && tskData && tskData.report) tskData.report.left = 0;   // the limit is spent: the form says so now
   var back = tskDraftBack(it);   // review SF7 / R2-SF2: what was typed in a refused summary / task goes back into its form, or onto this line
   tskQSave(it.tapId, { tapId: it.tapId, label: tskCut(it.label + (back ? ' · ' + back : ''), 600), error: tskStr(res.error).slice(0, 200) });
   tskMsg = null;
@@ -281,9 +279,8 @@ function tskDraftBack(it) {
   }
   if (it.action === 'taskReport') {
     if (tskStr(tskDraft.report.text).trim()) return 'הדיווח שלא נרשם: ' + tskCut(tskStr(p.text), 300);   // the form already holds something newer: the refused text stays on this line
-    tskDraft.report = { system: tskStr(p.system).slice(0, 12), text: tskStr(p.text).slice(0, 300), screen: tskStr(p.screen).slice(0, 60), pic: typeof tspReportBack === 'function' ? tspReportBack(p.pic) : null };
-    tskReportErr = 'הדיווח לא נרשם: ' + tskStr(it.why2);
-    if (!tskFold.report && typeof showToast === 'function') showToast('הדיווח לא נרשם. מה שכתבת מחכה בכפתור "דיווח תקלה".', 'error');
+    tskDraft.report = { system: tskStr(p.system).slice(0, 12), text: tskStr(p.text).slice(0, 300) };
+    tskFold.report = true;
     blur();
     return 'הטקסט חזר לטופס הדיווח';
   }
@@ -309,12 +306,10 @@ try { window.addEventListener('online', function () { tskQ.forEach(function (x) 
 function tasksReset() {
   if (typeof tspReset === 'function') tspReset();
   tskData = null; tskAt = 0; tskState = ''; tskErr = ''; tskSeq++; tskQ = []; tskRefused = []; tskSending = ''; tskMsg = null;
-  tskReportBtn(false); tskReportErr = ''; tskReportTap = '';
   tskFold = {}; tskWant = ''; tskPick = ''; tskNf = ''; tskSeenOrders = null; tskDraft = tskDraftNew(); tskMgrData = null; tskMgrState = ''; tskMgrErr = ''; tskMgrSeq++;
   if (tskPollT) { clearInterval(tskPollT); tskPollT = 0; }
   if (tskResendT) { clearInterval(tskResendT); tskResendT = 0; }
   if (tskHoldT) { clearTimeout(tskHoldT); tskHoldT = 0; }
-  tskReportDraw();
   ['tskHead', 'tskQueue', 'tskUse', 'tskMine', 'tskLate', 'tskOpening', 'tskClosing', 'tskAdd', 'tskReport', 'tskTeam', 'tskMgr'].forEach(function (id) { var el = tskEl(id); if (el) el.innerHTML = ''; });
   tskBadge();
 }
@@ -627,7 +622,6 @@ function tskPendingOf(kind, list, id) {
 }
 function tasksRender() {
   tskBadge();
-  tskReportDraw();
   if (!tskEl('tskHead')) return;
   var d = tskData;
   // the head: the day, the roles, today's events, the sources not read, the last words
@@ -662,7 +656,7 @@ function tasksRender() {
   tskPut('tskOpening', tskListHtml(d, TSK_LIST.OPEN));
   tskPut('tskClosing', tskListHtml(d, TSK_LIST.CLOSE) );
   tskPut('tskAdd', tskAddHtml(d));
-  tskPut('tskReport', tskList(d.report && d.report.systems).length ? '<button class="btn btn-action tsk-report-b" type="button" onclick="tskReportOpen()">📝 דיווח: תקלה או שיפור</button>' : '');
+  tskPut('tskReport', tskReportHtml(d));
   tskPut('tskTeam', tskTeamHtml(d) + tskGivenHtml(d));
   tskPut('tskMgr', (d.isManager || (typeof AppState !== 'undefined' && AppState.isViewer)) ? tskMgrHtml() : '');   // 23/11/2026: a viewer sees the managers' table too (read only)
   if (tskWant) {   // an alert led here
@@ -727,7 +721,9 @@ function tskUsePress(id, state) {
   if (!card || tskPendingOf('use', '', id)) return;
   tskPress('taskUse', { cardId: id, state: state }, '🧭 ' + tskCut(card.title, 60) + ' · ' + state, false);
   if (state === TSK_USE_ST.FAILED && tskReportSystemOk(card.system) && !tskStr(tskDraft.report.text).trim()) {   // "could not" opens the report, the system already chosen
-    tskReportOpen(card.system);
+    tskDraft.report.system = card.system;
+    tskFold.report = true;
+    tasksRender();
   }
 }
 /** The use cards of this person: the open ones as cards with a link and three buttons, the handled ones as one folded list. */
@@ -929,97 +925,35 @@ function tskAddHtml(d) {
 function tskReportSystemOk(id) {
   return !!tskData && !!tskData.report && tskList(tskData.report.systems).some(function (s) { return s.id === id; });
 }
-/** The screen that is open now, by its name in the bottom bar. */
-function tskScreenNow() {
-  var nav = [].slice.call(document.querySelectorAll('.nav-item')).filter(function (n) { return n.classList.contains('active'); })[0];
-  var i = nav && nav.querySelector ? nav.querySelector('i') : null, name = i ? tskStr(i.parentNode.textContent).replace(i.textContent, '').trim() : '';
-  var week = tskEl('mgrBuildSheet');
-  return { tab: nav ? nav.getAttribute('data-tab') : '', name: week && week.style.display === 'flex' ? name + ' · אירועי השבוע' : name };
-}
-var tskReportErr = '', tskReportTap = '', tskReportHtmlNow = '';
-/** The button in the top bar, on every screen of whoever is signed in. */
-function tskReportBtn(on) { var b = tskEl('btnReport'); if (b) b.style.display = on ? '' : 'none'; }
-/** The one form of a report (APP-59), over any screen. A text that was already started keeps the screen it was started on. */
-function tskReportOpen(system, screen) {
-  var r = tskDraft.report, at = tskScreenNow();
-  if (!tskStr(r.text).trim() && !r.pic) {
-    r.screen = screen || at.name;
-    r.system = system || { tabTasks: 'S-TSK', tabSkills: 'S-TRN', tabGuides: 'OTHER' }[at.tab] || 'S-WS';
-    if (tskData && tskData.report && !tskReportSystemOk(r.system)) r.system = 'OTHER';
-  }
-  tskReportErr = ''; tskReportTap = '';
-  tskFold.report = true;
-  tasksRender();
-}
-function tskReportClose() { tskReportBlur(); tskFold.report = false; tasksRender(); }
-function tskReportBlur() { try { var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); } catch (e) {} }
 /** The send: kept on the phone first like every press; the form is emptied at once and the text comes back if the server refuses for good. */
 function tskReportSend() {
-  var r = tskDraft.report, rep = tskData && tskData.report || {}, text = tskStr(r.text).trim(), min = tskN(rep.min) || 5;
-  tskReportBlur();
-  tskReportErr = tskList(rep.systems).length && !tskReportSystemOk(r.system) ? 'צריך לבחור על איזו מערכת הדיווח' :
-                 text.length < min ? 'צריך לכתוב במילה או שתיים מה קרה (לפחות ' + min + ' תווים)' : '';
-  if (tskReportErr) { tasksRender(); return; }
-  var p = { system: r.system, text: text.slice(0, 300) };
-  if (r.screen) p.screen = tskStr(r.screen).slice(0, 60);
-  if (r.pic) { p.pic = r.pic.id; tspReportKeep(r.pic, p.screen); }
-  tskDraft.report = { system: r.system, text: '', screen: r.screen, pic: null };
-  tskReportTap = tskPress('taskReport', p, '📝 דיווח · ' + (p.screen || p.system), false);
-  tasksRender();
+  if (!tskData || !tskData.report) return;
+  var r = tskDraft.report, rep = tskData.report, text = tskStr(r.text).trim();
+  if (!tskReportSystemOk(r.system)) { tskMsg = { ok: false, text: 'צריך לבחור על איזו מערכת הדיווח' }; tasksRender(); return; }
+  if (text.length < tskN(rep.min)) { tskMsg = { ok: false, text: 'צריך לכתוב במילה או שתיים מה קרה (לפחות ' + tskN(rep.min) + ' תווים)' }; tasksRender(); return; }
+  if (tskN(rep.left) < 1) { tskMsg = { ok: false, text: 'כבר שלחת מספיק דיווחים להיום — אפשר להמשיך מחר' }; tasksRender(); return; }
+  var label = tskList(rep.systems).filter(function (s) { return s.id === r.system; })[0];
+  tskDraft.report = { system: '', text: '' };
+  tskFold.report = false;
+  try { var a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); } catch (e) {}
+  tskPress('taskReport', { system: r.system, text: text.slice(0, 300) }, '📝 דיווח · ' + (label ? label.label : r.system), false);
 }
-/** My reports: what waits on this phone, then what the server holds, the newest first. */
-function tskReportMine() {
-  var h = '', mine = tskList(tskData && tskData.report && tskData.report.mine);
-  tskQ.filter(function (x) { return x.action === 'taskReport'; }).reverse().forEach(function (it) {
-    h += '<div class="tsk-rep"><b>' + (it.wait ? '⏳ שמור בטלפון ויישלח לבד' : '⏳ נשלח…') + '</b><div>' + esc(tskCut(it.params.text, 90)) + '</div></div>';
+/** The form: a fold; the system from a list, the text, send. */
+function tskReportHtml(d) {
+  var rep = d.report;
+  if (!rep || !tskList(rep.systems).length) return '';
+  var r = tskDraft.report, left = tskN(rep.left);
+  var h = '<details class="mgr-fold tsk-report"' + (tskFold.report ? ' open' : '') + ' ontoggle="tskFoldSet(\'report\', this.open)"><summary>📝 דיווח: תקלה או שיפור</summary>' +
+          '<label>על איזו מערכת?</label><select onchange="tskDraftSet(\'report.system\', this.value)"><option value="">בחר/י מערכת…</option>';
+  tskList(rep.systems).forEach(function (s) {
+    if (!/^[A-Za-z0-9-]{1,12}$/.test(tskStr(s.id))) return;
+    h += '<option value="' + esc(s.id) + '"' + (r.system === s.id ? ' selected' : '') + '>' + esc(s.label) + '</option>';
   });
-  mine.forEach(function (x) {
-    var done = tskStr(x.handled);
-    h += '<div class="tsk-rep' + (done ? ' done' : '') + '"><b>' + (done ? '✓ טופל' + (/^(כן|v|V|✓|x|X)$/.test(done) ? '' : ': ' + esc(done)) : 'התקבל') + '</b> · ' + esc(x.at) + (x.screen ? ' · ' + esc(x.screen) : '') +
-         '<div>' + esc(tskCut(x.text, 90)) + '</div></div>';
-  });
-  return h ? '<div class="tsk-sec-h">הדיווחים שלי</div>' + h : '';
-}
-/** Where a report that was pressed is now. It is sent only when there is a connection, and after what was pressed before it. */
-function tskReportWay() {
-  var stuck = tskQ[0] && tskQ[0].wait ? tskQ[0].why : '', off = false;
-  try { off = navigator.onLine === false; } catch (e) {}
-  if (off || stuck === 'net') return tskNoStore ? 'אין חיבור, והדיווח עוד לא נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ויישלח כשיהיה חיבור.';
-  if (stuck) return tskNoStore ? 'הדיווח עוד לא נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ויישלח לבד.';
-  return tskNoStore ? 'הדיווח נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ונשלח.';
-}
-/** The sheet itself. */
-function tskReportHtml() {
-  var rep = tskData && tskData.report || {}, r = tskDraft.report, max = tskN(rep.max) || 300;
-  var h = '<div class="mgr-sheet tsk-report"><div class="mgr-sheet-h"><b id="tskReportT">דיווח תקלה או שיפור</b><button class="mgr-x" type="button" aria-label="סגור" onclick="tskReportClose()">✕</button></div>';
-  if (tskReportErr) h += '<div class="tsk-msg no" role="alert">' + esc(tskReportErr) + '</div>';
-  else if (tskReportTap && !tskQ.some(function (x) { return x.tapId === tskReportTap; })) h += '<div class="tsk-msg ok" role="status">✓ הדיווח התקבל. תודה!</div>';
-  else if (tskReportTap) h += '<div class="tsk-msg ok" role="status">' + tskReportWay() + '</div>';
-  if (r.screen) h += '<div class="tsk-card-s">המסך: <b>' + esc(r.screen) + '</b></div>';
-  if (tskList(rep.systems).length) {
-    h += '<label for="tskReportSys">על איזו מערכת?</label><select id="tskReportSys" onchange="tskDraftSet(\'report.system\', this.value)"><option value="">בחר/י מערכת…</option>';
-    tskList(rep.systems).forEach(function (s) {
-      if (!/^[A-Za-z0-9-]{1,12}$/.test(tskStr(s.id))) return;
-      h += '<option value="' + esc(s.id) + '"' + (r.system === s.id ? ' selected' : '') + '>' + esc(s.label) + '</option>';
-    });
-    h += '</select>';
-  }
-  h += '<label for="tskReportText">מה קרה או מה כדאי לשפר?</label>' +
-       '<textarea id="tskReportText" maxlength="' + max + '" placeholder="בלי שמות של לקוחות" oninput="tskDraftSet(\'report.text\', this.value)">' + esc(r.text) + '</textarea>' +
-       (typeof tspReportPicHtml === 'function' ? tspReportPicHtml(r.pic) : '') +
-       '<button class="btn" type="button" onclick="tskReportSend()">לשלוח</button>' + tskReportMine();
-  return h + '</div>';
-}
-/** Drawn over everything, also before the tasks were read. A sheet that did not change is left alone (its scroll stays). */
-function tskReportDraw() {
-  var box = tskEl('tskReportSheet'), h = tskFold.report ? tskReportHtml() : '';
-  if (!box) return;
-  box.style.display = h ? 'flex' : 'none';
-  if (h === tskReportHtmlNow && (h === '' || box.innerHTML)) return;
-  var a = document.activeElement;
-  if (h && a && a !== document.body && typeof box.contains === 'function' && box.contains(a) && /^(TEXTAREA|SELECT)$/.test(tskStr(a.tagName))) return;
-  tskReportHtmlNow = h;
-  box.innerHTML = h;
+  h += '</select><label>מה קרה, או מה היית רוצה שישתפר?</label>' +
+       '<textarea maxlength="' + tskN(rep.max) + '" placeholder="בלי שמות של לקוחות" oninput="tskDraftSet(\'report.text\', this.value)">' + esc(r.text) + '</textarea>' +
+       '<button class="btn" type="button" onclick="tskReportSend()"' + (left < 1 ? ' disabled' : '') + '>שלח דיווח</button>' +
+       '<div class="tsk-card-s">הדיווח מגיע אלינו לבד. נשארו לך ' + left + ' דיווחים להיום.</div></details>';
+  return h;
 }
 function tskTeamHtml(d) {
   var team = tskList(d.tasks && d.tasks.team);

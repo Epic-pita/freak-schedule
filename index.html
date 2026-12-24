@@ -10,10 +10,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="icon" href="./icon-192.png">
-  <link rel="stylesheet" href="./guides.css?v=p46">
-  <link rel="stylesheet" href="./groups.css?v=p46">
-  <link rel="stylesheet" href="./help.css?v=p46">
-  <link rel="stylesheet" href="./mymonth.css?v=p46">
+  <link rel="stylesheet" href="./guides.css?v=p48">
+  <link rel="stylesheet" href="./groups.css?v=p48">
+  <link rel="stylesheet" href="./help.css?v=p48">
+  <link rel="stylesheet" href="./mymonth.css?v=p48">
   <style>
     :root {
       --bg: #090d16;
@@ -38,11 +38,10 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
       border-bottom: 1px solid var(--border);
       position: sticky; top: 0; z-index: 50;
     }
-    .brand-title { font-size: 18px; font-weight: 900; color: #a5b4fc; letter-spacing: 0.5px; white-space: nowrap; }
+    .brand-title { font-size: 18px; font-weight: 900; color: #a5b4fc; letter-spacing: 0.5px; }
     .user-pill { font-size: 13px; background: var(--border); padding: 5px 12px; border-radius: 20px; font-weight: 600; display: none; }
 
     .container { padding: 16px; max-width: 600px; margin: 0 auto; }
@@ -386,7 +385,9 @@
     .mgr-tool-chip { min-height: 44px; min-width: 44px; padding: 8px 14px; font-size: 14px; }
     .mgr-tin { width: 100%; background: #0b0f19; border: 1px solid var(--border); color: #fff; padding: 10px 12px; border-radius: 8px;
       font-size: 15px; min-height: 44px; margin-top: 8px; font-family: inherit; color-scheme: dark; }
-    .mgr-day-times .mgr-tin { margin-top: 0; flex: 1; }
+    .mgr-day-times .mgr-tin { margin-top: 0; flex: 1 1 0; min-width: 0; max-width: 100%; }
+    .mgr-tin[type=time], .mgr-tin[type=date] { -webkit-appearance: none; appearance: none; min-height: 44px; }   /* an iPhone gives such a field a width of its own */
+    .mgr-tin::-webkit-date-and-time-value { text-align: start; margin: 0; }
     .mgr-toolsheet .mgr-days { margin-top: 10px; }
     .mgr-toolsheet .btn { margin-top: 10px; min-height: 44px; }
     .mgr-toolsheet .mgr-acts .btn { margin-top: 10px; }
@@ -578,18 +579,6 @@
     .tsk-card.use a.btn { display: inline-flex; width: auto; min-height: 44px; padding: 6px 14px; margin: 6px 0 0; text-decoration: none; }
     .tsk-report textarea { width: 100%; min-height: 96px; box-sizing: border-box; font-size: 16px; }
     .tsk-report select { width: 100%; min-height: 44px; font-size: 16px; }
-    .tsk-report .btn { width: 100%; min-height: 48px; margin-top: 10px; }
-    .tsk-report .tsp-row .btn { width: auto; min-height: 44px; margin: 0; }
-    .tsk-report .mgr-x { width: 44px; height: 44px; }
-    .tsk-report label { display: block; margin: 12px 0 4px; }
-    .tsk-report-b { width: 100%; min-height: 48px; margin: 8px 0; }
-    .tsk-rep { border-top: 1px solid var(--border); padding: 8px 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
-    .tsk-rep.done b { color: var(--success); }
-    #tskReportSheet { z-index: 990; }   /* over the full sheet of the week's events (950), under the app's own question (1000) */
-    /* APP-59: the button of a fault, in the top bar of every screen */
-    .top-report { flex: none; width: 64px; min-height: 44px; padding: 2px 4px; margin-inline-end: 8px; border-radius: 10px; border: 1px solid var(--warning); background: var(--card-bg); color: var(--warning);
-      font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; cursor: pointer; }
-    #userHeaderPill { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tsk-use-done { font-size: 13px; color: #86efac; line-height: 1.6; word-break: break-word; }
     .tsk-card.notdone { border-color: #b45309; }
     .tsk-card.pend { border-style: dashed; }
@@ -822,7 +811,6 @@
   <header>
     <div class="brand-title">FREAK TLV</div>
     <div id="userHeaderPill" class="user-pill"></div>
-    <button id="btnReport" class="top-report" type="button" onclick="tskReportOpen()" style="display:none">דיווח תקלה</button>
   </header>
 
   <!-- SCREEN 1: LOGIN -->
@@ -1035,7 +1023,6 @@
       <p style="margin:14px 0 4px;text-align:center;font-size:14px"><a href="./quickstart.html" style="color:var(--info)">📖 התחלה מהירה</a> · <a href="./guide.html" style="color:var(--info)">המדריך המלא</a></p>
     </div>
 
-    <div id="tskReportSheet" class="mgr-picker" role="dialog" aria-modal="true" aria-labelledby="tskReportT"></div>
 
     <!-- BOTTOM NAVIGATION -->
     <nav class="nav-tabs">
@@ -1070,17 +1057,17 @@
     </nav>
   </section>
 
-  <script src="./app.js?v=p46"></script>
-  <script src="./tasks.js?v=p46"></script>
-  <script src="./alerts.js?v=p46"></script>
-  <script src="./oneline.js?v=p46"></script>
-  <script src="./training.js?v=p46"></script>
-  <script src="./guides-en.js?v=p46"></script>
-  <script src="./guides.js?v=p46"></script>
-  <script src="./groups.js?v=p46"></script>
-  <script src="./mymonth.js?v=p46"></script>
-  <script src="./taskpics.js?v=p46"></script>
-  <script src="./help.js?v=p46"></script>
+  <script src="./app.js?v=p48"></script>
+  <script src="./tasks.js?v=p48"></script>
+  <script src="./alerts.js?v=p48"></script>
+  <script src="./oneline.js?v=p48"></script>
+  <script src="./training.js?v=p48"></script>
+  <script src="./guides-en.js?v=p48"></script>
+  <script src="./guides.js?v=p48"></script>
+  <script src="./groups.js?v=p48"></script>
+  <script src="./mymonth.js?v=p48"></script>
+  <script src="./taskpics.js?v=p48"></script>
+  <script src="./help.js?v=p48"></script>
   <script>
     // Service worker: the shell is cached so the portal opens with no signal; index.html itself
     // is network-first (see sw.js). Registration failure is silent — the page works without it.
