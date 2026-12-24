@@ -249,7 +249,7 @@
   function totals(sh) {
     var R = rdy(), box = function (name, n, more) { return '<div><span>' + name + '</span><b><bdi dir="ltr">' + esc(hrs(n)) + '</bdi></b><i>' + more + '</i></div>'; };
     return '<div class="mm-tot">' + box('בקופה', sh.hours, 'שעות') + (R.lines.length || R.hours ? box('באפליקציה', R.hours, R.waiting ? 'ועוד ' + esc(hrs(R.waiting)) + ' מחכות לך' : 'שעות') : '') +
-      (sh.isGuide && sh.dnd ? box('בחוגים', num(sh.dnd.hours) - num(R.off), R.dup ? esc(hrs(R.dup)) + ' נראות כפולות' : 'שעות') : '') + '</div>';
+      (sh.isGuide && sh.dnd ? box('בחוגים', num(sh.dnd.hours) - num(R.off) - num(R.once), R.dup ? esc(hrs(R.dup)) + ' נראות כפולות' : 'שעות') : '') + '</div>';
   }
   /** The panel under a line whose hours are not right: the right hours go to the manager as a correction; or the shift is not to be counted at all. */
   function readyPanel(l) {
@@ -308,6 +308,8 @@
     N.forEach(function (l) { h += row(l.id, l.date, esc(l.label), l.why, false); });
     return h;
   }
+  /** Hours of a session that a shift holds too: they count once (APP-63). */
+  function onceSay(g) { return num(g.once) >= num(g.hours) ? 'כבר נספר במשמרת' : 'מהן ' + esc(hrs(g.once)) + ' כבר נספרו במשמרת'; }
   /** The groups' log of a guide, line by line. */
   function logList() {
     var L = (rdy().log || []).slice().reverse(), cut = S.logAll ? L.length : 5, h = '';
@@ -315,7 +317,7 @@
     h = '<div class="mm-sub">בחוגים</div><div class="mm-days">';
     L.forEach(function (g, i) {
       if (i >= cut && !g.dup) return;
-      h += '<div class="mm-day mm-log"><span class="mm-d">' + esc(dayName(g.date)) + '</span><span class="mm-w">' + esc(g.what) + '</span><b>' + (g.fixed ? '' : esc(hrs(g.hours))) + '</b><i class="mm-mk' + (g.out ? '">לא נספר' : g.fixed ? ' ok">תוקן באפליקציה' : g.dup ? ' warn">נראה כפול' : '">דווח בחוגים') + '</i></div>';
+      h += '<div class="mm-day mm-log"><span class="mm-d">' + esc(dayName(g.date)) + '</span><span class="mm-w">' + esc(g.what) + '</span><b>' + (g.fixed ? '' : esc(hrs(g.hours))) + '</b><i class="mm-mk' + (g.out ? '">לא נספר' : g.fixed ? ' ok">תוקן באפליקציה' : g.dup ? ' warn">נראה כפול' : num(g.once) ? '">' + onceSay(g) : '">דווח בחוגים') + '</i></div>';
     });
     h += '</div>' + (L.length > 5 ? '<button type="button" class="mm-link" data-act="logAll">' + (S.logAll ? 'להציג רק את האחרונים' : 'לכל מה שדווח החודש (' + L.length + ')') + '</button>' : '');
     return h + (rdy().dup ? '<div class="mm-small">' + esc(hrs(rdy().dup)) + ' שעות נראות כפולות. הן מחכות לבדיקה של מנהל. אם זה דיווח כפול, לכתוב למנהל.</div>' : '');
@@ -766,20 +768,20 @@
   function ready(p) { return !p.wait && !myStep(p) && (p.state || {}).overall !== 'approved'; }
   function bulkItems() { return ((S.list && S.list.people) || []).filter(ready); }
   function waitingCount() { return ((S.list && S.list.people) || []).filter(function (p) { return p.wait && !p.own; }).length; }
-  function inApp(p) { return !!p.app && (p.app.open > 0 || p.app.off > 0 || p.app.lines.some(function (l) { return l.state === 'ok'; })); }
+  function inApp(p) { return !!p.app && (p.app.open > 0 || p.app.off > 0 || p.app.once > 0 || p.app.lines.some(function (l) { return l.state === 'ok'; })); }
   /** Beside a person: what is only in the app, with where it came from, and what is to be checked. */
   function appLines(p) {
     var A = p.app, h = '';
     if (!A) return '';
     var ok = A.lines.filter(function (l) { return l.state === 'ok'; }), odd = A.lines.filter(function (l) { return l.state !== 'ok'; });
-    if (inApp(p)) h += '<div class="mm-tot">' + '<div><span>בקופה</span><b>' + esc(hrs(p.hours)) + '</b></div><div><span>באפליקציה</span><b><bdi dir="ltr">' + esc(hrs(A.hours)) + '</bdi></b></div>' + (p.isGuide && p.dnd ? '<div><span>בחוגים</span><b>' + esc(hrs(num(p.dnd.hours) - num(A.off))) + '</b></div>' : '') + '</div>';
+    if (inApp(p)) h += '<div class="mm-tot">' + '<div><span>בקופה</span><b>' + esc(hrs(p.hours)) + '</b></div><div><span>באפליקציה</span><b><bdi dir="ltr">' + esc(hrs(A.hours)) + '</bdi></b></div>' + (p.isGuide && p.dnd ? '<div><span>בחוגים</span><b>' + esc(hrs(num(p.dnd.hours) - num(A.off) - num(A.once))) + '</b></div>' : '') + '</div>';
     ok.forEach(function (l) {
       h += '<div class="mm-own"><b>' + esc(dayName(l.date)) + '</b> ' + hoursOf(l) + '.' + (l.was ? ' בקופה: ' + hoursOf(l.was) + '. ההפרש: <b>' + signed(l.diff) + '</b>.' : ' לא רשום בקופה.') +
            '<br><span class="mm-from">' + (l.by === 'pick' ? 'מהשעון שבאפליקציה. מנהל החליט לפי האפליקציה.' : l.by === 'boss' ? (l.was ? 'העובד ביקש לתקן. מנהל אישר.' : 'העובד ביקש להוסיף. מנהל אישר.') : 'מהשעון שבאפליקציה' + (l.by ? ', עם תיקון של העובד' : '') + '. העובד אישר.') + (l.label ? '<br>' + esc(l.label) + '.' : '') + '</span></div>';
     });
     if (A.open) h += '<div class="mm-small">' + (A.open === 1 ? 'משמרת אחת מוכנה ומחכה' : A.open + ' משמרות מוכנות ומחכות') + ' לתשובה של העובד.</div>';
     odd.forEach(function (l) { h += '<div class="mm-small">לבדיקה, ' + esc(dayName(l.date)) + ': ' + esc(l.why) + '</div>'; });
-    A.log.forEach(function (g) { h += '<div class="mm-small">בחוגים, ' + esc(dayName(g.date)) + ', ' + esc(g.what) + ': ' + (g.fixed ? 'תוקן באפליקציה, ' + esc(hrs(g.hours)) + ' השעות שדווחו לא נספרות.' : g.dup ? 'נראה כפול, ' + esc(hrs(g.hours)) + ' שעות. ' : '') + esc(g.out || g.why) + '</div>'; });
+    A.log.forEach(function (g) { h += '<div class="mm-small">בחוגים, ' + esc(dayName(g.date)) + ', ' + esc(g.what) + ': ' + (g.fixed ? 'תוקן באפליקציה, ' + esc(hrs(g.hours)) + ' השעות שדווחו לא נספרות.' : g.dup ? 'נראה כפול, ' + esc(hrs(g.hours)) + ' שעות. ' : num(g.once) ? esc(hrs(g.hours)) + ' שעות, ' + onceSay(g) + '.' : '') + esc(g.out || g.why) + '</div>'; });
     return h;
   }
   /** What decides the hours (47): every line where the till and the app do not agree, by name, until a person decided it. Nobody's side is taken here. */
