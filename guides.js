@@ -221,7 +221,9 @@
    * drop the day without a word, so then it is not asked at all.
    */
   function due(w) { return (S.g.makeups || [])[w - 1] || ''; }
-  function dm(iso) { return iso.slice(8) + '.' + iso.slice(5, 7); }
+  function dm(iso) { return iso.slice(8) + '/' + iso.slice(5, 7); }
+  /** A date of the groups' server ("24.12") as the rest of the app writes it; its own value stays what goes back to the server. */
+  function escD(v) { return esc(str(v).replace(/^(\d{1,2})\.(\d{1,2})$/, '$1/$2')); }
   function dayIso(w) { var x = str(S.g.dates[w - 1]).split('.'); return x.length === 2 ? S.g.month.slice(0, 4) + '-' + x[1] + '-' + x[0] : ''; }
   /** The group meets on that weekday anyway: that is a session of its own, and the server refuses it as a make-up. */
   function ownDay(iso) { return !!iso && 'אבגדהוש'[new Date(iso + 'T12:00:00').getDay()] === S.g.day; }
@@ -235,7 +237,7 @@
   function recorded() { return +(S.g.lens || [])[S.g.week - 1] || 0; }
   function table() { return (S.g.late || ahead(S.g.week)) && !S.stale; }
   function ahead(w) { return S.g.ahead.indexOf(w) >= 0; }           // its date has not come: it can be called off, not reported as held
-  function label(w) { return S.g.name + ' · ' + (S.g.dates[w - 1] || 'מפגש ' + w); }
+  function label(w) { return S.g.name + ' · ' + str(S.g.dates[w - 1] || 'מפגש ' + w).replace(/^(\d{1,2})\.(\d{1,2})$/, '$1/$2'); }
   /** What is on its way already counts as the screen's own state: the next report starts from it. */
   function overlay(body) {
     var g = S.g, t = {};
@@ -577,10 +579,10 @@
     var today = own.filter(function (g) { return g.day === b.day; }), other = own.filter(function (g) { return g.day !== b.day; });
     var duty = S.alerts.filter(function (a) { return a.report; });
     if (duty.length) notes += '<div class="gd-card gd-duty" role="alert"><b class="gd-h">⏰ ' + (duty.length === 1 ? 'חסר דיווח של מפגש אחד' : 'חסרים דיווחים של ' + duty.length + ' מפגשים') + '</b><p>בלי דיווח לא נרשמות שעות. ההתראה יורדת אחרי שמדווחים.</p>' +
-      duty.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.report.group) + '</b> ' + esc(a.report.date) + (a.report.due ? '<br><span class="gd-dim">ההשלמה נקבעה ל-' + esc(a.report.due) + '</span>' : '') + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.report.gid + '.' + a.report.week) + '">לדווח</button></div>'; }).join('') + '</div>';
+      duty.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.report.group) + '</b> ' + escD(a.report.date) + (a.report.due ? '<br><span class="gd-dim">ההשלמה נקבעה ל-' + escD(a.report.due) + '</span>' : '') + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.report.gid + '.' + a.report.week) + '">לדווח</button></div>'; }).join('') + '</div>';
     var open = S.alerts.filter(function (a) { return a.makeup; });
     if (open.length) notes += '<div class="gd-card gd-duty"><b class="gd-h">📅 חסר תאריך להשלמה</b><p>המפגשים האלה בוטלו עם פיצוי בשעות. מתי ההשלמה?</p>' +
-      open.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.makeup.group) + '</b> ' + esc(a.makeup.date) + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.makeup.gid + '.' + a.makeup.week) + '">לכתוב תאריך</button></div>'; }).join('') + '</div>';
+      open.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.makeup.group) + '</b> ' + escD(a.makeup.date) + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.makeup.gid + '.' + a.makeup.week) + '">לכתוב תאריך</button></div>'; }).join('') + '</div>';
     main = cards('היום', today) + cards(today.length ? 'שאר הקבוצות שלי' : 'הקבוצות שלי', other);
     if (b.me.guide && !own.length) main += '<div class="gd-card"><p>אין קבוצות רשומות על שמך.</p></div>';
     if (b.me.all && !MGR) main += cards(own.length ? 'כל שאר הקבוצות' : 'כל הקבוצות', rest);
@@ -604,12 +606,12 @@
     if (S.gState === 'error') return h + failed(S.gErr, 'groupAgain');
     var g = S.g, d = S.d, w = g.week;
     h += '<div class="gd-card gd-head"><div><b class="gd-h">' + esc(g.name) + '</b><p class="gd-dim">' + esc(sub(g)) + '</p>' +
-      '<p>מפגש ' + w + (g.dates[w - 1] ? ' · ' + esc(g.dates[w - 1]) : '') + ' · ' + (mine().some(function (x) { return x.body.gid === g.gid && x.body.week === w; }) ? 'הדיווח עוד לא נשמר' : g.statuses[w - 1] ? 'דווח: ' + esc(g.statuses[w - 1]) : 'עוד לא דווח') + '</p>' +
+      '<p>מפגש ' + w + (g.dates[w - 1] ? ' · ' + escD(g.dates[w - 1]) : '') + ' · ' + (mine().some(function (x) { return x.body.gid === g.gid && x.body.week === w; }) ? 'הדיווח עוד לא נשמר' : g.statuses[w - 1] ? 'דווח: ' + esc(g.statuses[w - 1]) : 'עוד לא דווח') + '</p>' +
       (g.cover ? '<p class="gd-tagline">החלפה. השעות יירשמו על שמך.</p>' : '') + '</div>' +
       (g.code ? '<div class="gd-code"><span>קוד Companion להיום</span><b dir="ltr">' + esc(g.code) + '</b>' + (g.codeNote ? '<span>' + esc(g.codeNote) + '</span>' : '') + '</div>' : '') + '</div>';
-    if (S.stale) h += '<div class="gd-stuck" role="alert"><b>הסימונים של ' + esc(g.dates[w - 1] || 'מפגש ' + w) + ' עוד לא נשמרו</b><span>' +
+    if (S.stale) h += '<div class="gd-stuck" role="alert"><b>הסימונים של ' + escD(g.dates[w - 1] || 'מפגש ' + w) + ' עוד לא נשמרו</b><span>' +
       (S.newDate ? 'מאז היה מפגש חדש, ' + esc(S.newDate) + '. קודם מחליטים מה עושים עם הסימונים האלה.' : 'קודם מחליטים מה עושים איתם.') + '</span><div class="gd-row">' +
-      '<button type="button" class="gd-b2" data-a="save">לשמור ל-' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</button>' + two('staleDrop', '', 'לוותר על הסימונים', 'למחוק? עוד לחיצה') + '</div></div>';
+      '<button type="button" class="gd-b2" data-a="save">לשמור ל-' + escD(g.dates[w - 1] || 'מפגש ' + w) + '</button>' + two('staleDrop', '', 'לוותר על הסימונים', 'למחוק? עוד לחיצה') + '</div></div>';
     if (table() && !g.late) return h + '<div class="gd-card gd-note"><b>המפגש הזה עוד לא היה</b><p>מדווחים עליו אחרי שהוא מתקיים.</p></div>' + (g.grid ? gridHtml() : '');
     if (table()) return h + '<div class="gd-card gd-note"><b>' + esc(g.monthName) + ' עוד לא נסגר</b><p>' + (g.grid ? 'משלימים בטבלה את המפגשים של ' + esc(g.monthName) + ' שעוד לא דווחו.' : 'את המפגשים של ' + esc(g.monthName) + ' משלים המנחה של הקבוצה או מנהל החוגים.') +
       ' מפגש של ' + esc(g.realMonth) + ' מדווחים אחרי ש' + esc(g.monthName) + ' נסגר. מנהל סוגר אותו אחרי שכל הקבוצות דיווחו.</p></div>' + (g.guests && (g.act || g.guests.length) ? '<div class="gd-card">' + guestHtml(w) + '</div>' : '') + (g.grid && gridWeeks().length ? gridHtml() : '');
@@ -633,7 +635,7 @@
       if (statusNow() === STATUSES[1] && g.makeups) h += (due(w) && due(w) < today() && !d.makeup ? '<p class="gd-late">ההשלמה נקבעה ל-' + dm(due(w)) + ' ואין עליה דיווח. אם היא התקיימה, בוחרים "התקיים". אם היא נדחתה, כותבים תאריך חדש.</p>' : '') +
         '<label class="gd-one">מתי ההשלמה?<input type="date" data-f="makeup" min="' + esc(g.month) + '-01" value="' + esc(d.makeup || due(w)) + '"></label>' +
         (d.makeup || due(w) ? '' : '<p class="gd-dim">עוד אין תאריך? אפשר לשמור ולכתוב אותו אחר כך. תישאר התראה עד שיהיה תאריך.</p>') + '<button type="button" class="gd-b2" data-a="noMakeup">לא תהיה השלמה</button>';
-      if (canMove()) h += '<label class="gd-one">התקיים ביום אחר? באיזה תאריך<input type="date" data-f="held" min="' + esc(g.month) + '-01" max="' + today() + '" value="' + esc(d.held) + '"></label><p class="gd-dim">ריק = ביום הרגיל, ' + esc(g.dates[w - 1]) + '. השעות נרשמות ביום שבו המפגש התקיים.</p>';
+      if (canMove()) h += '<label class="gd-one">התקיים ביום אחר? באיזה תאריך<input type="date" data-f="held" min="' + esc(g.month) + '-01" max="' + today() + '" value="' + esc(d.held) + '"></label><p class="gd-dim">ריק = ביום הרגיל, ' + escD(g.dates[w - 1]) + '. השעות נרשמות ביום שבו המפגש התקיים.</p>';
       if (!g.mine && !g.cover && guideNames().length) h += '<label class="gd-one">מי העביר<select data-f="by">' + opt('', g.dm || 'המנחה של הקבוצה', d.by) +
         guideNames().filter(function (n) { return n !== g.dm; }).map(function (n) { return opt(n, n, d.by); }).join('') + '</select></label>';
       h += '<button type="button" class="gd-b1" data-a="save">סיימתי, לשמור</button>' + (dirtySession() ? '<p class="gd-dim">הסימונים עוד לא נשמרו.</p>' : '');
@@ -670,7 +672,7 @@
   function gridStatus(w) { return has(S.d.gst, w) ? S.d.gst[w] : S.g.statuses[w - 1] || ''; }
   function gridHtml() {
     var g = S.g, ws = gridWeeks();
-    var h = '<div><div class="gd-card gd-mon"><div class="gd-gw"><table class="gd-grid"><thead><tr><th scope="col">' + esc(g.monthName) + '</th>' + ws.map(function (w) { return '<th scope="col">' + esc(g.dates[w - 1] || w) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    var h = '<div><div class="gd-card gd-mon"><div class="gd-gw"><table class="gd-grid"><thead><tr><th scope="col">' + esc(g.monthName) + '</th>' + ws.map(function (w) { return '<th scope="col">' + escD(g.dates[w - 1] || w) + '</th>'; }).join('') + '</tr></thead><tbody>';
     g.players.forEach(function (p) {
       h += '<tr><th scope="row" translate="no">' + esc(p.name) + '</th>' + ws.map(function (w) {
         var on = !!tick(p, w);
@@ -679,9 +681,9 @@
     });
     h += '</tbody></table></div><div>' + ws.map(function (w) {
       var cur = gridStatus(w);
-      return '<div class="gd-gr"><label class="gd-gs"><span>' + esc(g.dates[w - 1] || 'מפגש ' + w) + '</span><select data-f="gst_' + w + '">' + opt('', 'לא דווח', cur) + STATUSES.filter(function (s) { return !ahead(w) || s !== STATUSES[0] || s === cur; }).map(function (s) { return opt(s, s, cur); }).join('') + '</select></label>' +
-        (cur === STATUSES[1] && g.makeups ? '<label class="gd-gs"><span>מתי ההשלמה?</span><input type="date" data-f="gmk_' + w + '" min="' + esc(g.month) + '-01" value="' + esc(S.d.gmk[w] || due(w)) + '" aria-label="מתי ההשלמה של ' + esc(g.dates[w - 1] || 'מפגש ' + w) + '"></label>' : '') +
-        (g.act && !ahead(w) && g.statuses[w - 1] ? '<button type="button" class="gd-b2" data-a="makeup" data-id="' + w + '">' + (g.statuses[w - 1] !== STATUSES[0] ? 'הייתה השלמה ל-' : 'לתקן את משך המפגש של ') + esc(g.dates[w - 1]) + '</button>' : '') + '</div>';
+      return '<div class="gd-gr"><label class="gd-gs"><span>' + escD(g.dates[w - 1] || 'מפגש ' + w) + '</span><select data-f="gst_' + w + '">' + opt('', 'לא דווח', cur) + STATUSES.filter(function (s) { return !ahead(w) || s !== STATUSES[0] || s === cur; }).map(function (s) { return opt(s, s, cur); }).join('') + '</select></label>' +
+        (cur === STATUSES[1] && g.makeups ? '<label class="gd-gs"><span>מתי ההשלמה?</span><input type="date" data-f="gmk_' + w + '" min="' + esc(g.month) + '-01" value="' + esc(S.d.gmk[w] || due(w)) + '" aria-label="מתי ההשלמה של ' + escD(g.dates[w - 1] || 'מפגש ' + w) + '"></label>' : '') +
+        (g.act && !ahead(w) && g.statuses[w - 1] ? '<button type="button" class="gd-b2" data-a="makeup" data-id="' + w + '">' + (g.statuses[w - 1] !== STATUSES[0] ? 'הייתה השלמה ל-' : 'לתקן את משך המפגש של ') + escD(g.dates[w - 1]) + '</button>' : '') + '</div>';
     }).join('');
     return h + '<button type="button" class="gd-b1" data-a="saveGrid">לשמור את התיקונים</button></div></div></div>';
   }

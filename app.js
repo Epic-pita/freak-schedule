@@ -692,6 +692,16 @@ function dayIsOver(text) {
   return d < today;
 }
 
+/** "24/12" of a swap with the name of its day: "חמישי 24/12". What holds a name already, or no date, stays as it is. */
+function swapDay(text) {
+  var s = String(text || ''), m = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/.exec(s.trim());
+  if (!m) return s;
+  var now = new Date(), d = new Date(m[3] ? +m[3] : now.getFullYear(), +m[2] - 1, +m[1]);
+  if (!m[3] && d - now > 180 * 864e5) d.setFullYear(d.getFullYear() - 1);
+  if (!m[3] && now - d > 180 * 864e5) d.setFullYear(d.getFullYear() + 1);
+  return ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'][d.getDay()] + ' ' + m[1] + '/' + m[2];
+}
+
 /* טעינת המשמרות */
 function loadMyShifts() {
   var container = document.getElementById('myShiftsContainer');
@@ -4575,7 +4585,7 @@ function mgrStaffPersonEl(sheet, p) {
         });
       }));
     }
-    s2.appendChild(mgrStaffBtn('btn btn-secondary mgr-staff-paste', '📋 הדבק קישור לתיקייה', 'paste:' + p.id, function () { mgrStaffPasteAsk(p); }));
+    s2.appendChild(mgrStaffBtn('btn btn-secondary mgr-staff-paste', '📋 להדביק קישור לתיקייה', 'paste:' + p.id, function () { mgrStaffPasteAsk(p); }));
   }
 
   // 🎲 the chugim
@@ -7178,7 +7188,7 @@ function loadOpenSwaps() {
         card.className = 'card';
         card.innerHTML = 
           '<div class="card-header">' +
-            '<span class="card-title">' + esc(sw.shiftDate) + ' · ' + esc(sw.shiftType) + '</span>' +
+            '<span class="card-title">' + esc(swapDay(sw.shiftDate)) + ' · ' + hoursWhole(esc(sw.shiftType)) + '</span>' +
             '<span class="card-tag">מאת: ' + esc(sw.requester) + '</span>' +
           '</div>' +
           '<div class="card-desc">סיבה: ' + esc(sw.notes || 'ללא פירוט') + '</div>';
@@ -7213,7 +7223,7 @@ function loadOpenSwaps() {
 function triggerTakeSwapConfirm(swapId, sw) {
   openAppModal(
     'לקחת את המשמרת?',
-    (sw ? sw.shiftDate + ' · ' + sw.shiftType + ', במקום ' + sw.requester + '.\n' : '') + 'אחרי האישור שלך מנהל צריך לאשר. כשהוא מאשר מקבלים ' + KARMA_BOOST + ' נקודות קארמה.',
+    (sw ? swapDay(sw.shiftDate) + ' · ' + sw.shiftType + ', במקום ' + sw.requester + '.\n' : '') + 'אחרי האישור שלך מנהל צריך לאשר. כשהוא מאשר מקבלים ' + KARMA_BOOST + ' נקודות קארמה.',
     false,
     'כן, לקחת',
     function() {

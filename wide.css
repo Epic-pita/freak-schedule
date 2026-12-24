@@ -274,7 +274,7 @@
   #weekBoardContainer > .day-group { margin: 0; padding: 0 8px 10px; border-inline-start: 1px solid var(--border); }
   #weekBoardContainer > .day-group:first-of-type { border-inline-start: 0; }
   #weekBoardContainer .day-head { flex-wrap: wrap; gap: 0 8px; margin: 0 -8px 8px; padding: 10px; font-size: 14.5px; color: var(--text); background: #0f172a; }
-  #weekBoardContainer .day-head .cnt { font-size: 13px; }
+  #weekBoardContainer .day-head .cnt { flex: 1 0 100%; font-size: 13px; }
   #weekBoardContainer .today { background: #14183a; }
   #weekBoardContainer .today .day-head { background: var(--sel); }
   #weekBoardContainer .today .cnt { color: #c7d2fe; }
@@ -298,13 +298,16 @@
   #skillsContainer > .day-box > .day-head { grid-column: 1 / -1; margin: 0; }
   #skillsContainer > .day-box > .card { display: flex; flex-direction: column; align-items: flex-start; margin: 0; padding: 14px 16px; }
   #skillsContainer .card > .row { width: 100%; }
+  #skillsContainer .card-tag { flex: 0 1 auto; white-space: normal; }
   #skillsContainer .card .card-desc { margin: 0 0 4px; font-size: 13.5px; line-height: 1.5; }
   #skillsContainer .card > .btn { margin-top: auto !important; }
 
   /* swaps: a card for a request, three in a row; nothing open: said in the middle */
   #openSwapsContainer:has(> .card:not(:has(> .empty-state))) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
   #openSwapsContainer > .card { margin: 0; }
-  .empty-state { padding: 40px 20px; line-height: 1.7; font-size: 15px; }
+  .empty-state { padding: 40px 20px; line-height: 1.7; font-size: 15px; text-align: center; }
+  .empty-state .btn { margin: 12px auto 0; }
+  .mm-open { width: fit-content; min-height: 44px; line-height: 26px; }
 
   /* constraints: the six days beside each other */
   #tabConstraints .field-group { margin-bottom: 12px; }

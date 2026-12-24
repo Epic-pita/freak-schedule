@@ -10,7 +10,11 @@
 summary .hq-q { margin-inline-start: 10px; }
 /* the "?" of the alerts: only while their list is open, in its line and not on the frame */
 #alrBox > .alr-q { display: none; }
-#alrBox:has(> .alr-fold[open]) > .alr-q { display: inline-flex; }
+/* the "?" of the alerts stands in the line "התראות של היום" when that is open, never on an alert */
+#alrBox:not(:empty) { display: grid; }
+#alrBox > .alr-fold, #alrBox > .alr-q { grid-row: 20; min-width: 0; }
+#alrBox > .alr-q { position: relative; inset: auto; justify-self: end; align-self: start; width: 34px; height: 34px; margin: 16px 0 0; margin-inline-end: 8px; }
+#alrBox:has(> .alr-fold[open]) > .alr-q { display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 1; }
 .hq-row { display: flex; justify-content: flex-end; margin-bottom: 6px; }
 .hq-ov { display: none; position: fixed; inset: 0; z-index: 1100; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch;
   padding-bottom: calc(24px + env(safe-area-inset-bottom)); }

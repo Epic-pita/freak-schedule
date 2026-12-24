@@ -69,10 +69,10 @@
   function monthYear(ym) { var m = /^(\d{4})-(\d{2})$/.exec(str(ym)); return m && MONTHS[+m[2] - 1] ? MONTHS[+m[2] - 1] + ' ' + m[1] : ''; }
   function day(v) {
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(v));
-    return m ? (+m[3]) + '.' + (+m[2]) + '.' + m[1] : str(v);
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : str(v);
   }
-  /** "31.12" out of "2026-12-31". */
-  function dm(v) { var m = /^\d{4}-(\d{2})-(\d{2})/.exec(str(v)); return m ? (+m[2]) + '.' + (+m[1]) : ''; }
+  /** "31/12" out of "2026-12-31": every date of the app is written so. */
+  function dm(v) { var m = /^\d{4}-(\d{2})-(\d{2})/.exec(str(v)); return m ? m[2] + '/' + m[1] : ''; }
   function other(x) { return (Array.isArray(x.months) ? x.months : []).filter(function (y) { return y !== x.month; })[0] || ''; }
   /** The link to the other open month, or nothing. */
   function swap(x, act) { var o = other(x); return o ? '<button type="button" class="mm-link" data-act="' + act + '" data-month="' + esc(o) + '">לעבור ל' + esc(monthName(o)) + '</button>' : ''; }

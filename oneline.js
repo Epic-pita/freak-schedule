@@ -24,6 +24,10 @@ var olnTeam = null, olnTeamState = '', olnTeamErr = '', olnTeamSeq = 0, olnTeamA
 
 function olnOn() { return !!KEY && !!AppState.currentUserId; }
 function olnStr(v) { return String(v == null ? '' : v); }
+/** The server's words with their dates as the rest of the app writes them: "יום ד׳ 23.12" is "יום ד׳ 23/12". Only a date after the name of a day, or at the end after a comma: hours are written with a point too. */
+function olnText(v) {
+  return olnStr(v).replace(/((?:יום [א-ו]['׳]|שבת) )(\d{1,2})\.(\d{1,2})(?!\d)/g, '$1$2/$3').replace(/, (\d{2})\.(0[1-9]|1[0-2])$/, ', $1/$2');
+}
 function olnList(v) { return Array.isArray(v) ? v : []; }
 function olnTab(id) { var t = document.getElementById(id); return !!t && t.style.display === 'block'; }
 /** Is the line on the screen now? */
@@ -88,7 +92,7 @@ function olnMissing() {
 function olnShows(kind) { return olnHere() && !!olnHeld() && olnMissing().some(function (m) { return m.kind === kind; }); }
 
 function olnBtn(what, text, i) {
-  return '<button type="button" class="oln-b" data-oln="' + what + '"' + (i === undefined ? '' : ' data-i="' + i + '"') + '><span>' + esc(text) + '</span><i aria-hidden="true">‹</i></button>';
+  return '<button type="button" class="oln-b" data-oln="' + what + '"' + (i === undefined ? '' : ' data-i="' + i + '"') + '><span>' + esc(olnText(text)) + '</span><i aria-hidden="true">‹</i></button>';
 }
 function olnRender() {
   var box = document.getElementById('oneLine'), h = '';
@@ -108,7 +112,7 @@ function olnRender() {
     if (wait) h += olnBtn('send', wait === 1 ? 'לחיצה אחת עוד לא נשלחה מהטלפון' : wait + ' לחיצות עוד לא נשלחו מהטלפון');
     if (data) {
       h += list.map(function (m, i) { return olnBtn('go', m.text, i); }).join('');
-      if (waits.length) h += '<div class="oln-s">מחכה למנהל: ' + esc(waits.join(', ')) + '</div>';
+      if (waits.length) h += '<div class="oln-s">מחכה למנהל: ' + esc(waits.map(olnText).join(', ')) + '</div>';
       if (unread.length) h += '<div class="oln-s bad">לא נבדק כרגע: ' + esc(unread.join(', ')) + '</div>';
       if (lost) h += '<div class="oln-s bad">' + (olnState === 'net' ? 'אין קליטה' : 'הבדיקה האחרונה לא הצליחה') + '. זה מה שהיה נכון ב־' + esc(hm) + '.</div>';
     }
@@ -181,16 +185,16 @@ function olnTeamLoad() {
     olnTeamRender();
   });
 }
-/** "היום 09:25", "אתמול 15:58", "21.12 19:20". */
+/** "היום 09:25", "אתמול 15:58", "21/12 19:20". */
 function olnWhen(seen, now) {
   var d = olnStr(seen).slice(0, 10), hm = olnStr(seen).slice(11, 16), today = olnStr(now).slice(0, 10);
   if (!d) return 'אין רישום כניסה';
   if (d === today) return 'כניסה אחרונה: היום ' + hm;
   if (Date.parse(today) - Date.parse(d) === 86400000) return 'כניסה אחרונה: אתמול ' + hm;
-  return 'כניסה אחרונה: ' + Number(d.slice(8)) + '.' + Number(d.slice(5, 7)) + ' ' + hm;
+  return 'כניסה אחרונה: ' + d.slice(8) + '/' + d.slice(5, 7) + ' ' + hm;
 }
 function olnTeamRow(p) {
-  var miss = olnList(p.missing), b = mgrEl('button', 'mgr-cand mgr-staff-row oln-p' + (miss.length ? ' warn' : '')), chip = function (cls, t) { return '<em class="mgr-staff-b ' + cls + '">' + esc(t) + '</em>'; };
+  var miss = olnList(p.missing), b = mgrEl('button', 'mgr-cand mgr-staff-row oln-p' + (miss.length ? ' warn' : '')), chip = function (cls, t) { return '<em class="mgr-staff-b ' + cls + '">' + esc(olnText(t)) + '</em>'; };
   b.type = 'button';
   b.innerHTML = '<div class="mgr-staff-rowh"><b>' + esc(p.name) + '</b>' + (olnTeam.seen ? '<span>' + esc(olnWhen(p.seen, olnTeam.now)) + '</span>' : '') + '</div><div class="mgr-staff-badges">' +
     miss.map(function (m) { return chip('no', m.short); }).join('') +

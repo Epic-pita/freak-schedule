@@ -36,7 +36,7 @@
     function wide() { return WIDE.matches; }
     function by(list, key, v) { return (list || []).filter(function (x) { return x[key] === v; })[0]; }
     function grp(gid) { return M.d && by(M.d.groups, 'gid', gid); }
-    function dm(iso) { return iso ? +iso.slice(8) + '.' + +iso.slice(5, 7) : ''; }
+    function dm(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
     function bare(d) { return str(d).replace(/\b0/g, ''); }                          // "06.12" → "6.12"
     function noon(iso) { var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2], 12); }
     function isoOf(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }

@@ -312,7 +312,6 @@ function alrBox() {
     '.alr-old1{padding:9px 0;border-top:1px solid var(--border)}.alr-fold .alr-s{color:var(--text-muted)}.alr-fold>.alr-s{padding:8px 0;border-top:1px solid var(--border)}' +
     '.alr-push{display:flex;align-items:center;min-height:48px;border-top:1px solid var(--border);color:var(--info)}' +
     '.alr-q{position:absolute;top:11px;inset-inline-end:20px;width:44px;height:44px;border-radius:50%;border:1px solid var(--border);background:var(--card-inner);color:var(--info);font-size:16px;font-weight:800;cursor:pointer}' +
-    '#alrBox>:first-child .alr-t,#alrBox>.alr-old:first-child{min-height:36px;padding-inline-end:46px}' +   // the "?" sits in the first box's corner
     '#alrBox :focus-visible{outline:3px solid var(--info);outline-offset:2px}';
   document.head.appendChild(st);
   box = document.createElement('div');

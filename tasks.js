@@ -551,7 +551,7 @@ function tskNextDay(iso) {
   var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1));
   return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
 }
-function tskFoldSet(name, open) { tskFold[name] = !!open; if (name === 'mgr' && open && !tskMgrData && tskMgrState !== 'loading') tskMgrLoad(); }
+function tskFoldSet(name, open) { if (tskMsg && !!tskFold[name] !== !!open && !tskMsg.ok) { tskMsg = null; var old = document.querySelector('#tskHead .tsk-msg'); if (old) old.remove(); } tskFold[name] = !!open; if (name === 'mgr' && open && !tskMgrData && tskMgrState !== 'loading') tskMgrLoad(); }
 
 /* ---- the share text (the person sends it; the system sends nothing) ---- */
 function tskShareText() {
@@ -1008,7 +1008,7 @@ function tskReportHtml() {
   else if (tskReportTap) h += '<div class="tsk-msg ok" role="status">' + tskReportWay() + '</div>';
   if (r.screen) h += '<div class="tsk-card-s">המסך: <b>' + esc(r.screen) + '</b></div>';
   if (tskList(rep.systems).length) {
-    h += '<label for="tskReportSys">על איזו מערכת?</label><select id="tskReportSys" onchange="tskDraftSet(\'report.system\', this.value)"><option value="">בחר/י מערכת…</option>';
+    h += '<label for="tskReportSys">על איזו מערכת?</label><select id="tskReportSys" onchange="tskDraftSet(\'report.system\', this.value)"><option value="">לבחור מערכת…</option>';
     tskList(rep.systems).forEach(function (s) {
       if (!/^[A-Za-z0-9-]{1,12}$/.test(tskStr(s.id))) return;
       h += '<option value="' + esc(s.id) + '"' + (r.system === s.id ? ' selected' : '') + '>' + esc(s.label) + '</option>';

@@ -17,7 +17,7 @@ div.mm-day::after { content: none; }
 .mm-mk { grid-column: 2 / -1; justify-self: start; font-style: normal; font-size: 13px; padding: 1px 10px; border-radius: 12px; border: 1px solid var(--border); color: var(--info); }
 .mm-mk.warn { color: var(--warning); border-color: #78350f; }
 /* the open shift and its form are one panel */
-.mm-day.on, .mm-fix { width: calc(100% + 16px); margin-inline: -8px; background: var(--card-inner); scroll-margin: 72px 0 80px; }
+.mm-day.on, .mm-fix { width: 100%; margin-inline: 0; background: var(--card-inner); scroll-margin: 72px 0 80px; }
 .mm-day.on { padding-inline: 8px 30px; border-bottom: 0; border-radius: 10px 10px 0 0; }
 .mm-day.on::after { left: 12px; }
 .mm-fix { padding: 1px 8px 14px; margin-bottom: 8px; border-radius: 0 0 10px 10px; }
