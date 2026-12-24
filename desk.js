@@ -9,7 +9,7 @@
  */
 (function () {
   'use strict';
-  var WIDE = window.matchMedia('(min-width: 1000px)');
+  var WIDE = window.matchMedia('(min-width: 880px)');
   var DECOR = /^\s*(?![▶⏹⏸⚠⏳⌛🟢🟡🔴⚪🔵✔❌🔁🚫🛑])\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*|^\s*[＋➕]\s*/u;
   var TAIL = /\s*(?![▶⏹⏸⚠⏳⌛🟢🟡🔴⚪🔵✔❌🔁🚫🛑])\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*$/u;
   var HOSTS = 'button, a.btn, summary, .mgr-sheet-h b, h2, h3, h4, label, .card > b:first-child, .mgr-sub, .mgr-rowh > b, .mgr-pill, .mgr-legend, .mm-rh, .gd-card > b, .clock-h, .clock-h > b, .tsk-h, .tsk-sec-h, .trn-h, .hq-body b, .trn-row-t, #userHeaderPill, #mainScreen .container > p:last-child > a';

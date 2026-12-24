@@ -1,6 +1,6 @@
 /* The computer view (24/12/2026, GOL-26): the same app on a wide screen. Loaded last. Every rule sits inside the one block below, so a phone gets nothing from this file.
    The menu stands at the side, and everything of a screen sits between the same two edge lines: --edge, inside a column of up to 1400 px in the space that is left. */
-@media (min-width: 1000px) {
+@media (min-width: 880px) {
   :root { --menu: 208px; --top: 64px; --edge: 24px; --wide: 1760px; }
   body { padding-bottom: 24px; }
   body > header { height: var(--top); padding: 0 var(--edge); }
@@ -84,13 +84,13 @@
   .nav-item:focus-visible, .mgr-grid :focus-visible { outline-offset: -3px; }
 }
 /* a narrow computer window: the alerts one under the other, and the days in two columns instead of three */
-@media (min-width: 1000px) and (max-width: 1199.9px) {
+@media (min-width: 880px) and (max-width: 1199.9px) {
   #mainScreen > #oneLine:not(:empty), #mainScreen > #alrBox:not(:empty) { grid-template-columns: minmax(0, 1fr); }
   #myShiftsContainer:has(> .day-group) { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- the example screen, "ניהול" (24/12/2026, APP-67). What is general here serves every screen; what is only this tab's starts with #tabManager ---- */
-@media (min-width: 1000px) {
+@media (min-width: 880px) {
   :root { --sel: #312e81; --sel-line: #6366f1; --gap: 16px; }
 
   /* the menu: the settings, the way out and the guides stand at its foot, not under every screen */
@@ -239,7 +239,7 @@
 }
 
 /* ---- the other screens, by the example ---- */
-@media (min-width: 1000px) {
+@media (min-width: 880px) {
   .scr-wide { display: flex; }
   .scr-h { margin-bottom: 12px; }
   .scr-2 h3 { font-size: 17px; }
@@ -335,14 +335,14 @@
   .tsk-card > .tsk-acts .btn { min-height: 40px; min-width: 88px; padding: 4px 12px; font-size: 14px; }
   .tsk-sec-h { margin: 8px 0; font-size: 16px; }
 }
-@media (min-width: 1000px) and (max-width: 1299.9px) {
+@media (min-width: 880px) and (max-width: 1299.9px) {
   #skillsContainer:has(> .day-box) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #skillsContainer > .day-box:has(> .card:nth-child(4):last-child) { grid-column: 1 / -1; }
   .tsk-card > .tsk-card-t { flex-basis: 100%; }
 }
 
 /* ---- pop-ups on a computer: buttons of a natural width, in one row ---- */
-@media (min-width: 1000px) {
+@media (min-width: 880px) {
   .mgr-sheet .btn:not(.mgr-cand) { width: auto; min-width: 88px; }
   .mgr-sheet .mgr-acts { flex-wrap: wrap; }
   .mgr-sheet .mgr-acts .btn { flex: 0 1 auto; }
@@ -368,7 +368,7 @@
   .mgr-cell.off:not(.closed) { opacity: 1; }
 }
 
-@media (min-width: 1000px) {
+@media (min-width: 880px) {
   .foot-links a { min-height: 0; }
   .mgr-clk-row:has(.mgr-tin) .mgr-day-times { max-width: 260px; }
   .mm-rdy:has(> .mm-own) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px var(--gap); }
@@ -378,4 +378,35 @@
   .dk-on > .tsk-day { grid-column: auto !important; margin: 0; }
   .dk-on > .btn-action { justify-self: start; }
   #trnRoot .dk-on > :is(select, label), #trnRoot .trn-confirm { max-width: 760px; }
+}
+
+/* ---- a narrow computer window (929 px on his screen): the menu is a narrow strip with the word under its sign, so the screen itself keeps its room ---- */
+@media (min-width: 880px) and (max-width: 1199.9px) {
+  :root { --menu: 92px; --edge: 16px; }
+  .nav-tabs { padding: 8px 6px 150px; gap: 2px; }
+  .nav-item { position: relative; min-height: 56px; padding: 6px 2px; font-size: 12px; line-height: 1.2; text-align: center; }
+  .nav-item > span:not(.badge) { flex-direction: column; justify-content: center; gap: 4px; width: 100%; }
+  .nav-item .badge { position: absolute; top: 4px; right: 12px; margin: 0; }
+  #mainScreen .container > :is(#btnSettings, #btnLogout), #mainScreen .container > p:last-child { right: 4px; width: 83px; }
+  #mainScreen .container > .btn { padding: 2px; justify-content: center; font-size: 12px; line-height: 1.2; text-align: center; }
+  #mainScreen .container > #btnSettings { bottom: 108px; }
+  #mainScreen .container > #btnLogout { bottom: 62px; }
+  #mainScreen .container > p:last-child { padding: 6px 2px; font-size: 11.5px !important; white-space: normal; text-align: center !important; line-height: 1.7; }
+  .dk-tabs { gap: 6px; }
+  .dk-tabs button { padding: 4px; font-size: 13.5px; }
+  .mgr-rowh { width: 112px; padding-inline: 10px 6px !important; }
+  .mgr-dayh small { display: block; margin: 0; }
+  .mgr-cell { padding: 6px !important; }
+  #tabManager.dk :is(.mgr-pub-acts, .mgr-tools) .btn { padding: 4px 6px; font-size: 13.5px; line-height: 1.25; }
+  #tabManager.dk .mgr-pub-acts, #tabManager.dk .mgr-tools { grid-column: 1 / -1; }
+  #tabManager.dk > #mgrStrip:has(> .mgr-pub-acts) ~ #mgrAssign > .mgr-tools { margin-top: -8px; }
+  #mgrStaff { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #openSwapsContainer:has(> .card:not(:has(> .empty-state))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dk-on:has(> .tsk-day)::details-content { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mgr-bs-body:has(> .mgr-bs-day) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .status-pill { padding: 4px; font-size: 12.5px; }
+}
+@media (min-width: 880px) and (max-width: 1049.9px) {
+  #tskMine, #tskUse, details.mgr-fold[open]:has(> .tsk-card)::details-content { grid-template-columns: minmax(0, 1fr) !important; }
+  .tsk-card > .tsk-card-t { flex-basis: 200px; }
 }
