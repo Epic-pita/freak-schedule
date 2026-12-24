@@ -307,6 +307,7 @@
   #openSwapsContainer > .card { margin: 0; }
   .empty-state { padding: 40px 20px; line-height: 1.7; font-size: 15px; text-align: center; }
   .empty-state .btn { margin: 12px auto 0; }
+  .mm-acts.mm-saving { min-height: 44px; }
   .mm-open { width: fit-content; min-height: 44px; line-height: 26px; }
 
   /* constraints: the six days beside each other */

@@ -598,6 +598,11 @@ function doLogout(sure) {
       'ומחכה לך עד שמתחברים שוב מהטלפון הזה.', false, 'להתנתק בכל זאת', function () { doLogout(true); });
     return;
   }
+  // 25/12: answers about hours that are on their way (mymonth.js): a few seconds, they are kept nowhere on the phone
+  if (sure !== true && window.FreakMyMonth && window.FreakMyMonth.waiting && window.FreakMyMonth.waiting()) {
+    openAppModal('⏳ אישור שעות שעוד נשמר', 'יש אישור של שעות שעוד לא נשמר. מחכים כמה שניות עד שכתוב "נשמר" ואז מתנתקים.', false, 'להתנתק בכל זאת', function () { doLogout(true); });
+    return;
+  }
   if (window.FreakGuides) window.FreakGuides.reset();
   if (window.FreakMyMonth) window.FreakMyMonth.reset();
   var navGuidesOut = document.getElementById('navGuides');

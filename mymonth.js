@@ -32,13 +32,16 @@
  * - The order is the server's (MNY-29, MNY-30): the worker, then for a guide the manager of the activities, then the last approver. people[].wait is
  *   the reason a row waits; such a row has no buttons and the button for many people does not take it.
  * - A note that was typed and could not be saved is shown again with the reason; it never disappears without a word.
- * - One press = one tap id. A retry after no answer sends the SAME tap id, so the server writes one row. Nothing is queued: an approval is
- *   given on what the person sees now.
+ * - One press = one tap id. A retry after no answer sends the SAME tap id, so the server writes one row.
+ * - Presses are gathered (APP-72): a press marks its own line at once ("נשמר…") and the next line can be pressed at once. What was pressed while a request is
+ *   on its way goes in the next one, a few lines together, each with the print of what the person saw when they pressed. "✓ נשמר" is written only after the
+ *   server said so. A line that was not saved gets its buttons back with the reason. The whole card or list is read again once, when the presses stopped. The
+ *   lines do not move meanwhile, so a finger never meets another line. All of it is in memory only: what waits is dropped with a sign-out (waiting() says so).
  */
 (function (root) {
   'use strict';
   var MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
-  var NOTE_MIN = 2, NOTE_MAX = 300, WRITE_MS = 45000;
+  var NOTE_MIN = 2, NOTE_MAX = 300, WRITE_MS = 45000, REST_MS = 1500;     // REST_MS: how long after the last press the whole card is read again
   var T = {
     LOADING: 'טוען…',
     NET: 'אין חיבור. לנסות שוב.',
@@ -53,10 +56,11 @@
   function fresh() {
     return {
       tag: null, month: '', lmonth: '', mine: null, mineState: '', days: false, note: '', noting: false, busy: false, msg: null, last: null, fix: null, fixMsg: '', fixTap: null, rdyTap: null, logAll: false,
-      queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null, qAll: null,
+      hold: {}, turn: 0, rdyGo: false,          // hold: line -> {v, st: 'wait' | 'sent' | 'ok', print, from}; turn grows with every press and every answer: a read that began before it is old
+      queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null, qAll: null, qHold: {}, qGo: false, qSaid: null,
       docs: null, docsState: '', docsAsked: false,
       year: null, yearState: '', yearAt: 0,
-      list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false
+      list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false, mHold: {}, mTurn: 0, mGo: false
     };
   }
 
@@ -136,6 +140,14 @@
     if (els.card) drawCard();
   }
   function dead(r) { return !r || r.gone; }
+  /* the presses that are gathered: one little table for each of the three lists */
+  function keys(h, st) { return Object.keys(h).filter(function (k) { return st ? h[k].st === st : h[k].st !== 'ok'; }); }
+  /** Not saved: those lines get their buttons back. */
+  function drop(h) { keys(h).forEach(function (k) { delete h[k]; }); }
+  function heldHtml(x, id) { return '<div class="mm-acts mm-saving' + (x.st === 'ok' ? ' ok' : '') + '" data-id="' + esc(id) + '" role="status">' + (x.st === 'ok' ? '✓ נשמר' : 'נשמר…') + '</div>'; }
+  function later(f) { var my = gen, g = function () { if (my === gen) f(); }; if (typeof root.setTimeout === 'function') root.setTimeout(g, REST_MS); else g(); }
+  /** How many answers did not reach the server yet: a sign-out waits for them (app.js). */
+  function waiting() { return keys(S.hold).length + keys(S.mHold).length + keys(S.qHold).length; }
 
   /* ---------- screen 1: the hours card ---------- */
   /** "יום ג' 22.12" */
@@ -236,15 +248,18 @@
   }
   /** The panel under a line whose hours are not right: the right hours go to the manager as a correction; or the shift is not to be counted at all. */
   function readyPanel(l) {
+    if (S.hold[l.id]) return '';
     var d = S.busy ? ' disabled' : '', no = l.kind === 'change' ? 'השעות בקופה נכונות' : 'לא עבדתי במשמרת הזאת';
     if (l.state === 'no') return '<div class="mm-fix"><div class="mm-acts"><button type="button" class="btn" data-act="rdyOk" data-id="' + esc(l.id) + '"' + d + '>בעצם זה נכון</button></div></div>';
     return (l.state === 'check' ? '' : '<div class="mm-fix mm-fix0"><button type="button" class="btn btn-secondary mm-full" data-act="rdyNo" data-id="' + esc(l.id) + '"' + d + '>' + no + '</button><div class="mm-small">או לכתוב את השעות הנכונות:</div></div>') + fixForm(null);
   }
   function openId(id) { return !!S.fix && S.fix.key === 'rdy' && S.fix.id === id; }
+  /** In the block of what waits for the worker: also a line that was answered a moment ago, in its place, until the card is read again. */
+  function inBlock(l) { var x = S.hold[l.id]; return x ? x.from === 'ready' : l.state === 'ready'; }
   function readyBlock() {
-    var L = readyLines('ready'), d = S.busy ? ' disabled' : '', h = '';
+    var L = rdy().lines.filter(inBlock), d = S.busy ? ' disabled' : '', h = '', n = L.filter(function (l) { return !S.hold[l.id]; }).length;
     if (!L.length) return '';
-    h = '<div class="mm-rdy"><div class="mm-rh">מוכן, מחכה לאישור שלך' + (L.length > 1 ? ' (' + L.length + ')' : '') + '</div><div class="mm-small">הוכן מהשעון שבאפליקציה.</div>';
+    h = '<div class="mm-rdy"><div class="mm-rh">' + (n ? 'מוכן, מחכה לאישור שלך' + (n > 1 ? ' (' + n + ')' : '') : 'ענית על הכול') + '</div><div class="mm-small">הוכן מהשעון שבאפליקציה.</div>';
     L.forEach(function (l) {
       var on = openId(l.id);
       h += '<div class="mm-rl"><div class="mm-rt"><b>' + esc(dayName(l.date)) + '</b>' + (l.label ? '<span>' + esc(l.label) + '</span>' : '') + '</div>';
@@ -252,15 +267,15 @@
       if (l.by) h += '<div class="mm-small">' + BY[l.by] + (l.since ? ' מחכה למנהל מאז ' + when(l.since) + '.' : '') + '</div>';
       if (l.old) h += '<div class="mm-small">השעות השתנו אחרי שענית.</div>';
       if (l.no) h += '<div class="mm-small">התיקון שביקשת לא נכנס. המנהל כתב: ' + esc(l.no) + '</div>';
-      h += on ? readyPanel(l) : '<div class="mm-acts"><button type="button" class="btn" data-act="rdyOk" data-id="' + esc(l.id) + '"' + d + '>נכון</button><button type="button" class="btn btn-secondary" data-act="rdyFix" data-id="' + esc(l.id) + '"' + d + '>לא נכון</button></div>';
+      h += S.hold[l.id] ? heldHtml(S.hold[l.id], l.id) : on ? readyPanel(l) : '<div class="mm-acts"><button type="button" class="btn" data-act="rdyOk" data-id="' + esc(l.id) + '"' + d + '>נכון</button><button type="button" class="btn btn-secondary" data-act="rdyFix" data-id="' + esc(l.id) + '"' + d + '>לא נכון</button></div>';
       h += '</div>';
     });
-    if (L.length > 1 && !S.fix) h += '<button type="button" class="btn mm-full" data-act="rdyAll"' + d + '>' + (S.busy ? 'נשמר…' : 'הכול נכון, לאשר ' + L.length + ' משמרות') + '</button>';
+    if (n > 1 && !S.fix) h += '<button type="button" class="btn mm-full" data-act="rdyAll"' + d + '>הכול נכון, לאשר ' + n + ' משמרות</button>';
     return h + '</div>';
   }
   /** What the worker already answered, each with a way back. */
   function answered() {
-    var L = rdy().lines.filter(function (l) { return l.state === 'ok' || l.state === 'no' || l.state === 'till'; }), F = fixes().filter(function (f) { return f.state === 'app'; }), h = '';
+    var L = rdy().lines.filter(function (l) { return (l.state === 'ok' || l.state === 'no' || l.state === 'till') && !(S.hold[l.id] && S.hold[l.id].from === 'ready'); }), F = fixes().filter(function (f) { return f.state === 'app'; }), h = '';
     if (!L.length && !F.length) return '';
     h = '<div class="mm-sub">באפליקציה</div><div class="mm-days">';
     F.forEach(function (f) {      // approved by a manager: it ends here and is not typed in Caspit. Of a shift that the till holds only the difference counts
@@ -273,7 +288,7 @@
         return;
       }
       h += '<button type="button" class="mm-day' + (on ? ' on' : '') + '" data-act="rdyFix" data-id="' + esc(l.id) + '" aria-expanded="' + on + '"><span class="mm-d">' + esc(dayName(l.date)) + '</span><span class="mm-t">' + range(l.tin, l.tout) + '</span><b>' + (l.state !== 'ok' ? '' : l.was ? signed(num(l.hours) - num(l.was.hours)) : esc(hrs(l.hours))) + '</b>' +
-           '<i class="mm-mk ' + (l.state === 'ok' ? 'ok">' + (l.asked ? 'ביקשת ומנהל אישר' : 'אישרת') : '">לא נספרת') + '</i>' + (l.state === 'ok' && l.was ? '<i class="mm-mk">בקופה ' + range(l.was.tin, l.was.tout) + '</i>' : '') + '</button>' + (on ? readyPanel(l) : '');
+           (S.hold[l.id] ? '<i class="mm-mk">' + (S.hold[l.id].st === 'ok' ? '✓ נשמר' : 'נשמר…') + '</i>' : '') + '<i class="mm-mk ' + (l.state === 'ok' ? 'ok">' + (l.asked ? 'ביקשת ומנהל אישר' : 'אישרת') : '">לא נספרת') + '</i>' + (l.state === 'ok' && l.was ? '<i class="mm-mk">בקופה ' + range(l.was.tin, l.was.tout) + '</i>' : '') + '</button>' + (on ? readyPanel(l) : '');
     });
     return h + '</div>';
   }
@@ -305,26 +320,65 @@
   }
   function readyFix(id) {
     var l = lineOf(id), g = !l && /^log\d+$/.test(id) ? (rdy().log || [])[+id.slice(3)] : null, was = l && l.was;
-    if (S.busy || (!l && !(g && g.fix))) return;
+    if (S.busy || S.hold[id] || (!l && !(g && g.fix))) return;
     if (openId(id)) { fixClose(); drawCard(); return; }
     S.fix = { key: 'rdy', id: id, log: !!g, was: was || null, date: was ? was.date : (l || g).date, tin: pad(l ? l.tin : g.fix.tin), tout: pad(l ? l.tout : g.fix.tout), note: '' };
     S.fixMsg = ''; S.fixTap = null; S.noting = false; S.month = str(S.mine.month); say(true, ''); drawCard();
   }
   /** What happened is said above the lines, where the person looks. */
   function sayTop(ok, text) { say(ok, text); S.msg.top = true; drawCard(); var el = els.card.querySelector && els.card.querySelector('.mm-msg'); if (el) el.scrollIntoView({ block: 'nearest' }); }
-  /** One answer on one line or on all that are ready. The same press again after no answer sends the same tap. */
+  /** One answer on one line or on all that are ready: each line is marked at once and the next one can be pressed. */
   function readySay(lines, verdict) {
+    lines = lines.filter(function (l) { return !S.hold[l.id]; });
     if (S.busy || !lines.length) return;
-    var items = lines.map(function (l) { return { id: l.id, print: l.print }; }), key = verdict + JSON.stringify(items);
+    lines.forEach(function (l) { S.hold[l.id] = { v: verdict, st: 'wait', print: l.print, from: l.state }; });
+    S.turn++; S.month = str(S.mine.month); fixClose(); say(true, ''); drawCard();
+    readySend();
+  }
+  /** What waits goes together, the lines of one answer in one request. The same lines again after no answer send the same tap. */
+  function readySend() {
+    if (S.rdyGo) return;
+    var ids = keys(S.hold, 'wait'), v = ids.length && S.hold[ids[0]].v;
+    if (!ids.length) { readyRest(); return; }
+    ids = ids.filter(function (id) { return S.hold[id].v === v; });
+    var items = ids.map(function (id) { return { id: id, print: S.hold[id].print }; }), key = v + JSON.stringify(items);
     if (!S.rdyTap || S.rdyTap.key !== key) S.rdyTap = { key: key, tap: tapId() };
-    S.month = str(S.mine.month); S.busy = true; fixClose(); say(true, ''); drawCard();
-    ask('hoursReadySay', { month: S.mine.month, verdict: verdict, items: items, tap: S.rdyTap.tap }, true).then(function (r) {
+    ids.forEach(function (id) { S.hold[id].st = 'sent'; });
+    S.rdyGo = true;
+    ask('hoursReadySay', { month: S.mine.month, verdict: v, items: items, tap: S.rdyTap.tap }, true).then(function (r) {
       if (dead(r)) return;
-      S.busy = false;
-      if (r.success) { S.rdyTap = null; S.mine.ready = r.ready; sayTop(true, 'נשמר.'); loadMine(true); return; }
-      if (r.code === 'CHANGED') { S.rdyTap = null; S.mine.ready = r.ready; sayTop(false, 'הרישומים השתנו בזמן שהדף היה פתוח. אלה השעות של עכשיו. צריך לבדוק שוב.'); }
-      else sayTop(false, r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב, התשובה לא תירשם פעמיים.' : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה נסגר. לפנות למנהל.' : r.code === 'NONE' ? 'השעות לא זמינות כרגע. לנסות שוב מאוחר יותר.' : T.FAIL);
+      S.rdyGo = false; S.turn++;
+      if (r.success) {
+        S.rdyTap = null; S.mine.ready = r.ready;
+        ids.forEach(function (id) { S.hold[id].st = 'ok'; });
+        if (S.fix || S.noting) savedMarks(); else drawCard();      // a person who is typing keeps the field
+        readySend(); return;
+      }
+      if (r.code === 'CHANGED') {
+        // nothing of this request was written. A line that is as it was when it was pressed goes once more; one that changed comes back to be looked at
+        S.rdyTap = null; S.mine.ready = r.ready;
+        ids.forEach(function (id) {
+          var l = lineOf(id), x = S.hold[id];
+          if (l && l.print === x.print && !l.boss && ids.length > 1 && !x.again) { x.st = 'wait'; x.again = true; } else delete S.hold[id];
+        });
+        sayTop(false, 'הרישומים השתנו בזמן שהדף היה פתוח. אלה השעות של עכשיו. צריך לבדוק שוב.');
+        readySend(); return;
+      }
+      drop(S.hold);         // also what waited behind it: it was not sent
+      sayTop(false, r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב, התשובה לא תירשם פעמיים.' : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה נסגר. לפנות למנהל.' : r.code === 'NONE' ? 'השעות לא זמינות כרגע. לנסות שוב מאוחר יותר.' : T.FAIL);
+      readyRest();
     });
+  }
+  /** Nothing waits: when the presses stopped, the whole card is read again, once. */
+  function readyRest() {
+    if (!Object.keys(S.hold).length) return;
+    var t = S.turn;
+    later(function () { if (t === S.turn && !keys(S.hold).length) loadMine(true); });
+  }
+  /** The marks on the lines without drawing the card. */
+  function savedMarks() {
+    if (!els.card.querySelectorAll) return;
+    [].forEach.call(els.card.querySelectorAll('.mm-saving[data-id]'), function (el) { var x = S.hold[el.getAttribute('data-id')]; if (x && x.st === 'ok') { el.textContent = '✓ נשמר'; el.classList.add('ok'); } });
   }
   function addShift() {
     return S.fix && S.fix.key === 'add' ? '<div class="mm-day on"><b>משמרת שחסרה</b></div>' + fixForm(null) : '<button type="button" class="mm-link" data-act="fixAdd">חסרה כאן משמרת</button>';
@@ -343,11 +397,11 @@
     if (!m || !m.open) return '';
     var mn = monthName(m.month);
     if (m.none) {
-      if (m.why === 'nothing' && (m.ready || fixes().length)) return '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div><div class="mm-line">' + esc(noHours(mn, m.why, m.running === false)) + '</div>' + msgLine(true) + checks() + daysList(false) + answered() + msgLine() + (S.busy ? '' : swap(m, 'month')) + '</div>';
+      if (m.why === 'nothing' && (m.ready || fixes().length)) return '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div><div class="mm-line">' + esc(noHours(mn, m.why, m.running === false)) + '</div>' + msgLine(true) + checks() + daysList(false) + answered() + msgLine() + (S.busy || keys(S.hold).length ? '' : swap(m, 'month')) + '</div>';
       if (m.why === 'nothing') return other(m) ? '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + '</div><div class="mm-line">' + esc(noHours(mn, m.why, m.running === false)) + '</div>' + swap(m, 'month') + '</div>' : '';
       return '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div><div class="mm-msg no">' + esc(noHours(mn, m.why)) + (m.why === 'month' ? ' אם יש בהן טעות, אפשר לכתוב למנהל.' : '') + '</div>' + msgLine() + swap(m, 'month') + '</div>';
     }
-    var sh = m.shown || {}, st = m.state || {}, self = st.self || {}, mine = self.v && !self.old ? self.v : '', done = st.overall === 'approved', dis = S.busy ? ' disabled' : '';
+    var sh = m.shown || {}, st = m.state || {}, self = st.self || {}, mine = self.v && !self.old ? self.v : '', done = st.overall === 'approved', dis = S.busy || keys(S.hold).length ? ' disabled' : '';
     h = '<div class="card mm-card"><div class="mm-h"><b>אישור שעות: ' + esc(mn) + '</b>' + helpBtn('hoursok') + reload('hours') + '</div>';
     var rich = !!m.ready;
     if (rich) h += totals(sh);
@@ -384,7 +438,7 @@
            '<button type="button" class="btn btn-secondary" data-act="cancelNo"' + dis + '>ביטול</button></div>';
     } else {
       h += (done || mine === 'ok' || fixing() || rdy().open ? '' : '<div class="mm-acts"><button type="button" class="btn" data-act="sayOk"' + dis + '>השעות נכונות</button></div>') +
-           '<button type="button" class="mm-link" data-act="openNo"' + dis + '>משהו אחר לא נכון</button>' + (S.busy ? '' : swap(m, 'month'));
+           '<button type="button" class="mm-link" data-act="openNo"' + dis + '>משהו אחר לא נכון</button>' + (S.busy || keys(S.hold).length ? '' : swap(m, 'month'));
     }
     return h + msgLine() + '</div></div>';
   }
@@ -421,8 +475,11 @@
   /* ---------- screen 1: reading and answering ---------- */
   function loadMine(quiet) {
     if (!quiet) { S.mineState = 'load'; drawCard(); if (!S.mine) drawQueue(); }
+    var t = S.turn;
     return ask('hoursOkMine', S.month ? { month: S.month } : {}).then(function (r) {
       if (dead(r)) return null;
+      if (quiet && S.mine && t !== S.turn) return r;       // answers were pressed or saved since this read began: a newer read follows
+      if (r.success && t === S.turn && !keys(S.hold).length && Object.keys(S.hold).length) { S.hold = {}; if (!S.msg) { say(true, 'נשמר.'); S.msg.top = true; } }
       if (r.lost) { if (!S.mine || !quiet) S.mineState = 'net'; }
       else if (!r.success) S.mineState = 'refused';
       else if ((S.noting || S.busy || S.fix) && S.mine && (r.month !== S.mine.month || !r.open || !r.shown)) S.mineState = 'ok';   // a person who is writing stays on the month the words are about
@@ -460,7 +517,7 @@
     say(false, T.FAIL);
   }
   function press(verdict) {
-    if (S.busy || !S.mine || !S.mine.shown) return;
+    if (S.busy || keys(S.hold).length || !S.mine || !S.mine.shown) return;
     var note = verdict === 'no' ? S.note.replace(/^\s+|\s+$/g, '') : '';
     if (verdict === 'no' && note.length < NOTE_MIN) { say(false, 'צריך לכתוב מה לא נכון.'); drawCard(); return; }
     var print = str(S.mine.shown.print);
@@ -540,9 +597,9 @@
     var Q = S.queue, h = '';
     if (!Q && queueLoading()) return '<div class="card mm-card"><div class="mm-h"><b>תיקוני שעות</b></div><div class="mm-line" role="status">בודקים אם יש בקשות…</div></div>';
     if (!Q) return S.queueState === 'net' ? '<div class="card mm-card"><div class="mm-h"><b>תיקוני שעות</b></div><div class="mm-msg no">' + T.NET + '</div><button type="button" class="btn btn-secondary btn-sm" data-act="qReload">לנסות שוב</button></div>' : '';
-    var ask = Q.items.filter(function (f) { return f.state === 'open'; }), general = S.qMsg[''];
+    var ask = Q.items.filter(function (f) { return f.state === 'open'; }), general = S.qMsg[''], left = ask.filter(function (f) { return !S.qHold[f.fix]; }).length;
     if (!ask.length && !general) return '';
-    h = '<div class="card mm-card"><div class="mm-h"><b>תיקוני שעות' + (ask.length ? ' (' + ask.length + ')' : '') + '</b><button type="button" class="mm-reload" data-act="qReload" aria-label="רענון">↻</button></div>';
+    h = '<div class="card mm-card"><div class="mm-h"><b>תיקוני שעות' + (left ? ' (' + left + ')' : '') + '</b><button type="button" class="mm-reload" data-act="qReload" aria-label="רענון">↻</button></div>';
     if (general) h += '<div class="mm-msg ' + (general.ok ? 'ok' : 'no') + '" role="status">' + esc(general.text) + '</div>' + (general.left && general.left.length ? '<div class="mm-msg no">לא אושרו:' + general.left.map(function (t) { return '<br>' + esc(t); }).join('') + '</div>' : '');
     ask.forEach(function (f) {
       var e = esc(f.fix), d = S.qBusy ? ' disabled' : '';
@@ -551,12 +608,13 @@
       (Array.isArray(f.held) ? f.held : []).forEach(function (t) { h += '<div class="mm-small mm-held">' + esc(t) + '</div>'; });
       if (f.stop && !f.own) h += '<div class="mm-small">את הבקשה הזאת בודקים בנפרד. ״לאשר הכול״ לא כולל אותה.</div>';
       if (S.qMsg[f.fix]) h += '<div class="mm-msg no" role="status">' + esc(S.qMsg[f.fix]) + '</div>';
-      if (f.own) h += '<div class="mm-small">את השעות שלך מאשר מנהל אחר.</div>';
+      if (S.qHold[f.fix]) h += heldHtml(S.qHold[f.fix], f.fix);
+      else if (f.own) h += '<div class="mm-small">את השעות שלך מאשר מנהל אחר.</div>';
       else if (S.qOpen === f.fix) h += noteField(f, 'למה לא? העובד יראה את זה.', 'qNoSend');
-      else h += '<div class="mm-acts"><button type="button" class="btn" data-act="qOk" data-fix="' + e + '"' + d + '>' + (S.qBusy === f.fix ? 'נשמר…' : 'לאשר') + '</button><button type="button" class="btn btn-secondary" data-act="qNo" data-fix="' + e + '"' + d + '>לא לאשר</button></div>';
+      else h += '<div class="mm-acts"><button type="button" class="btn" data-act="qOk" data-fix="' + e + '"' + d + '>לאשר</button><button type="button" class="btn btn-secondary" data-act="qNo" data-fix="' + e + '"' + d + '>לא לאשר</button></div>';
       h += '</div>';
     });
-    var easy = qEasy(), dis = S.qBusy ? ' disabled' : '';
+    var easy = qEasy(), dis = S.qBusy || keys(S.qHold).length ? ' disabled' : '';
     if (S.qAll) {            // the question, from what was on the screen when it opened (S.qAll), and exactly that is sent
       h += '<div class="mm-rdy"><div class="mm-rh">לאשר ' + S.qAll.length + ' בקשות?</div>';
       S.qAll.forEach(function (f) { h += '<div class="mm-line"><b>' + esc(f.name) + '</b>, ' + esc(dayName(f.date)) + ', ' + range(f.tin, f.tout) + ', ' + esc(hrs(f.hours)) + ' שעות<br><span class="mm-from">' + esc(f.note) + '</span></div>'; });
@@ -583,7 +641,7 @@
     if (host && typeof host.onFixes === 'function') host.onFixes(fixCount());
   }
   /** How many corrections wait for this approver's answer. */
-  function fixCount() { return S.queue ? S.queue.items.filter(function (f) { return f.state === 'open' && !f.own; }).length : 0; }
+  function fixCount() { return S.queue ? S.queue.items.filter(function (f) { return f.state === 'open' && !f.own && !S.qHold[f.fix]; }).length : 0; }
   function loadQueue() {
     if (!els.fix) return Promise.resolve();
     var seq = S.queueSeq = (S.queueSeq || 0) + 1;
@@ -592,6 +650,7 @@
       if (dead(r) || seq !== S.queueSeq) return;      // a newer read, or a decision, was sent meanwhile
       if (r.lost) { S.queueState = 'net'; if (S.queue) S.qMsg[''] = { ok: false, text: 'אין חיבור. ייתכן שהרשימה לא מעודכנת.' }; }
       else if (r.success) {
+        if (!keys(S.qHold).length) S.qHold = {};
         S.queue = { items: Array.isArray(r.items) ? r.items : [], stale: !!r.stale };
         if (S.qAll && qKey(qEasy()) !== qKey(S.qAll)) { S.qAll = null; S.qMsg[''] = { ok: false, keep: true, text: 'הרשימה התעדכנה. לעבור עליה שוב לפני שמאשרים.' }; }   // another list is on the screen now
         S.queueState = 'ok'; if (S.qMsg[''] && !S.qMsg[''].ok && !S.qMsg[''].keep) delete S.qMsg['']; }
@@ -601,11 +660,11 @@
     });
   }
   /** The requests that go together: not the approver's own, and nothing is recorded on their hours (stop; a server that does not say it has no button). */
-  function qEasy() { return S.queue ? S.queue.items.filter(function (f) { return f.state === 'open' && !f.own && f.stop === false && typeof f.print === 'string'; }) : []; }
+  function qEasy() { return S.queue ? S.queue.items.filter(function (f) { return f.state === 'open' && !f.own && !S.qHold[f.fix] && f.stop === false && typeof f.print === 'string'; }) : []; }
   function qKey(L) { return (L || []).map(function (f) { return f.fix + '|' + f.print; }).join('\n'); }
   function qDecideAll() {
     var shown = S.qAll;
-    if (S.qBusy || !shown || !shown.length) return;
+    if (S.qBusy || keys(S.qHold).length || !shown || !shown.length) return;
     var L = shown.map(function (f) { return { month: f.month, fix: f.fix, print: f.print }; }), key = 'all|' + qKey(shown);
     if (!S.qTap || S.qTap.key !== key) S.qTap = { key: key, tap: tapId() };
     S.queueSeq = (S.queueSeq || 0) + 1;
@@ -626,24 +685,50 @@
       drawQueue();
     });
   }
+  /** One answer to one request. The request is marked at once and the next one can be answered; they go to the server one after the other, each with its own tap. */
   function qDecide(fix, verdict, note) {
     var f = ((S.queue && S.queue.items) || []).filter(function (x) { return x.fix === fix; })[0];
-    if (S.qBusy) return;
+    if (S.qBusy || S.qHold[fix]) return;
     if (!f) { S.qOpen = ''; S.qMsg = { '': { ok: false, text: 'לא נשלח. הבקשה כבר לא ברשימה: מישהו ענה עליה, העובד ביטל אותה או שהרשימה לא נקראה.' } }; drawQueue(); return; }
     var key = [fix, verdict, note].join('|');
     if (!S.qTap || S.qTap.key !== key) S.qTap = { key: key, tap: tapId() };
+    S.qHold[fix] = { st: 'wait', month: f.month, v: verdict, note: note, tap: S.qTap.tap };
+    if (S.qOpen === fix) S.qOpen = '';
+    if (!S.qGo && keys(S.qHold).length === 1) S.qSaid = { n: 0, clock: false, last: '' };      // the first of a new round
     S.queueSeq = (S.queueSeq || 0) + 1;               // a read that is under way does not bring the answered request back
-    S.qBusy = fix; S.qMsg = {}; drawQueue();
-    ask('hoursFixDecide', { month: f.month, fix: fix, verdict: verdict, note: note, tap: S.qTap.tap }, true).then(function (r) {
+    S.qAll = null; S.qMsg = {}; drawQueue();
+    qSend();
+  }
+  function qSend() {
+    if (S.qGo) return;
+    var fix = keys(S.qHold, 'wait')[0], x = S.qHold[fix];
+    if (!x) { qRest(); return; }
+    x.st = 'sent'; S.qGo = true;
+    ask('hoursFixDecide', { month: x.month, fix: fix, verdict: x.v, note: x.note, tap: x.tap }, true).then(function (r) {
       if (dead(r)) return;
-      S.qBusy = '';
+      S.qGo = false; S.queueSeq = (S.queueSeq || 0) + 1;
       if (r.success || r.code === 'DONE') {
-        S.qOpen = ''; S.qTap = null; delete S.qNote[fix];
-        S.qMsg[''] = r.code === 'DONE' ? { ok: true, text: 'על הבקשה הזאת כבר ענו, או שהשעות כבר תוקנו.' } : r.clock === 'fail' ? { ok: false, keep: true, text: 'התיקון אושר. השעון שבאפליקציה לא התעדכן, צריך לתקן אותו ב"ניהול".' } : { ok: true, text: verdict === 'ok' ? 'התיקון אושר.' : 'העובד יראה שהתיקון לא אושר ולמה.' };
-        return loadQueue();
+        x.st = 'ok'; S.qTap = null; delete S.qNote[fix];
+        S.qSaid.n++; if (r.success && r.clock === 'fail') S.qSaid.clock = true;
+        S.qSaid.last = r.code === 'DONE' ? 'על הבקשה הזאת כבר ענו, או שהשעות כבר תוקנו.' : x.v === 'ok' ? 'התיקון אושר.' : 'העובד יראה שהתיקון לא אושר ולמה.';
+        drawIdle(); qSend(); return;
       }
+      delete S.qHold[fix];
+      if (x.v === 'no') S.qOpen = fix;                 // the reason that was typed is in its field again
       S.qMsg[fix] = r.lost ? 'אין חיבור. לא ידוע אם זה נשמר. אפשר ללחוץ שוב.' : r.code === 'BUSY' ? T.BUSY : r.code === 'CLOSED' ? 'החודש הזה כבר נסגר.' : T.FAIL;
-      drawQueue();
+      if (r.lost) keys(S.qHold).forEach(function (k) { S.qMsg[k] = 'לא נשלח, אין חיבור. ללחוץ שוב.'; delete S.qHold[k]; });
+      drawQueue(); qSend();
+    });
+  }
+  /** Drawn only when nobody is typing a reason. */
+  function drawIdle() { var a = typeof document !== 'undefined' && document.activeElement; if (!(a && a.id === 'mmQ')) drawQueue(); }
+  function qRest() {
+    var t = S.queueSeq, o = S.qSaid;
+    if (!Object.keys(S.qHold).length || !o || !o.n) return;
+    later(function () {
+      if (t !== S.queueSeq || keys(S.qHold).length) return;
+      if (!S.qMsg['']) S.qMsg[''] = o.clock ? { ok: false, keep: true, text: (o.n === 1 ? 'התיקון אושר.' : 'התיקונים אושרו.') + ' השעון שבאפליקציה לא התעדכן' + (o.n === 1 ? ', צריך לתקן אותו ב"ניהול".' : ' בכולם, צריך לתקן אותו ב"ניהול".') } : { ok: true, text: o.n === 1 ? o.last : 'ענית על ' + o.n + ' בקשות.' };
+      loadQueue();
     });
   }
   function onQueue(e) {
@@ -666,7 +751,7 @@
   function openFixes() {
     if (!host || !els.fix) return;
     changed();
-    if (S.qBusy) return;
+    if (S.qBusy || keys(S.qHold).length) return;
     if (S.mine) { if (S.mine.approver) loadQueue(); }
     else if (S.mineState !== 'load') loadMine(false);
     else drawQueue();
@@ -736,7 +821,7 @@
   }
   /** The button for many people takes only rows whose turn it is (the server says so) and that this approver did not answer yet. */
   function ready(p) { return !p.wait && !myStep(p) && (p.state || {}).overall !== 'approved'; }
-  function bulkItems() { return ((S.list && S.list.people) || []).filter(ready); }
+  function bulkItems() { return ((S.list && S.list.people) || []).filter(ready).filter(function (p) { return !S.mHold[p.emp]; }); }
   function waitingCount() { return ((S.list && S.list.people) || []).filter(function (p) { return p.wait && !p.own; }).length; }
   function inApp(p) { return !!p.app && (p.app.open > 0 || p.app.off > 0 || p.app.lines.some(function (l) { return l.state === 'ok'; })); }
   /** Beside a person: what is only in the app, with where it came from, and what is to be checked. */
@@ -805,6 +890,8 @@
       var done = st2.overall === 'approved', back = done ? L.role === 'final' : myStep(p) === 'ok';   // back: my own approval stands and may be taken back
       if (early) {
         h += '';
+      } else if (S.mHold[p.emp]) {
+        h += heldHtml(S.mHold[p.emp], p.emp);
       } else if (p.wait) {
         h += '<div class="mm-small">' + esc(p.wait) + '</div>';
       } else if (done && !back) {
@@ -831,8 +918,11 @@
   }
   function loadList(fromAnswer) {
     if (!S.list) { S.listState = 'load'; drawMgr(); }
+    var t = S.mTurn;
     return ask('hoursOkList', S.lmonth ? { month: S.lmonth } : {}).then(function (r) {
       if (dead(r)) return;
+      if (S.list && t !== S.mTurn) return;                 // approvals were pressed or saved since this read began: a newer read follows
+      if (r.success && !keys(S.mHold).length) S.mHold = {};
       if (r.lost) {
         S.listState = 'net';
         if (S.list && !fromAnswer) S.listMsg = { ok: false, text: 'אין חיבור. מוצג המצב מ-' + clock(S.listAt) + '.' };
@@ -850,41 +940,59 @@
     });
   }
   function decide(items) {
+    items = items.filter(function (x) { return !S.mHold[x.emp]; });
     if (S.mbusy || !items.length) return;
-    var key = JSON.stringify(items);
-    var tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
+    items.forEach(function (x) { S.mHold[x.emp] = { st: 'wait', item: x }; delete S.rowMsg[x.emp]; if (S.rowOpen === str(x.emp)) S.rowOpen = ''; });
+    S.mTurn++; S.bulkAsk = false; S.listMsg = null; drawMgr();
+    decideSend();
+  }
+  /** Not saved: the buttons come back, and a note that was typed is in its field again. */
+  function mDrop() { keys(S.mHold).forEach(function (e) { if (S.mHold[e].item.verdict === 'no') S.rowOpen = str(e); }); drop(S.mHold); }
+  function decideSend() {
+    if (S.mGo) return;
+    var emps = keys(S.mHold, 'wait');
+    if (!emps.length) { mRest(); return; }
+    var items = emps.map(function (e) { return S.mHold[e].item; }), key = JSON.stringify(items), tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
     S.lastM = { key: key, tap: tap };
-    S.mbusy = true; S.listMsg = null; S.rowMsg = {}; drawMgr();
+    emps.forEach(function (e) { S.mHold[e].st = 'sent'; });
+    S.mGo = true;
     var month = S.list.month, my = gen;
     ask('hoursOkDecide', { month: month, items: items, tap: tap }, true).then(function (r) {
       if (dead(r)) return;
+      S.mGo = false; S.mTurn++;
       if (r.lost) {
-        if (!online()) { S.mbusy = false; S.listMsg = { ok: false, text: 'אין חיבור. מוצג המצב מ-' + clock(S.listAt) + '.' }; drawMgr(); return; }
-        S.listMsg = { ok: true, text: 'לא התקבלה תשובה. הרשימה נקראת שוב ומוצג מה שנשמר.' }; drawMgr();
+        mDrop();
+        if (!online()) { S.listMsg = { ok: false, text: 'אין חיבור. מוצג המצב מ-' + clock(S.listAt) + '.' }; drawMgr(); return; }
+        S.mbusy = true; S.listMsg = { ok: true, text: 'לא התקבלה תשובה. הרשימה נקראת שוב ומוצג מה שנשמר.' }; drawMgr();
         return loadList(true).then(function () { if (my === gen) { S.mbusy = false; S.listMsg = S.listState === 'ok' ? { ok: true, text: 'הרשימה נקראה שוב ומוצג מה שנשמר.' } : { ok: false, text: 'אין חיבור. מוצג המצב מ-' + clock(S.listAt) + '.' }; drawMgr(); } });
       }
-      S.mbusy = false;
       if (!r.success) {
-        if (r.code === 'NOT_ALLOWED') { S.list = null; fold(false); els.mgr.innerHTML = ''; return; }
+        if (r.code === 'NOT_ALLOWED') { S.list = null; S.mHold = {}; fold(false); els.mgr.innerHTML = ''; return; }
+        mDrop();
         if (r.code === 'CLOSED') S.listMsg = { ok: false, text: 'אישור השעות של ' + monthName(month) + ' נסגר.' };
         else if (r.code === 'EARLY') S.listMsg = { ok: false, text: 'את ' + monthName(month) + ' מאשרים מ-' + dm(r.until) + '.' };
         else if (r.code === 'NONE') S.listMsg = { ok: false, text: noHours(monthName(month), r.why) };
         else S.listMsg = { ok: false, text: r.code === 'BUSY' ? T.BUSY : T.FAIL };
-        drawMgr(); return;
+        drawMgr(); mRest(); return;
       }
-      S.lastM = null; S.bulkAsk = false; S.rowOpen = ''; S.rowNote = {};
+      S.lastM = null;
+      var said = {};
       (r.results || []).forEach(function (x) {
-        if (x.code === 'CHANGED') S.rowMsg[x.emp] = 'השעות של העובד השתנו. הרשימה התעדכנה.';
-        else if (x.code === 'OWN') S.rowMsg[x.emp] = 'את השעות שלך מאשר מנהל אחר.';
-        else if (x.code === 'WAIT') S.rowMsg[x.emp] = str(x.text);
+        said[x.emp] = x.code === 'CHANGED' ? 'השעות של העובד השתנו. הרשימה התעדכנה.' : x.code === 'OWN' ? 'את השעות שלך מאשר מנהל אחר.' : x.code === 'WAIT' ? str(x.text) : '';
       });
-      loadList(true);
+      emps.forEach(function (e) { if (said[e]) { S.rowMsg[e] = said[e]; delete S.mHold[e]; } else S.mHold[e].st = 'ok'; delete S.rowNote[e]; });
+      drawMgr();
+      decideSend();
     });
+  }
+  function mRest() {
+    var t = S.mTurn;
+    later(function () { if (t === S.mTurn && !keys(S.mHold).length && S.list) loadList(true); });
   }
   /** A final approver decides one line, by the app or by the till. */
   function pick(p, line, verdict) {
     var r = p.decides.rows.filter(function (x) { return x.line === line; })[0], key = JSON.stringify([p.emp, line, verdict]), tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
-    if (!r || S.mbusy) return;
+    if (!r || S.mbusy || S.mHold[p.emp]) return;
     S.lastM = { key: key, tap: tap }; S.mbusy = true; S.listMsg = null; S.rowMsg = {}; drawMgr();
     ask('hoursReadyPick', { month: S.list.month, emp: p.emp, line: line, print: r.print, verdict: verdict, tap: tap }, true).then(function (x) {
       if (dead(x)) return;
@@ -912,7 +1020,7 @@
     if (!t || t.disabled) return;
     var a = t.getAttribute('data-act');
     if (a === 'help') { if (typeof root.openScheduleHelp === 'function') root.openScheduleHelp(t.getAttribute('data-part')); }
-    else if (a === 'month') { if (S.busy) return; fixClose(); S.month = str(t.getAttribute('data-month')); S.days = false; S.last = null; S.note = ''; say(true, ''); loadMine(); }
+    else if (a === 'month') { if (S.busy || keys(S.hold).length) return; S.hold = {}; fixClose(); S.month = str(t.getAttribute('data-month')); S.days = false; S.last = null; S.note = ''; say(true, ''); loadMine(); }
     else if (a === 'days') { S.days = !S.days; drawCard(); }
     else if (a === 'sayOk') press('ok');
     else if (a === 'rdyAll') readySay(readyLines('ready'), 'ok');
@@ -945,7 +1053,7 @@
     if (!t || t.disabled || S.mbusy) return;
     var a = t.getAttribute('data-act'), emp = t.getAttribute('data-emp'), p = emp ? find(emp) : null;
     if (a === 'mgrReload') loadList();
-    else if (a === 'mgrMonth') { S.lmonth = str(t.getAttribute('data-month')); S.list = null; S.listMsg = null; S.rowOpen = ''; S.rowNote = {}; S.rowMsg = {}; S.bulkAsk = false; loadList(); }
+    else if (a === 'mgrMonth') { if (keys(S.mHold).length) return; S.mHold = {}; S.lmonth = str(t.getAttribute('data-month')); S.list = null; S.listMsg = null; S.rowOpen = ''; S.rowNote = {}; S.rowMsg = {}; S.bulkAsk = false; loadList(); }
     else if (a === 'gaps') { S.gaps = !S.gaps; drawMgr(); }
     else if (a === 'pick' && p) pick(p, str(t.getAttribute('data-line')), str(t.getAttribute('data-v')));
     else if (a === 'bulkAsk') { S.bulkAsk = true; drawMgr(); }
@@ -988,7 +1096,7 @@
       if (!m || !m.approver) { fold(false); return; }          // the fold stays hidden and hoursOkList is never called
       fold(true);
       loadList();
-      if (!S.qBusy) loadQueue();
+      if (!S.qBusy && !keys(S.qHold).length) loadQueue();
     };
     if (S.mine) { go(); return; }
     ask('hoursOkMine').then(function (r) {
@@ -998,5 +1106,5 @@
   }
   function reset() { clearAll(); }
 
-  root.FreakMyMonth = { mount: mount, mountManager: mountManager, mountFixes: mountFixes, mountLead: mountLead, openFixes: openFixes, fixCount: fixCount, open: open, openManager: openManager, reset: reset };
+  root.FreakMyMonth = { mount: mount, mountManager: mountManager, mountFixes: mountFixes, mountLead: mountLead, openFixes: openFixes, fixCount: fixCount, waiting: waiting, open: open, openManager: openManager, reset: reset };
 })(typeof window !== 'undefined' ? window : this);

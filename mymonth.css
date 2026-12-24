@@ -34,6 +34,9 @@ div.mm-day::after { content: none; }
 .mm-mk.ok { color: #86efac; border-color: #166534; }
 .mm-mk.no { color: #fca5a5; border-color: #7f1d1d; }
 .mm-acts { display: flex; gap: 8px; margin-top: 8px; }
+.mm-saving { align-items: center; min-height: 48px; color: var(--text-muted); font-size: 15px; }   /* in the place of the two buttons, as high as they are: nothing moves under a finger */
+.mm-p .mm-saving { min-height: 44px; }
+.mm-saving.ok { color: var(--success); font-weight: 700; }
 .mm-acts .btn { flex: 1; min-height: 48px; margin-top: 0; word-break: break-word; }
 .mm-card .btn:disabled, .mm-p .btn:disabled, .mm-ask .btn:disabled { opacity: .55; }
 .mm-lab { display: block; margin: 10px 0 4px; font-size: 14px; color: var(--text-muted); }
