@@ -4585,7 +4585,7 @@ function mgrStaffPersonEl(sheet, p) {
         });
       }));
     }
-    s2.appendChild(mgrStaffBtn('btn btn-secondary mgr-staff-paste', '📋 להדביק קישור לתיקייה', 'paste:' + p.id, function () { mgrStaffPasteAsk(p); }));
+    s2.appendChild(mgrStaffBtn('btn btn-secondary mgr-staff-paste', '📋 הדבק קישור לתיקייה', 'paste:' + p.id, function () { mgrStaffPasteAsk(p); }));
   }
 
   // 🎲 the chugim
