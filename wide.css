@@ -336,7 +336,8 @@
   .tsk-sec-h { margin: 8px 0; font-size: 16px; }
 }
 @media (min-width: 1000px) and (max-width: 1299.9px) {
-  #skillsContainer:has(> .day-box) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #skillsContainer:has(> .day-box) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #skillsContainer > .day-box:has(> .card:nth-child(4):last-child) { grid-column: 1 / -1; }
   .tsk-card > .tsk-card-t { flex-basis: 100%; }
 }
 

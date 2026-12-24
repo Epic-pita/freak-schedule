@@ -6605,7 +6605,7 @@ function renderMatrixInto(containerId, data, pills, cycleFn, keep) {
 
       var title = document.createElement('div');
       title.className = 'shift-name';
-      title.textContent = shiftLabel(tpl);
+      title.innerHTML = hoursWhole(esc(shiftLabel(tpl)));
 
       var pill = document.createElement('button');
       pill.type = 'button';
