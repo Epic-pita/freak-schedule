@@ -4796,9 +4796,9 @@ var CLOCK_GROUPS = ['משמרת חנות', 'חוגים', 'אירועים', 'וו
 var CLOCK_CHOICE_GROUPS = [['plan', 'היום אצלך'], ['shifts', 'משמרות'], ['chugs', 'חוגים'], ['events', 'אירועים'], ['extras', 'עוד']];
 var CLOCK_PAST = 'לדווח על יום קודם';
 var CLOCK_EVENT_OTHER = { purpose: 'event:other', ref: '', label: 'אירוע שלא ברשימה' };   // its name is typed, and goes to the server as event:<name>
-var CLOCK_FIX_KINDS = [['end', 'שעת יציאה'], ['start', 'שעת כניסה'], ['purpose', 'ייעוד'], ['void', 'לא עבדתי — בטל']];
+var CLOCK_FIX_KINDS = [['hours', 'שעות'], ['purpose', 'ייעוד'], ['void', 'לא עבדתי — בטל']];
 // a request's kind as the server may name it (the clockFix kinds, or the record's own word)
-var CLOCK_KIND_LABEL = { end: 'שעת יציאה', start: 'שעת כניסה', purpose: 'ייעוד', 'void': 'ביטול', add: 'משמרת שנשכחה',
+var CLOCK_KIND_LABEL = { both: 'שעת כניסה ושעת יציאה', end: 'שעת יציאה', start: 'שעת כניסה', purpose: 'ייעוד', 'void': 'ביטול', add: 'משמרת שנשכחה',
   'תיקון': 'תיקון', 'ביטול': 'ביטול', 'הוספה': 'משמרת שנשכחה', 'כניסה': 'כניסה', 'יציאה': 'יציאה', 'אישור': 'אישור', 'דחייה': 'דחייה' };
 var CLOCK_TICK_MS = 20000;      // the minutes of an open pair are drawn again this often (only while the page and the tab are in view)
 var CLOCK_RESEND_MS = 60000;    // a tap that waits for the network is sent again this often while the app is open
@@ -4842,7 +4842,7 @@ function clockDraftNew() {
   return { stale: {}, tap: { note: '' }, fix: clockFormDraft(), add: clockFormDraft() };
 }
 /** One form's typed text: the kind chip, a time, the picked choice ("purpose|ref"), its note, the reason, and the add's date and hours. */
-function clockFormDraft() { return { kind: 'end', time: '', pick: '', note: '', reason: '', date: '', from: '', to: '', days: [], edit: null }; }
+function clockFormDraft() { return { kind: 'hours', time: '', tin: null, tout: null, pick: '', note: '', reason: '', date: '', from: '', to: '', days: [], edit: null }; }
 clockDraft = clockDraftNew();
 
 /* ---- time: every wall time is "yyyy-MM-dd HH:mm" (Israel); a difference reads both sides the same way ---- */
@@ -5450,7 +5450,19 @@ function clockChoiceOf(choices, key) {
 function clockFixBody(dr, p, choices) {
   var kind = String(dr.kind || ''), reason = mgrFold(dr.reason), st = clockAt(p, 'start'), en = clockAt(p, 'end');
   var body = { kind: kind, pairId: String(p.pairId || '') };
-  if (kind === 'end' || kind === 'start') {
+  if (kind === 'hours') {   // 24/12: the entry and the exit on one screen, as they are now; what is sent is what was changed
+    var a = String(dr.tin === null ? clockHM(st) : dr.tin).trim(), z = String(dr.tout === null ? (en ? clockHM(en) : '') : dr.tout).trim(), day = String(st).slice(0, 10), was = en ? clockHM(en) : '';
+    if (!CLOCK_TIME_RE.test(a) || (z && !CLOCK_TIME_RE.test(z)) || (en && !z)) return { err: 'צריך שעת כניסה ושעת יציאה, למשל 18:00.' };
+    if (a === clockHM(st) && z === was) return { err: 'השעות לא השתנו.' };
+    var s2 = day + ' ' + a, e2 = z ? clockEndAfter(s2, z) : '', now = clockServerMs() + 5 * 60000;
+    if (isNaN(clockMs(s2))) return { err: 'לא ברור מתי המשמרת התחילה. לפנות למנהל.' };
+    if (clockMs(s2) > now) return { err: 'שעת הכניסה עוד לא הגיעה.' };
+    if (e2 && e2.slice(0, 10) !== day && (clockMs(e2) > now || clockMs(e2) - clockMs(s2) > 16 * 3600000)) return { err: 'היציאה (' + z + ') מוקדמת מהכניסה (' + a + '). לתקן את השעה הלא נכונה.' };
+    if (e2 && clockMs(e2) > now) return { err: 'שעת היציאה עוד לא הגיעה.' };
+    body.kind = z === was ? 'start' : a === clockHM(st) ? 'end' : 'both';
+    if (body.kind !== 'end') body.start = s2;
+    if (body.kind !== 'start') body.end = e2;
+  } else if (kind === 'end' || kind === 'start') {
     var hm = String(dr.time || '').trim();
     if (!CLOCK_TIME_RE.test(hm)) return { err: kind === 'end' ? 'צריך את שעת היציאה.' : 'צריך את שעת הכניסה.' };
     var at = kind === 'end' ? clockEndAfter(st, hm) : String(st).slice(0, 10) + ' ' + hm;
@@ -5757,7 +5769,14 @@ function clockFixFormEl(parent, dr, p, choices, busy, err, onGo, redraw) {
     kinds.appendChild(c);
   });
   parent.appendChild(kinds);
-  if (dr.kind === 'end' || dr.kind === 'start') {
+  if (dr.kind === 'hours') {
+    [['נכנסתי ב-', 'clock-fix-in', 'tin', clockHM(st)], ['יצאתי ב-', 'clock-fix-out', 'tout', en ? clockHM(en) : '']].forEach(function (f) {
+      var r = mgrEl('div', 'mgr-day-times');
+      r.appendChild(mgrEl('label', 'mgr-day-lbl', f[0]));
+      r.appendChild(mgrToolInput(f[1], 'HH:MM', 5, 'time', function () { return dr[f[2]] === null || dr[f[2]] === undefined ? f[3] : dr[f[2]]; }, function (x) { dr[f[2]] = x; }));
+      parent.appendChild(r);
+    });
+  } else if (dr.kind === 'end' || dr.kind === 'start') {
     var row = mgrEl('div', 'mgr-day-times');
     row.appendChild(mgrEl('label', 'mgr-day-lbl', dr.kind === 'end' ? 'יצאתי ב-' : 'נכנסתי ב-'));
     row.appendChild(mgrToolInput('clock-fix-time', 'HH:MM', 5, 'time', function () { return dr.time; }, function (x) { dr.time = x; }));
