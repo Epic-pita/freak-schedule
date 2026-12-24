@@ -580,6 +580,15 @@ var monthWhat = {
     return hit;
   },
   of: function (date, key) { return clockChoiceOf(this.list(date), key); },
+  /** The choice of a request that waits, from the words the server keeps: {pick, note}. A request that is changed keeps what was chosen in it. */
+  said: function (date, words) {
+    var ch = this.list(date), out = { pick: '', note: '' };
+    if (!ch || !words) return out;
+    CLOCK_CHOICE_GROUPS.forEach(function (g) { clockList(ch[g[0]]).forEach(function (c) { if (!out.pick && !clockNeedsNote(c) && c.label === words) out.pick = clockKey(c); }); });
+    if (out.pick) return out;
+    var other = clockList(ch.extras).filter(clockNeedsNote)[0], m = /^אחר: (.+)$/.exec(words);
+    return m && other ? { pick: clockKey(other), note: m[1] } : { pick: clockKey(CLOCK_EVENT_OTHER), note: words };
+  },
   draw: function (el, date, dr, onPick) {
     var ch = this.list(date);
     clockChoicesEl(el, ch, { first: 'events', sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(ch, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null, onPick: function (c) { onPick(clockKey(c), clockNeedsNote(c)); } });

@@ -513,13 +513,16 @@
   function fixOpen(key, edit) {
     var x = key === 'add' ? null : shiftOf(key), f = x && x.fix, p = x && x.p;
     S.fix = { key: key, edit: !!edit, date: p ? p.date : '', tin: pad(f && edit ? f.tin : p ? p.tin : ''), tout: pad(f && edit ? f.tout : p ? p.tout : ''), note: f && edit && f.state === 'open' ? f.note : '' };
-    whatNew();
+    whatNew(edit && f && f.what);
     S.fixMsg = ''; S.fixTap = null; S.noting = false; S.month = str(S.mine.month); say(true, ''); drawCard();
     // a form that closes above moves the list: the form, then the shift that was pressed, are brought back into view
     if (els.card.querySelector) ['.mm-fix', '.mm-day.on'].forEach(function (q) { var el = els.card.querySelector(q); if (el) el.scrollIntoView({ block: 'nearest' }); });
   }
   /** What the clock already knows about that shift is chosen; the person can change it. */
-  function whatNew() { var o = S.fix; o.what = { pick: o.date && host && host.what ? host.what.guess(o.date, o.tin) : '', note: '', open: false, typed: false }; }
+  function whatNew(words) {
+    var o = S.fix, W = o.date && host && host.what, was = W && words ? W.said(o.date, words) : null;
+    o.what = { pick: was ? was.pick : W ? W.guess(o.date, o.tin) : '', note: was ? was.note : '', open: false, typed: !!(was && was.note) };
+  }
   function fixClose() { S.fix = null; S.fixMsg = ''; S.fixTap = null; }
   /** One write of the correction screen: the answer holds the corrections as they are now. */
   function fixWrite(action, params, saved) {
