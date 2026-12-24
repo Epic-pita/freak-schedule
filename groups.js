@@ -293,6 +293,7 @@
       miss.slice(0, 6).forEach(function (g) { a += todo(esc(g.name), mark('bad', 'חסר דיווח של ' + missDays(g)), '', act ? remind(g, 'לתזכר') + btn('mReport', g.gid, 'לדווח') : '', 'groups|' + g.gid); });
       d.groups.forEach(function (g) { (g.odd || []).forEach(function (m) { a += todo(esc(g.name), mark('bad', 'לבדוק את הדיווח של ' + esc(bare(m.date))), esc(m.text), act ? btn('mFix', g.gid + '.' + m.w, 'לפתוח את הדיווח') : '', 'groups|' + g.gid); }); });
       if (miss.length > 6) a += '<div class="gd-row"><button type="button" class="gd-b2" data-a="mMissing" data-id="">לכל הדיווחים החסרים (' + miss.length + ' קבוצות)</button></div>';
+      (d.applies || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'נרשם להנחיה'), dot([x.since && (days(x.since) < 1 ? 'היום' : esc(x.since.slice(8) + '/' + x.since.slice(5, 7))), tel(x.phone), esc(x.mail)]), act ? K.two('mApplyDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', ''); });
       firsts().forEach(function (t) { var g = grp(t.gid); a += todo(esc(t.name), mark('now', 'מפגש ראשון היום'), esc(dot([g && g.hour, g ? short(g) : t.group])), act ? waLink(t.phone, t.wa, 'להזכיר למשפחה') : '', 'trial|' + t.pid); });
       due.forEach(function (x) { a += todo(esc(x.name), mark('now', 'לחזור היום'), dot([waitSub(x), x.last && esc(x.last.note)]), '', 'place|' + x.wid); });
       d.trials.ready.forEach(function (t) { a += todo(esc(t.name), mark('now', 'ניסיון, צריך להחליט'), t.n + ' מפגשים · ' + esc(t.group), '', 'trial|' + t.pid); });
@@ -588,6 +589,7 @@
       },
       /* one session's own report: from the list of contradictions, or a manager who is also a guide from their own alert */
       mFix: function (id) { report(id); },
+      mApplyDone: function (id) { var x = by(M.d.applies, 'id', id); if (x) K.act('mApplyDone', { id: id }, done(), x.name); },
       mMissing: function () { go('groups'); M.filter = 'miss'; K.draw(); },
       /* who waits */
       mOut: function (id) { var i = id.indexOf('|'), k = 'w' + id.slice(0, i) + ':out', o = id.slice(i + 1); M.f[k] = M.f[k] === o ? '' : o; K.draw(); },
@@ -665,6 +667,8 @@
       started: function () { return M.started; },
       start: function (guide) { M.guide = guide; M.started = true; M.err = ''; if (!M.d) oldView(); load(true); },
       failed: function (t) { M.err = t; K.draw(); },
+      /** Straight to one of the tabs (an alert of the app that leads here). */
+      tab: function (id) { M.trail = []; M.page = ''; M.more = false; M.tab = id; if (K.el()) K.draw(); },
       /** Back after a while: names that lay in the memory of a sleeping phone go first, then everything is read again. */
       wake: function () {
         if (!M.d || !M.at) return;
