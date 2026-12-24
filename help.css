@@ -25,7 +25,7 @@ summary .hq-q { margin-inline-start: 10px; }
 .hq-close { width: auto; min-height: 44px; margin: 0; padding: 0 16px; }
 .hq-body { max-width: 640px; margin: 0 auto; padding: 0 14px; font-size: 16px; line-height: 1.55; color: var(--text); }
 .hq-part { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 12px 0; scroll-margin-top: 72px; }
-.hq-part h3 { font-size: 17px; margin-bottom: 6px; color: var(--info); }
+.hq-part h3 { font-size: 16px; margin-bottom: 6px; color: #a5b4fc; }
 .hq-part ol { padding-inline-start: 22px; }
 .hq-part li { margin: 7px 0; }
 .hq-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 15px; color: var(--info); }

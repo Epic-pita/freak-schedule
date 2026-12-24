@@ -425,5 +425,5 @@
   #mgrStaff > .btn, .mgr-staffsheet > .btn, .mgr-staffsheet > a.btn { width: fit-content; }
   .clock-pair:not(:has(.mgr-clk-form)):has(> .mgr-acts) { position: relative; padding-inline-end: 100px; }
   .clock-pair:not(:has(.mgr-clk-form)) > .mgr-acts:last-child:has(> .btn:only-child) { position: absolute; top: 8px; inset-inline-end: 0; margin: 0; }
-  #toastNotification { max-width: 760px; }
+  #toastNotification { width: fit-content; max-width: 760px; }
 }
