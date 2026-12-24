@@ -7189,7 +7189,8 @@ function triggerShiftSwapPrompt(shift) {
   );
 }
 
-function showLinksOnlyNotice(invalid, signedOut) {
+/** early (24/12/2026): a phone with no key gets the button and the paste field at once. Until then they came only with the server's first answer, 5 to 9 seconds later. */
+function showLinksOnlyNotice(invalid, signedOut, early) {
   // הסלקט והתווית שלו יורדים, ההודעה נשארת. הסתרת הקבוצה כולה (עד 09/10) הסתירה גם את ההודעה —
   // הקישור הכללי הציג רק כותרת, בלי "הכניסה דרך הקישור האישי" (נמדד בהעברה ל-PWA).
   var sel = document.getElementById('userSelect');
@@ -7200,7 +7201,7 @@ function showLinksOnlyNotice(invalid, signedOut) {
   if (btn) btn.style.display = 'none';
   var msg = document.getElementById('loginValidationMsg');
   // p29: the server says the app's sign-in is connected to the schedule (an older server, or one not connected, says nothing: no button)
-  var on = !!INITIAL_DATA && INITIAL_DATA.appEntry === true, stay = on && signedOut === true && !!appSid(), n = appName();
+  var on = early === true || (!!INITIAL_DATA && INITIAL_DATA.appEntry === true), stay = on && signedOut === true && !!appSid(), n = appName();
   var hint = document.getElementById('loginHint');
   if (hint) hint.textContent = on ? 'נכנסים בכפתור, או בקישור האישי שקיבלת מהמנהל.' : 'נכנסים בקישור האישי.';   // there is no list of names here
   msg.textContent = invalid ? (on ? '⚠️ הקישור הזה אינו תקף. אפשר להיכנס בכפתור, או לבקש מהמנהל קישור חדש ולהדביק אותו כאן.'
@@ -7340,6 +7341,8 @@ function bootInit() {
   var seq = ++bootSeq, asked = KEY;
   var loader = document.getElementById('initLoader');
   var btn = document.getElementById('btnLogin');
+  var early = !KEY;                                 // nobody to wait for: how to come in is on the card now
+  if (early) { if (loader) loader.style.display = 'none'; showLinksOnlyNotice(false, false, true); }
   api('init').then(function(data) {
     if (seq !== bootSeq || KEY !== asked) return;   // a later start, or another key since: this answer is not about who is here now
     if (storedKey() !== keySeen) {                  // another tab signed out, or opened a newer link, while this answer was on its way:
@@ -7360,6 +7363,7 @@ function bootInit() {
     if (loader) loader.style.display = 'none';
     if (btn) btn.disabled = false;
     if (!KEY && !INITIAL_DATA.linksOnly) nameLogin(true);
+    if (early && INITIAL_DATA.linksOnly && INITIAL_DATA.appEntry === true) return;   // the card already says it; what was typed or said there meanwhile stays
     autoLoginCheck();
   });
 }
