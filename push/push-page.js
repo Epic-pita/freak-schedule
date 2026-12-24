@@ -39,7 +39,7 @@ async function api(action, body) {
     const out = await res.json();
     if (out && out.success) return out;
     const err = String((out && out.error) || '');
-    return { success: false, error: /^פעולה לא מוכרת/.test(err) ? 'ההתראות לטלפון עוד לא הופעלו במערכת.' : err || NO_NET };
+    return { success: false, error: /^פעולה לא מוכרת/.test(err) ? 'ההתראות עוד לא הופעלו במערכת.' : err || NO_NET };
   } catch (e) {
     return { success: false, error: NO_NET };
   } finally { clearTimeout(fuse); }
@@ -178,7 +178,7 @@ async function turnOff() {
 async function arrived() { try { return +(await kvGet('arrived')) || 0; } catch (e) { return 0; } }
 async function sayArrived() {
   const at = await arrived();
-  $('arrived').textContent = at ? 'ההתראה האחרונה הגיעה לטלפון הזה ב־' + new Date(at).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + '. לא ראיתם אותה? בהגדרות הטלפון פותחים את ההתראות של הדפדפן.' : '';
+  $('arrived').textContent = at ? 'ההתראה האחרונה הגיעה למכשיר הזה ב־' + new Date(at).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + '. לא ראיתם אותה? בהגדרות של הטלפון או המחשב פותחים את ההתראות של הדפדפן.' : '';
 }
 let watching = 0;
 /** After a test: looks every 5 seconds for up to 8 minutes whether it landed. The server sends once in 5 minutes. */
@@ -187,7 +187,7 @@ function watchTest(since) {
   const end = Date.now() + 480000;
   watching = setInterval(async function () {
     if (await arrived() > since) { clearInterval(watching); $('msg').textContent = ''; sayArrived(); }
-    else if (Date.now() > end) { clearInterval(watching); $('msg').textContent = 'עברו 8 דקות וההתראה לא הגיעה לטלפון.'; }
+    else if (Date.now() > end) { clearInterval(watching); $('msg').textContent = 'עברו 8 דקות וההתראה לא הגיעה.'; }
   }, 5000);
 }
 

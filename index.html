@@ -765,6 +765,7 @@
     /* 22/12: the "page did not load" line waits 8 seconds: at every opening it was seen for a moment before the script ran */
     @keyframes lateWarn { from { visibility: hidden; max-height: 0; margin: 0; padding: 0; overflow: hidden; } to { visibility: visible; max-height: 200px; } }
   </style>
+  <link rel="stylesheet" href="./wide.css?v=p47">
 </head>
 <body>
 
@@ -789,7 +790,7 @@
   <div id="settingsOverlay" class="modal-overlay" onclick="if (event.target === this) closeSettings()">
     <div class="modal-box">
       <h4>⚙️ הגדרות</h4>
-      <p>נשמר בטלפון הזה בלבד.</p>
+      <p>נשמר במכשיר הזה בלבד.</p>
       <label style="display:block;margin-bottom:8px;">איך לסמן זמינות באילוצים:</label>
       <button id="optMarkTap" class="settings-opt" type="button" onclick="setMarkMode('tap')"><b>הקשה על הכפתור</b><span>כל הקשה מחליפה מצב: 🟢 ← 🟡 ← 🔴 ← ⚪</span></button>
       <button id="optMarkGrid" class="settings-opt" type="button" onclick="setMarkMode('grid')"><b>טבלה לסימון</b><span>עמודה לכל מצב, הקשה אחת על העיגול. הקשה נוספת על אותו עיגול מבטלת.</span></button>
@@ -851,6 +852,37 @@
 
   <!-- SCREEN 2: MAIN APP -->
   <section id="mainScreen" style="display: none;">
+    <!-- NAVIGATION: at the bottom of a phone, at the side of a computer (wide.css). First here, so that Tab meets it first -->
+    <nav class="nav-tabs">
+      <div class="nav-item active" data-tab="tabMyShifts" onclick="switchTab('tabMyShifts')">
+        <span><i>📅</i> שלי</span>
+      </div>
+      <div class="nav-item" data-tab="tabTasks" onclick="switchTab('tabTasks')">
+        <span id="tasksBadge" class="badge">0</span>
+        <span><i>📋</i> משימות</span>
+      </div>
+      <div class="nav-item" data-tab="tabWeek" onclick="switchTab('tabWeek')">
+        <span><i>🗓</i> הלוח השבועי</span>
+      </div>
+      <div class="nav-item" data-tab="tabSwaps" onclick="switchTab('tabSwaps')">
+        <span id="swapsBadge" class="badge">0</span>
+        <span><i>🔄</i> החלפות</span>
+      </div>
+      <div class="nav-item" data-tab="tabSkills" onclick="switchTab('tabSkills')">
+        <span><i>🎓</i> כישורים</span>
+      </div>
+      <div class="nav-item" data-tab="tabConstraints" onclick="switchTab('tabConstraints')">
+        <span><i>📝</i> אילוצים</span>
+      </div>
+      <div id="navManager" class="nav-item" data-tab="tabManager" onclick="switchTab('tabManager')" style="display:none">
+        <span><i>🛠</i> ניהול</span>
+      </div>
+      <!-- 21/12 (guides.js): the guides' groups, only for a person the server marks once the groups are connected -->
+      <div id="navGuides" class="nav-item" data-tab="tabGuides" onclick="switchTab('tabGuides')" style="display:none">
+        <span id="guidesBadge" class="badge"></span>
+        <span><i>🎲</i> חוגים</span>
+      </div>
+    </nav>
     <div class="container">
 
       <!-- TAB 1: המשמרות שלי -->
@@ -1014,37 +1046,6 @@
       <p style="margin:14px 0 4px;text-align:center;font-size:14px"><a href="./quickstart.html" style="color:var(--info)">📖 התחלה מהירה</a> · <a href="./guide.html" style="color:var(--info)">המדריך המלא</a></p>
     </div>
 
-    <!-- BOTTOM NAVIGATION -->
-    <nav class="nav-tabs">
-      <div class="nav-item active" data-tab="tabMyShifts" onclick="switchTab('tabMyShifts')">
-        <span><i>📅</i> שלי</span>
-      </div>
-      <div class="nav-item" data-tab="tabTasks" onclick="switchTab('tabTasks')">
-        <span id="tasksBadge" class="badge">0</span>
-        <span><i>📋</i> משימות</span>
-      </div>
-      <div class="nav-item" data-tab="tabWeek" onclick="switchTab('tabWeek')">
-        <span><i>🗓</i> הלוח השבועי</span>
-      </div>
-      <div class="nav-item" data-tab="tabSwaps" onclick="switchTab('tabSwaps')">
-        <span id="swapsBadge" class="badge">0</span>
-        <span><i>🔄</i> החלפות</span>
-      </div>
-      <div class="nav-item" data-tab="tabSkills" onclick="switchTab('tabSkills')">
-        <span><i>🎓</i> כישורים</span>
-      </div>
-      <div class="nav-item" data-tab="tabConstraints" onclick="switchTab('tabConstraints')">
-        <span><i>📝</i> אילוצים</span>
-      </div>
-      <div id="navManager" class="nav-item" data-tab="tabManager" onclick="switchTab('tabManager')" style="display:none">
-        <span><i>🛠</i> ניהול</span>
-      </div>
-      <!-- 21/12 (guides.js): the guides' groups, only for a person the server marks once the groups are connected -->
-      <div id="navGuides" class="nav-item" data-tab="tabGuides" onclick="switchTab('tabGuides')" style="display:none">
-        <span id="guidesBadge" class="badge"></span>
-        <span><i>🎲</i> חוגים</span>
-      </div>
-    </nav>
   </section>
 
   <script src="./app.js?v=p47"></script>
@@ -1057,6 +1058,7 @@
   <script src="./mymonth.js?v=p47"></script>
   <script src="./taskpics.js?v=p47"></script>
   <script src="./help.js?v=p47"></script>
+  <script src="./keys.js?v=p47"></script>
   <script>
     // Service worker: the shell is cached so the portal opens with no signal; index.html itself
     // is network-first (see sw.js). Registration failure is silent — the page works without it.
