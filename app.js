@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p48';
+const BUILD = 'p49';
 
 /* ==================================================================
    The key (personal link)
@@ -73,13 +73,13 @@ var TAB_ASKED = '', PLACE_ASKED = false;
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
-/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. */
+/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?fault=push": the report of a fault from the page of the phone's alerts. */
 var TASKS_ASKED = '';
 (function readTasks() {
   try {
-    var q = new URLSearchParams(window.location.search), list = q.get('list');
-    if (!list) return;
-    if (/^(opening|closing|late)$/.test(list)) { TASKS_ASKED = list; openAgain('?list=' + list); }
+    var q = new URLSearchParams(window.location.search), list = q.get('list'), fault = q.get('fault');
+    if (!list && !fault) return;
+    if (/^(opening|closing|late)$/.test(list) || fault === 'push') { TASKS_ASKED = list || 'fault'; openAgain(list ? '?list=' + list : '?fault=push'); }
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
@@ -528,7 +528,7 @@ function performLogin(empId, me) {
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
   if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
   if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
-  if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; tskOpenList(ask); }
+  if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask === 'fault') tskReportOpen('S-WS', 'התראות לטלפון'); else tskOpenList(ask); }
 }
 
 /** The guides' tab (21/12, guides.js): only for a person the server marks, entered with a personal key, once the groups are connected (init: guides). */
@@ -1992,6 +1992,8 @@ function renderMgrBuildSheet() {
   var pl = bs.pl;
   var head = mgrEl('div', 'mgr-bs-head');
   head.appendChild(mgrEl('b', 'mgr-bs-titlet', 'אירועי השבוע · ' + esc(mgrBsDates(bs))));
+  var fb = mgrEl('button', 'top-report'); fb.type = 'button'; fb.textContent = 'דיווח תקלה'; fb.onclick = function () { tskReportOpen(); };   // this sheet covers the top bar
+  head.appendChild(fb);
   var xb = mgrEl('button', 'mgr-x mgr-bs-x'); xb.type = 'button'; xb.textContent = '✕'; xb.setAttribute('aria-label', 'סגור'); xb.onclick = closeMgrBuildSheet;
   head.appendChild(xb);
   box.appendChild(head);
@@ -7208,7 +7210,8 @@ function triggerShiftSwapPrompt(shift) {
   );
 }
 
-function showLinksOnlyNotice(invalid, signedOut) {
+/** early (24/12/2026): a phone with no key gets the button and the paste field at once. Until then they came only with the server's first answer, 5 to 9 seconds later. */
+function showLinksOnlyNotice(invalid, signedOut, early) {
   // הסלקט והתווית שלו יורדים, ההודעה נשארת. הסתרת הקבוצה כולה (עד 09/10) הסתירה גם את ההודעה —
   // הקישור הכללי הציג רק כותרת, בלי "הכניסה דרך הקישור האישי" (נמדד בהעברה ל-PWA).
   var sel = document.getElementById('userSelect');
@@ -7219,7 +7222,7 @@ function showLinksOnlyNotice(invalid, signedOut) {
   if (btn) btn.style.display = 'none';
   var msg = document.getElementById('loginValidationMsg');
   // p29: the server says the app's sign-in is connected to the schedule (an older server, or one not connected, says nothing: no button)
-  var on = !!INITIAL_DATA && INITIAL_DATA.appEntry === true, stay = on && signedOut === true && !!appSid(), n = appName();
+  var on = early === true || (!!INITIAL_DATA && INITIAL_DATA.appEntry === true), stay = on && signedOut === true && !!appSid(), n = appName();
   var hint = document.getElementById('loginHint');
   if (hint) hint.textContent = on ? 'נכנסים בכפתור, או בקישור האישי שקיבלת מהמנהל.' : 'נכנסים בקישור האישי.';   // there is no list of names here
   msg.textContent = invalid ? (on ? '⚠️ הקישור הזה אינו תקף. אפשר להיכנס בכפתור, או לבקש מהמנהל קישור חדש ולהדביק אותו כאן.'
@@ -7359,6 +7362,8 @@ function bootInit() {
   var seq = ++bootSeq, asked = KEY;
   var loader = document.getElementById('initLoader');
   var btn = document.getElementById('btnLogin');
+  var early = !KEY;                                 // nobody to wait for: how to come in is on the card now
+  if (early) { if (loader) loader.style.display = 'none'; showLinksOnlyNotice(false, false, true); }
   api('init').then(function(data) {
     if (seq !== bootSeq || KEY !== asked) return;   // a later start, or another key since: this answer is not about who is here now
     if (storedKey() !== keySeen) {                  // another tab signed out, or opened a newer link, while this answer was on its way:
@@ -7379,6 +7384,7 @@ function bootInit() {
     if (loader) loader.style.display = 'none';
     if (btn) btn.disabled = false;
     if (!KEY && !INITIAL_DATA.linksOnly) nameLogin(true);
+    if (early && INITIAL_DATA.linksOnly && INITIAL_DATA.appEntry === true) return;   // the card already says it; what was typed or said there meanwhile stays
     autoLoginCheck();
   });
 }
