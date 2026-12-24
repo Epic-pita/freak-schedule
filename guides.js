@@ -170,7 +170,8 @@
         tries = 0;
         qSet(it.rid, function () { return null; });
         var extra = '', t = str(r.text);
-        if (it.body.kind === 'grid') t = t.replace(/^נשמר! \d+ נוכחים במפגש \d/, 'התיקון נשמר');   // the server counts only the marks that were sent: not how many came
+        t = t.replace('נשמר! 1 נוכחים ', 'נשמר! נוכח אחד ');
+        if (it.body.kind === 'grid') t = t.replace(/^נשמר! נוכח אחד במפגש \d/, 'התיקון נשמר').replace(/^נשמר! \d+ נוכחים במפגש \d/, 'התיקון נשמר');   // the server counts only the marks that were sent: not how many came
         if (r.left) extra += ' ' + (r.left === 1 ? 'סימון אחד לא נשמר, כי הילד כבר לא ברשימת הקבוצה.' : r.left + ' סימונים לא נשמרו, כי הילדים כבר לא ברשימת הקבוצה.') + ' לעדכן את מנהל החוגים.';
         if (r.kept) extra += ' השעות נשארו על שם מי שהעביר את המפגש.';
         say(!r.left, it.label + ': ' + (extra && !/[.!?]$/.test(t) ? t + '.' : t) + extra, !!r.left);

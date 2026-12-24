@@ -120,6 +120,7 @@
     [/^יש סימוני נוכחות במפגש שדווח "(.+?)"\. השעות לא שונו(?:\. (.+))?$/, function (m) { return 'players are marked as present in a session that was reported as "' + tr(m[1]) + '". The hours were not changed' + (m[2] ? '. ' + tr(m[2]) : ''); }],
     [/^(.+)\. השעות שנרשמו קודם למפגש \(([\d.]+)\) לא נספרות יותר(?:\. (.+))?$/, function (m) { return tr(m[1]) + '. The hours that were written before for this session (' + m[2] + ') are no longer counted' + (m[3] ? '. ' + tr(m[3]) : ''); }],
     [/^(בלי שעות|אף אחד לא סומן, לכן לא נרשמו שעות|השעות של המפגש נרשמו או תוקנו ביד, לכן הן לא שונו\. אם יש הבדל, המנהלים רואים אותו לבדיקה)\. (.+)$/, function (m) { return D[m[1]] + '. ' + tr(m[2]); }],
+    [/^נשמר! (?:1 נוכחים|נוכח אחד)(?: במפגש (\d))?(?:\.? (.+))?$/, function (m) { return 'Saved! 1 present' + (m[1] ? ' in session ' + m[1] : '') + (m[2] ? '. ' + tr(m[2]) : ''); }],
     [/^נשמר! (\d+) נוכחים במפגש (\d)(?:\.? (.+))?$/, function (m) { return 'Saved! ' + m[1] + ' present in session ' + m[2] + (m[3] ? '. ' + tr(m[3]) : ''); }],
     [/^אין מפגש בשבוע (\d) - לא נשמר דבר$/, function (m) { return 'There is no session in week ' + m[1] + ', nothing was saved'; }],
     [new RegExp('^לקבוצה (.+) אין מפגש בשבוע (\\d) של ' + M + '\\. (.+)$'), function (m) { return 'The group ' + tr(m[1]) + ' has no session in week ' + m[2] + ' of ' + D[m[3]] + '. ' + tr(m[4]); }],

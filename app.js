@@ -2613,7 +2613,7 @@ function renderMgrAssign() {
     if (mgrRowHidden(row)) return;   // an event row with nothing in it all week: nothing to do there
     var tr = mgrEl('tr');
     var rt = mgrRowTitle(row), custom = row.kind === 'custom' && mgrCanEdit();
-    var th = mgrEl('th', 'mgr-rowh' + (custom ? ' tap' : ''), '<b>' + esc(rt.name) + (custom ? ' ✎' : '') + '</b>' + (rt.hours ? '<small>' + esc(rt.hours) + '</small>' : '') + (rt.note ? '<small class="mgr-off-note">' + esc(rt.note) + '</small>' : ''));
+    var th = mgrEl('th', 'mgr-rowh' + (custom ? ' tap' : ''), '<b>' + esc(rt.name) + (custom ? ' ✏️' : '') + '</b>' + (rt.hours ? '<small>' + esc(rt.hours) + '</small>' : '') + (rt.note ? '<small class="mgr-off-note">' + esc(rt.note) + '</small>' : ''));
     if (custom) th.onclick = function () { mgrOpenTool('row', row.label); };   // its fixed people and removing it
     tr.appendChild(th);
     res.days.forEach(function (day, di) { tr.appendChild(mgrCellEl(res, row, day, (row.cells || [])[di] || { v: '', can: '' })); });
@@ -5937,6 +5937,7 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) 
   clockChoicesEl(parent, choices, { first: own ? 'events' : '', reports: own ? clockList(clockData && clockData.choicesAny && clockData.choicesAny.chugs).filter(clockIsReported) : [], sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(choices, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null,
     onPick: function (c) { dr.pick = clockKey(c); redraw(); } });
   clockReasonEl(parent, dr);
+  clockGoEl(parent, busy, err, onGo, days.length ? 'לשלוח לאישור: ' + (days.length + (dr.date ? 1 : 0) === 1 ? 'יום אחד' : days.length + (dr.date ? 1 : 0) + ' ימים') : '');
   if (many) {
     var more = mgrEl('button', 'btn btn-secondary clock-more'); more.type = 'button'; more.textContent = '＋ להוסיף עוד יום'; more.disabled = !!busy;
     more.onclick = function () {
@@ -5946,7 +5947,6 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) 
     };
     parent.appendChild(more);
   }
-  clockGoEl(parent, busy, err, onGo, days.length ? 'לשלוח לאישור: ' + (days.length + (dr.date ? 1 : 0) === 1 ? 'יום אחד' : days.length + (dr.date ? 1 : 0) + ' ימים') : '');
 }
 
 function clockReasonEl(parent, dr) {

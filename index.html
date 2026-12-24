@@ -851,6 +851,8 @@
     /* the check of 25/12: nothing that is read is under 13 px (the tables of a phone apart) */
     .day-head .cnt, .card-tag, .mgr-reason, .mgr-legend, .mgr-skill, .mgr-why, .mgr-cand span, .tsk-card-s, .tsk-task-s, .tsk-mark, .trn-row-s, .trn-meta, .clock-choice .mgr-why, .skill-gap-status, .modal-box p { font-size: 13px; }
     .mgr-legend { margin-bottom: 8px; }
+    .tsp-name ~ .link-btn { display: block; }
+    #tabWeek:has(#weekBoardContainer > .empty-state) .card-tag { display: none; }
     .oln-b i { width: 9px; height: 9px; margin-inline-end: 4px; border: solid var(--warning); border-width: 0 0 2px 2px; font-size: 0 !important; transform: rotate(45deg); }
     .mgr-skill.ok { color: var(--success); }
     .modal-actions .btn.red { background: #b91c1c; }
@@ -1019,9 +1021,9 @@
         <div id="tskOpening"></div>
         <div id="tskClosing"></div>
         <div id="tskAdd"></div>
-        <div id="tskReport"></div>
         <div id="tskTeam"></div>
         <div id="tskMgr"></div>
+        <div id="tskReport"></div>
         <input type="file" id="tspFile" accept="image/*" hidden onchange="tspFile(this)">
       </div>
 

@@ -35,7 +35,6 @@
   ];
   // [selector, part, kind]: h = inside a heading, sum = inside a fold's summary, fold = before a fold's content, top = a row at the top of a box
   var PLACES = [
-    ["#loginScreen .login-card h2", "in", "h"],
     ["#tabMyShifts .scr-2 h3", "mine", "h"],
     ["#clockDetHours > summary", "clock", "sum"],
     ["#tabTasks", "tasks", "top"],
