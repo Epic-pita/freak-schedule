@@ -297,6 +297,7 @@
         a += todo(esc(m.group), m.state === 'late' ? mark('bad', 'חסר דיווח על השלמה') : m.state === 'closed' && m.due ? mark('bad', 'השלמה של חודש שנסגר') : mark(m.state === 'closed' ? 'bad' : 'now', 'חסר תאריך להשלמה'),
           dot(['המפגש שבוטל: ' + esc(m.date), m.due && 'ההשלמה נקבעה ל-' + esc(m.due), m.state === 'closed' && 'החודש נסגר. לברר עם המנחה אם ההשלמה התקיימה', m.group.indexOf(m.dm) < 0 && esc(m.dm)]), '', 'groups|' + m.gid);
       });
+      (d.applies || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'נרשם להנחיה'), dot([x.since && (days(x.since) < 1 ? 'היום' : esc(x.since.slice(8) + '/' + x.since.slice(5, 7))), tel(x.phone), esc(x.mail)]), act ? K.two('mApplyDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', ''); });
       (d.guests || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'הגיע ולא ברשימה'), dot([esc(x.group), esc(x.days), esc(x.note), esc(x.dm)]), act ? K.two('mGuestDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', x.gid ? 'groups|' + x.gid : ''); });
       firsts().forEach(function (t) { var g = grp(t.gid); a += todo(esc(t.name), mark('now', 'מפגש ראשון היום'), esc(dot([g && g.hour, g ? short(g) : t.group])), act ? waLink(t.phone, t.wa, 'להזכיר למשפחה') : '', 'trial|' + t.pid); });
       due.forEach(function (x) { a += todo(esc(x.name), mark('now', 'לחזור היום'), dot([waitSub(x), x.last && esc(x.last.note)]), '', 'place|' + x.wid); });
@@ -593,6 +594,7 @@
       },
       /* one session's own report: from the list of contradictions, or a manager who is also a guide from their own alert */
       mFix: function (id) { report(id); },
+      mApplyDone: function (id) { var x = by(M.d.applies, 'id', id); if (x) K.act('mApplyDone', { id: id }, done(), x.name); },
       mGuestDone: function (id) { var x = by(M.d.guests, 'id', id); if (x) K.act('mGuestDone', { id: id, v: x.v }, done(), x.name); },
       mMissing: function () { go('groups'); M.filter = 'miss'; K.draw(); },
       /* who waits */
@@ -671,6 +673,8 @@
       started: function () { return M.started; },
       start: function (guide) { M.guide = guide; M.started = true; M.err = ''; if (!M.d) oldView(); load(true); },
       failed: function (t) { M.err = t; K.draw(); },
+      /** Straight to one of the tabs (an alert of the app that leads here). */
+      tab: function (id) { M.trail = []; M.page = ''; M.more = false; M.tab = id; if (K.el()) K.draw(); },
       /** Back after a while: names that lay in the memory of a sleeping phone go first, then everything is read again. */
       wake: function () {
         if (!M.d || !M.at) return;

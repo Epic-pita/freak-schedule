@@ -192,6 +192,8 @@ function alrTeam(a) {
   return 'ראו ' + Number(t.seen) + ' מתוך ' + Number(t.of) + (a.open === false ? '. ההתראה נסגרה' : '. עוד לא: ' + (t.missing || []).map(alrStr).join(', '));
 }
 function alrLine(cls, text) { return text ? '<div class="' + cls + '">' + esc(text) + '</div>' : ''; }
+/** The tab of the groups is on this person's bar. */
+function alrHasGuides() { var n = document.getElementById('navGuides'); return !!n && n.style.display !== 'none'; }
 function alrRow(o) {
   var busy = o.item && alrSending === o.item.tapId, h = '<div class="alr-row' + (o.done ? ' ok' : '') + '"><div class="alr-t">🔔 <bdi>' + esc(o.title) + '</bdi></div>';
   if (o.a && o.a.unknownShift) h += alrLine('alr-s', 'לא ידוע מי במשמרת היום, לכן זה מופיע אצל כולם.');
@@ -203,7 +205,7 @@ function alrRow(o) {
   else if (o.a.list) h += '<div class="alr-acts"><button type="button" data-alr="list" data-id="' + esc(o.a.id) + '">לרשימה</button></div>';   // APP-59
   else {
     h += '<div class="alr-acts">' + (o.a.clock ? '<button type="button" data-alr="clock">לשעון</button>' : '') + '<button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
-         (ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
+         (o.a.go === 'tasks' || ((o.a.go === 'guides' || o.a.go === 'place') && alrHasGuides()) ? '<button type="button" data-alr="go" data-id="' + esc(o.a.id) + '">לטפל</button>' : ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
   }
   return h + '</div>';
 }
@@ -214,6 +216,7 @@ function alrRender() {
   if (alrOn()) {
     var q = alrQueue();
     alrList.forEach(function (a) {
+      if (a.in && alrList.some(function (x) { return x.id === a.in && x.mine === 'must'; })) return;   // 24/12: it is counted in the one line of its subject
       if (a.list && typeof olnShows === 'function' && olnShows('list')) return;   // the line at the top says it already
       if (a.report && ((typeof olnShows === 'function' && olnShows('report')) || !(a = alrDuty(a)))) return;   // the line at the top says it already (oneline.js)
       if (a.clock && alrClockSaid(a.clock)) return;
@@ -281,6 +284,13 @@ function alrBox() {
     if (what === 'seen') alrSeen(id);
     else if (what === 'report') alrReport(id);
     else if (what === 'list') alrList.forEach(function (a) { if (a.id === id && a.list && typeof tskOpenList === 'function') tskOpenList(alrStr(a.list.key)); });
+    else if (what === 'go') {   // to the place where it is handled. It is a "ראיתי" too: the strip is out of the way, and what was not done comes back after some hours
+      var to = alrList.filter(function (a) { return a.id === id; })[0];
+      alrSeen(id);
+      switchTab(to && to.go === 'tasks' ? 'tabTasks' : 'tabGuides');
+      if (to && to.go === 'place' && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place();
+      window.scrollTo(0, 0);
+    }
     else if (what === 'ok') alrOk(id);
     else if (what === 'clock') {
       switchTab('tabMyShifts');

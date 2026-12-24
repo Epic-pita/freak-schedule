@@ -906,6 +906,8 @@
       if (!MGR || S.mode) wanted();
       loadAlerts();
     },
+    /** Straight to who waits for placement, on a manager's screen (the alert of the registrations). Its tab is open already. */
+    place: function () { if (el && MGR && (!S.mode || managing())) { if (S.gid) leave(0); MGR.tab('place'); } },
     waiting: waiting,
     unsaved: function () { return dirty() || guestTyped(); },
     part: function (make) {

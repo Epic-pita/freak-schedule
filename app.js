@@ -62,12 +62,14 @@ var REPORT_ASKED = '';
   } catch (e) {}
 })();
 /** "?tab=guides": the button "חוגים" of the app's home. Opened once, after the sign-in; a person without that tab stays on the first one. */
-var TAB_ASKED = '';
+var TAB_ASKED = '', PLACE_ASKED = false;
 (function readTab() {
   try {
-    if (new URLSearchParams(window.location.search).get('tab') !== 'guides') return;
+    var tab = new URLSearchParams(window.location.search).get('tab');
+    if (tab !== 'guides' && tab !== 'place') return;   // place: the part of who waits for placement (24/12, the alert of the registrations)
     TAB_ASKED = 'tabGuides';
-    openAgain('?tab=guides');
+    PLACE_ASKED = tab === 'place';
+    openAgain('?tab=' + tab);
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
@@ -524,7 +526,7 @@ function performLogin(empId, me) {
   loadMyShifts();
   loadOpenSwaps();
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
-  if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') switchTab(tab); }
+  if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
   if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
   if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask === 'fault') tskReportOpen('S-WS', 'התראות לטלפון'); else tskOpenList(ask); }
 }
