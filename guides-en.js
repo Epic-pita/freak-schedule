@@ -16,7 +16,7 @@
     // the screen
     'טוען…': 'Loading…', 'טוען את הקבוצות…': 'Loading the groups…', 'טוען את הקבוצה…': 'Loading the group…', 'לנסות שוב': 'Try again', 'לסגור': 'Close', 'סגור': 'Close', 'בטוח? עוד לחיצה': 'Sure? Tap again',
     'קבוצות': 'Groups', 'שעות': 'Hours', 'גיגים': 'Gigs', 'קישורים': 'Links', 'עזרה': 'Help', 'חלקים': 'Parts', 'דיווח מפגש': 'Report a session', 'בלי קליטה': 'No signal', 'הדיווח': 'the report',
-    '→ לכל החוגים': '← To all the groups', 'דף מהיר:': 'Quick page (Hebrew):',
+    'חוגים': 'Groups', '→ לכל החוגים': '← To all the groups', 'דף מהיר:': 'Quick page (Hebrew):',
     'היום': 'Today', 'שאר הקבוצות שלי': 'My other groups', 'הקבוצות שלי': 'My groups', 'כל שאר הקבוצות': 'All other groups', 'כל הקבוצות': 'All groups', 'אין קבוצות רשומות על שמך.': 'No groups are listed under your name.',
     'החלפה': 'Cover', 'אני מחליף/ה': 'I am covering', 'לאשר החלפה': 'Confirm cover', 'ההחלפה נרשמת על שמך ופתוחה עד סוף מחר.': 'The cover is written under your name and stays open until the end of tomorrow.',
     'בלי דיווח לא נרשמות שעות. ההתראה יורדת אחרי שמדווחים.': 'Without a report no hours are written. The alert goes away after you report.', 'לדווח': 'Report', 'ראיתי': 'Got it',

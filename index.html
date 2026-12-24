@@ -87,9 +87,18 @@
       gap: 8px;
     }
     .btn:active { background: var(--primary-hover); }
-    .btn-secondary { background: var(--border); margin-top: 12px; font-size: 13px; padding: 10px; }
-    .btn-action { background: #334155; padding: 8px 12px; font-size: 13px; border-radius: 6px; border: 1px solid #475569; color: #fff; cursor: pointer; }
-    .btn-sm { width: auto; padding: 6px 12px; font-size: 13px; }
+    .btn:disabled, .mgr-sheet button:disabled { opacity: .55; cursor: default; }
+    /* every field: dark, with a light sign of its clock or calendar */
+    input, select, textarea { color-scheme: dark; font-family: inherit; }
+    input[type="time"], input[type="date"], input[type="tel"], input[type="email"] { min-height: 44px; background: #0b0f19; border: 1px solid var(--border); color: #fff; padding: 10px 12px; border-radius: 8px; font-size: 16px; }
+    #btnSettings, #btnLogout { min-height: 44px; margin-top: 8px; font-size: 14.5px; }
+    #tabMyShifts ~ #btnSettings { margin-top: 24px; }
+    .foot-links { margin: 8px 0 4px; text-align: center; font-size: 14px; }
+    .foot-links a { display: inline-flex; align-items: center; min-height: 44px; }
+    .btn-secondary { background: #1f2c48; border: 1px solid #334366; margin-top: 12px; font-size: 13px; padding: 10px; }
+    .btn-action { background: #1f2c48; padding: 8px 12px; font-size: 13px; border-radius: 8px; border: 1px solid #334366; color: #fff; cursor: pointer; }
+    .btn-sm { width: auto; min-height: 40px; padding: 6px 14px; font-size: 14px; }
+    .link-btn { min-height: 44px; }
 
     /* Bottom Navigation */
     .nav-tabs {
@@ -213,7 +222,8 @@
     }
     .modal-box h4 { font-size: 17px; margin-bottom: 8px; }
     .modal-box p { font-size: 13px; color: var(--text-muted); margin-bottom: 16px; }
-    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .modal-actions { display: flex; gap: 8px; }
+    .modal-actions .btn { min-height: 44px; margin: 0; font-size: 14.5px; }
 
     /* אייפון (13/10): הקשה כפולה מהירה על כפתור הזמינות עשתה זום. manipulation מבטל את הזום בהקשה כפולה
        ומשאיר זום בצביטה — הצביטה נשארת למי שצריך להגדיל. */
@@ -263,14 +273,39 @@
     .wk-hidden { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
 
     /* the signs (desk.js): a decorating picture is left out, one that says something is a line icon */
-    .dk-em { display: none; }
-    .dk-ic { display: inline-block; position: relative; flex: none; width: 17px; height: 17px; overflow: hidden; vertical-align: -3px; font-size: 0 !important; }
+    .dk-em { display: none !important; }
+    .dk-ic { display: inline-block !important; position: relative; flex: none; width: 17px; height: 17px; overflow: hidden; vertical-align: -3px; font-size: 0 !important; }
     .dk-ic svg { position: absolute; inset: 0; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
     .dk-ic.ok { color: #34d399; } .dk-ic.warn { color: #fbbf24; } .dk-ic.bad { color: #f87171; } .dk-ic.mute { color: var(--text-muted); }
 
     /* the title line of a screen: the title, and at the other end the refresh and the "?" */
     .scr-h { display: flex; justify-content: space-between; align-items: center; position: relative; min-height: 44px; margin-bottom: 8px; }
-    .scr-h h3 { font-size: 18px; }
+    .scr-h h3 { font-size: 18px; margin-inline-end: auto; }
+    .scr-h > .card-tag { white-space: nowrap; }
+    .scr-2 { margin-top: 16px; }
+    .scr-2 h3 { font-size: 16px; }
+    .scr-wide { display: none; }
+    .scr-p { font-size: 13.5px; line-height: 1.5; color: var(--text-muted); margin-bottom: 12px; }
+    /* the title line of the tasks, of the procedures and of a card: the title, the refresh in words, and the "?" last */
+    #tabTasks { position: relative; }
+    #tabTasks > .hq-row { position: absolute; top: 5px; inset-inline-end: 0; margin: 0; z-index: 1; }
+    .tsk-h { min-height: 44px; padding-inline-end: 46px; font-size: 18px; }
+    .trn-reload::after, .tsk-reload::after, .clock-reload::after, .mm-reload::after, .oln-r::after, .mgr-staff-reload::after { content: 'רענון'; }
+    .trn-reload.btn, .tsk-reload.btn, .clock-reload.btn, .mgr-staff-reload.btn, .mm-card .mm-reload, #oneLine .oln-r { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 0; height: 44px;
+      min-height: 44px; padding: 0; margin: 0; background: none; border: 0; color: var(--info); font-size: 14px; font-weight: 400; }
+    .mm-h .hq-q.hq-q { order: 3; margin: 0 !important; }
+    .mm-h .mm-reload.mm-reload { order: 2; margin-inline-start: auto !important; }
+    /* a card of a task list: the words and "how?" in one line, the answers under them (on a computer at the end of the same line) */
+    .tsk-card { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+    .tsk-card > * { flex: 1 1 100%; }
+    .tsk-card > .tsk-card-t { flex: 1 1 160px; }
+    .tsk-card > .trn-how.trn-how { flex: none; min-height: 40px; margin: 0; padding: 4px 10px; background: none; border: 0; color: var(--info); font-weight: 400; }
+    .card-tag.none { background: #1e293b; color: var(--text-muted); }
+    /* a card with a word on its state: the word at the other end of the title */
+    .card > .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .card-tag { flex: none; background: #312e81; border-radius: 10px; padding: 2px 10px; }
+    .status-pill:not(.st-want, .st-maybe, .st-cant, .st-off) { background: #1b2740; color: #cbd5e1; border: 1px solid #475569; opacity: 1 !important; }
+    .mark-row { margin-bottom: 12px; }
     .scr-h:has(h3 > .hq-q) { padding-inline-end: 46px; }
     .scr-h h3 > .hq-q { position: absolute; inset-inline-end: 0; top: 5px; margin: 0; }
 
@@ -350,7 +385,9 @@
     .mgr-fold[open] > summary::before { transform: rotate(-45deg); }
     .mgr-fold > summary > .hq-q { margin-inline: auto 0; }
     .mgr-fold[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+    .mgr-fold[open] { padding-bottom: 14px; }
     .mgr-fold .card { margin-bottom: 10px; }
+    .mgr-fold > label:not(:first-of-type), .mgr-fold .tsk-form > label { margin-top: 14px; }
     .mgr-more { margin-top: 6px; }
     .mgr-more summary { cursor: pointer; font-size: 12.5px; color: var(--text-muted); }
     .mgr-warns { color: var(--warning); }
@@ -383,7 +420,7 @@
     .mgr-hint { display: block; color: var(--text-muted); opacity: .6; font-size: 10.5px; }
     /* B-WS-3 (14/11): a proposed name and its reason — the reason wraps inside the cell and never widens the column */
     .mgr-chp.mgr-prop { border-style: dotted; }
-    .mgr-why { display: block; max-width: 9em; margin: 1px auto 0; color: var(--text-muted); font-size: 10.5px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+    .mgr-grid .mgr-why { display: block; max-width: 9em; margin: 1px auto 0; color: var(--text-muted); font-size: 10.5px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
     .mgr-prop-card { background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; overflow-wrap: anywhere; }
     .mgr-prop-card .mgr-prop-h { margin-bottom: 4px; }
     .mgr-prop-card .mgr-prop-l { margin-top: 6px; }
@@ -522,7 +559,8 @@
       padding: 12px 18px; border-radius: 8px; color: #fff; font-size: 14px; font-weight: 600;
       display: none; z-index: 2000; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
     }
-      .mgr-pub-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      .mgr-strip .mgr-go { min-height: 44px; }
+    .mgr-pub-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .mgr-pub-acts .btn { min-height: 44px; flex: 1 1 140px; }
     .mgr-strip + .mgr-pub-acts { margin: 0 0 8px; }
     /* stage 9 (18/10): the staff card — the fold "👥 צוות" (what to handle, filters, one row per person) and the person's sheet */
@@ -674,8 +712,8 @@
     .trn-trainee { min-height: 44px; margin: 0 6px 6px 0; }
     .trn-sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 90; }
     .trn-sheet { position: fixed; inset-inline: 8px; bottom: 76px; top: 8vh; overflow-y: auto; background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px; z-index: 91; }
-    .trn-x { width: auto; min-height: 44px; min-width: 44px; margin: 0 0 8px; }
-    .trn-card-h { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    .trn-x { position: absolute; inset-inline-end: 14px; top: 12px; width: 44px; min-height: 44px; min-width: 44px; margin: 0; padding: 0; }
+    .trn-card-h { display: flex; align-items: center; min-height: 40px; padding-inline-end: 56px; font-size: 18px; font-weight: 700; margin-bottom: 8px; }
     .trn-steps { padding-inline-start: 22px; margin: 0 0 8px; font-size: 16px; line-height: 1.65; }
     .trn-steps li { margin-bottom: 6px; word-break: break-word; }
     .trn-meta { font-size: 12.5px; color: var(--text-muted); margin-bottom: 6px; }
@@ -775,7 +813,7 @@
       .mgr-scroll { margin-inline: 0; }
       .mgr-grid { font-size: 13.5px; }
       /* lists of days and cards: side by side. A line that is not a day or a card (a note, a message) takes the whole row */
-      #weekBoardContainer:has(> .day-group), #myShiftsContainer:has(> .day-group) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; align-items: start; }
+      #myShiftsContainer:has(> .day-group) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; align-items: start; }
       #constraintsMatrixContainer, #fixedMatrixContainer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
       #weekBoardContainer > :not(.day-group), #myShiftsContainer > :not(.day-group), #constraintsMatrixContainer > :not(.day-block), #fixedMatrixContainer > :not(.day-block) { grid-column: 1 / -1; }
       /* what is read or typed line by line stays at a comfortable width */
@@ -906,13 +944,14 @@
 
       <!-- TAB 1: המשמרות שלי -->
       <div id="tabMyShifts" class="tab-content" style="display: block;">
+        <div class="scr-h scr-wide"><h3>שלי</h3></div>
         <!-- stage 10 (18/10): the attendance clock — the card, "🧾 השעות שלי" under it, and its sheet -->
         <div id="clockCard"></div>
-        <details class="mgr-fold clock-fold" id="clockDetHours"><summary>🧾 השעות שלי</summary><div id="clockHours"></div><div id="myYearRoot"></div></details>
+        <div id="myHoursCol"><details class="mgr-fold clock-fold" id="clockDetHours"><summary>🧾 השעות שלי</summary><div id="clockHours"></div><div id="myYearRoot"></div></details>
+        <div id="myMonthRoot"></div></div>
         <div id="clockSheet" class="mgr-picker"></div>
-        <div id="myMonthRoot"></div>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-          <h3 style="font-size: 17px;">המשמרות שלי השבוע</h3>
+        <div class="scr-h scr-2">
+          <h3>המשמרות שלי השבוע</h3>
           <span id="karmaPill" class="card-tag" style="display:none;"></span>
         </div>
         <div id="myShiftsContainer">
@@ -939,14 +978,11 @@
 
       <!-- TAB 5: הכישורים שלי וההכשרות -->
       <div id="tabSkills" class="tab-content" style="display: none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <h3 style="font-size:17px;">הכישורים שלי</h3>
+        <div class="scr-h">
+          <h3>כישורים</h3>
           <span id="skillsPill" class="card-tag" style="display:none;"></span>
         </div>
-        <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">
-          כישור שאינו מוסמך אינו מסתיר ממך משמרת — הוא רק מונע שיבוץ אוטומטי אליה.
-          אפשר לבקש הכשרה בלחיצה.
-        </p>
+        <p class="scr-p">גם כשחסר לך כישור רואים את המשמרת ואפשר לבקש אותה. רק השיבוץ האוטומטי מדלג עליך. כדי ללמוד כישור לוחצים "בקש הכשרה".</p>
         <div id="skillsContainer">
           <div class="loader">טוען כישורים...</div>
         </div>
@@ -956,9 +992,9 @@
 
       <!-- TAB 2: הלוח השבועי המלא -->
       <div id="tabWeek" class="tab-content" style="display: none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-          <h3 style="font-size:17px;">הלוח השבועי</h3>
-          <span class="card-tag" style="background:#312e81;color:#c7d2fe;">המשמרות שלך מודגשות</span>
+        <div class="scr-h">
+          <h3>הלוח השבועי</h3>
+          <span class="card-tag">המשמרות שלך מודגשות</span>
         </div>
         <div class="seg" role="group" aria-label="תצוגת הלוח">
           <button id="weekViewList" class="seg-btn" type="button" onclick="setWeekView('list')">📋 לפי ימים</button>
@@ -971,7 +1007,7 @@
 
       <!-- TAB 3: לוח החלפות פתוח -->
       <div id="tabSwaps" class="tab-content" style="display: none;">
-        <h3 style="margin-bottom: 14px; font-size: 17px;">לוח בקשות החלפה פתוחות</h3>
+        <div class="scr-h"><h3>החלפות</h3></div>
         <div id="openSwapsContainer">
           <div class="loader">טוען החלפות...</div>
         </div>
@@ -979,9 +1015,9 @@
 
       <!-- TAB 3: הגשת אילוצים מלאה לשבוע הבא -->
       <div id="tabConstraints" class="tab-content" style="display: none;">
-        <div style="margin-bottom: 16px;">
-          <h3 style="font-size: 17px; margin-bottom: 4px;">הגשת אילוצים לשבוע הבא</h3>
-          <p id="weekDatesSubtitle" style="font-size: 13px; color: var(--text-muted);">שבוע החל מ: --/--/----</p>
+        <div>
+          <div class="scr-h"><h3>אילוצים לשבוע הבא</h3></div>
+          <p id="weekDatesSubtitle" class="scr-p">שבוע החל מ: --/--/----</p>
         </div>
 
         <div class="field-group">
@@ -996,7 +1032,7 @@
           </select>
         </div>
 
-        <div style="margin-bottom: 12px;">
+        <div class="mark-row">
           <label id="markHint">הקישו על הכפתור ליד כל משמרת — כל הקשה מחליפה מצב:</label>
           <button class="link-btn" type="button" onclick="openSettings()">⚙️ שיטת סימון</button>
         </div>
@@ -1011,13 +1047,13 @@
         </div>
 
         <button id="btnSubmitConstraints" class="btn" type="button" onclick="doSubmitConstraintsV2()">
-          <span>שלח אילוצים למערכת (10 עמודות)</span>
+          <span>לשלוח אילוצים</span>
         </button>
 
         <!-- אילוצים קבועים (10/10): נשמרים בטאב עובדים דרך השרת, וממלאים מראש את הטופס השבועי -->
         <div id="fixedBox" style="margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border);">
-          <h3 style="font-size: 16px; margin-bottom: 4px;">🔁 אילוצים קבועים</h3>
-          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">מה שחוזר כל שבוע: לימודים, עבודה נוספת, יום קבוע שלא מתאים. הם ממלאים מראש את הטופס למעלה בכל שבוע, ואפשר לשנות לשבוע מסוים.</p>
+          <div class="scr-h scr-2"><h3>אילוצים קבועים</h3></div>
+          <p class="scr-p">מה שחוזר כל שבוע: לימודים, עבודה נוספת, יום קבוע שלא מתאים. הם ממלאים מראש את הטופס למעלה בכל שבוע, ואפשר לשנות לשבוע מסוים.</p>
           <div id="fixedMatrixContainer"></div>
           <div class="field-group">
             <label for="fixedNote">📝 הערה קבועה:</label>
@@ -1060,9 +1096,9 @@
         <div id="mgrBuildSheet" class="mgr-full" role="dialog" aria-modal="true"></div>
       </div>
 
-      <button id="btnSettings" class="btn btn-secondary" type="button" onclick="openSettings()" style="margin-bottom:10px;">⚙️ הגדרות</button>
+      <button id="btnSettings" class="btn btn-secondary" type="button" onclick="openSettings()">⚙️ הגדרות</button>
       <button id="btnLogout" class="btn btn-secondary" type="button" onclick="doLogout()">החלף משתמש / התנתק</button>
-      <p style="margin:14px 0 4px;text-align:center;font-size:14px"><a href="./quickstart.html" style="color:var(--info)">📖 התחלה מהירה</a> · <a href="./guide.html" style="color:var(--info)">המדריך המלא</a></p>
+      <p class="foot-links"><a href="./quickstart.html" style="color:var(--info)">📖 התחלה מהירה</a> · <a href="./guide.html" style="color:var(--info)">המדריך המלא</a></p>
     </div>
 
   </section>

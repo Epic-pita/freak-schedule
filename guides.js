@@ -508,9 +508,9 @@
     if (b.me.guide) tabs.push(['hours', 'שעות'], ['gigs', 'גיגים' + (b.gigsOpen ? ' <i>' + (+b.gigsOpen) + '</i>' : '')]);
     tabs.push(['links', 'קישורים']);
     if (MGR && b.me.all) h += '<button type="button" class="gd-back" data-a="toAll">→ לכל החוגים</button>';
-    h += '<div class="gd-tabrow"><div class="gd-tabs" role="tablist">' + tabs.map(function (t) {
+    h += '<div class="gd-top"><h3>חוגים</h3>' + langBtn() + qBtn(S.tab, (helpPart(S.tab) || [])[1]) + '</div><div class="gd-tabs" role="tablist">' + tabs.map(function (t) {
       return '<button type="button" role="tab" aria-selected="' + (S.tab === t[0]) + '" data-a="tab" data-id="' + t[0] + '">' + t[1] + '</button>';
-    }).join('') + '</div>' + qBtn(S.tab, (helpPart(S.tab) || [])[1]) + langBtn() + '</div>';
+    }).join('') + '</div>';
     return h + (S.tab === 'hours' ? hoursHtml() : S.tab === 'gigs' ? gigsHtml() : S.tab === 'links' ? linksHtml() : groupsHtml());
   }
   function card(g) {

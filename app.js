@@ -350,12 +350,14 @@ var fixedSaving = null;   // {who, done}: שמירה של הקבועים שיצ�
 var fixedCarry = [];   // אילוצים קבועים שהשרת החזיר והטופס לא מציג (יום או משמרת שאינם בו) — חוזרים בשמירה כמו שהם
 var loginGen = 0;      // עולה בכל כניסה ויציאה: תשובה מאוחרת של השרת אחרי "התנתק" לא נכתבת לטופס (ביקורת 10/10)
 
+var toastTimer = 0;
 function showToast(msg, type) {
+  clearTimeout(toastTimer);   // 24/12: the timer of the message before took the new one off the screen
   var t = document.getElementById('toastNotification');
   t.textContent = msg;
   t.style.background = (type === 'error' ? 'var(--danger)' : 'var(--success)');
   t.style.display = 'block';
-  setTimeout(function() { t.style.display = 'none'; }, (msg && String(msg).length > 60) ? 9000 : 4500);
+  toastTimer = setTimeout(function() { t.style.display = 'none'; }, (msg && String(msg).length > 60) ? 9000 : 4500);
 }
 
 var modalCallback = null;
@@ -363,6 +365,7 @@ var MODAL_INPUT_PH = 'פרט כאן...';   // the shared field's own hint, as in
 function openAppModal(title, desc, showInput, confirmText, callback) {
   document.getElementById('modalTitle').textContent = title;
   document.getElementById('modalDesc').textContent = desc;
+  if (/\d:\d\d-\d/.test(String(desc))) document.getElementById('modalDesc').innerHTML = hoursWhole(esc(desc));   // the hours of a shift stay in one piece, also at the end of a line
   var inputContainer = document.getElementById('modalInputContainer');
   var inputField = document.getElementById('modalInput');
   // stage 9: the field is shared — a caller that needs an address (the folder paste) sets its own direction and hint AFTER this
@@ -717,8 +720,7 @@ function loadMyShifts() {
         var box = document.createElement('div');
         box.className = 'day-group';
         box.innerHTML = '<div class="day-head"><span>' + esc(day) + '</span>' +
-                        '<span class="cnt">' + list.length +
-                        (list.length === 1 ? ' משמרת' : ' משמרות') + '</span></div>';
+                        '<span class="cnt">' + (list.length === 1 ? 'משמרת אחת' : list.length + ' משמרות') + '</span></div>';
 
         list.forEach(function(sh) {
           var card = document.createElement('div');
@@ -1022,6 +1024,12 @@ function renderMgrFresh() {
 function mgrCanEdit() { return AppState.canEdit !== false; }
 var MGR_VIEW_ONLY_LINE = 'המסך הזה לצפייה בלבד. שינויים עושה מנהל מאשר.';
 
+/** A sentence of ours keeps its words; a tail in the language of the platform ("…: ScriptApp is not defined") does not reach the screen. */
+function mgrPlain(v) {
+  var s = String(v == null ? '' : v).replace(/\s*[:—-]?\s*[^א-ת]*[A-Za-z]{3,}[^א-ת]*$/, '').trim();
+  return /[א-ת]/.test(s) ? s : 'משהו לא עבד. לרענן ולנסות שוב';
+}
+
 function mgrEl(tag, cls, html) {
   var e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -1069,8 +1077,8 @@ function renderManager(box, res) {
     });
   }
   if (sw.stranded || sw.expired) {
-    sec.appendChild(mgrEl('p', 'mgr-note', '⚠️ ' + esc((sw.stranded || 0) + (sw.expired || 0)) +
-      ' בקשות שצריך לטפל בהן בגיליון (תפריט ← "אישור בקשות החלפה").'));
+    sec.appendChild(mgrEl('p', 'mgr-note', '⚠️ ' + ((sw.stranded || 0) + (sw.expired || 0) === 1 ? 'בקשה אחת שצריך לטפל בה' : esc((sw.stranded || 0) + (sw.expired || 0)) + ' בקשות שצריך לטפל בהן') +
+      ' בגיליון (תפריט ← "אישור בקשות החלפה").'));
   }
   box.appendChild(sec);
 
@@ -1438,6 +1446,7 @@ function mgrBuildRun(week, expect, plan) {
   var evSent = mgrEvSeq;   // events added after this point were not seen by this build
   mgrLastBuild = null;
   renderMgrBuild(null);
+  renderMgrStrip();   // the strip says that a build runs, and does not offer to build again
   var gen = loginGen;
   var body = { week: week, expect: expect };
   if (plan) body.plan = plan;   // stage 7: events, notes and who-needs-staff go in the SAME request as the build; without a plan the request is as it always was
@@ -1477,12 +1486,15 @@ function mgrBuildRun(week, expect, plan) {
     } else if (r && r.transport) {
       out.innerHTML = '<div class="mgr-note">לא התקבלה תשובה. ייתכן שהבנייה עוד רצה — לרענן בעוד כמה דקות ולבדוק איזה שבוע בלוח, לפני שבונים שוב.' +
         (plan ? ' מה שרשמת ברשימת האירועים נשמר במכשיר.' : '') + '</div>';
+      showToast('לא התקבלה תשובה על הבנייה. הפירוט בחלק "בנייה".', 'error');
     } else {
-      out.innerHTML = '<div class="mgr-note">❌ לא נבנה: ' + esc(r ? r.error : '') +
+      showToast('השבוע לא נבנה. הסיבה בחלק "בנייה".', 'error');
+      out.innerHTML = '<div class="mgr-note">❌ לא נבנה: ' + esc(mgrPlain(r ? r.error : '')) +
         (r && r.midway ? '<br>אם הלוח בגיליון נראה ריק או חלקי — השבוע הקודם שמור בטאב "גיבוי …" האחרון.' : '') +
         (plan ? '<br>מה שרשמת ברשימת האירועים נשמר במכשיר — אפשר לנסות שוב.' : '') + '</div>';
     }
     mgrLastBuild = out;
+    renderMgrStrip();
     // stage 7: a successful build answers with the new board - drawn at once; only the overview (status, strip, cards) is read again
     if (r && r.success && mgrBoardFromAnswer(r)) loadMgrOverview();
     else loadManager();   // the status, the board for assigning and this card again — with the answer under it
@@ -2164,7 +2176,8 @@ function renderMgrStatus(board) {
 /** The confirm window of publishing (the card's button and the strip's button open the same one). */
 function mgrAskPublish(board, btn) {
   var wk = isoShort(board.week), see = isoShort(board.staffSee);
-  openAppModal('פרסום השבוע', 'לפרסם לצוות את שבוע ' + wk + '? מהרגע הזה כולם רואים אותו באפליקציה' +
+  var marks = mgrPendCount();
+  openAppModal('פרסום השבוע', (marks ? (marks === 1 ? 'שינוי אחד שסימנת עוד לא נשמר ולא ייכנס' : marks + ' שינויים שסימנת עוד לא נשמרו ולא ייכנסו') + ' לפרסום. לשמור אותם קודם?\n' : '') + 'לפרסם לצוות את שבוע ' + wk + '? מהרגע הזה כולם רואים אותו באפליקציה' +
     (see ? ', ושבוע ' + see + ' יורד מהמסך.' : '.'), false, 'פרסם', function () {
     mgrDecide('mgrPublish', { week: board.week }, btn);
   });
@@ -3012,7 +3025,7 @@ function renderMgrSaveBar() {
   sv.onclick = mgrSavePending;
   var cn = mgrEl('button', 'btn btn-secondary btn-sm mgr-cancel'); cn.type = 'button'; cn.textContent = 'בטל הכל';
   cn.onclick = function () {
-    openAppModal('ביטול השינויים', 'לבטל את כל מה שסימנת ועוד לא נשמר?', false, 'בטל הכל', function () {
+    openAppModal('ביטול השינויים', 'למחוק את כל מה שסימנת ועוד לא נשמר?', false, 'כן, למחוק', function () {
       mgrProposal = null;   // B-WS-3: the proposal goes with its marks
       mgrPending = {}; mgrPendingWeek = '';
       mgrPendRefresh();
@@ -3022,7 +3035,7 @@ function renderMgrSaveBar() {
   box.appendChild(row);
   Object.keys(mgrPending).forEach(function (k) {
     var p = mgrPending[k];
-    if (p.reason) box.appendChild(mgrEl('div', 'mgr-bar-err', '⚠️ ' + esc(p.title) + ': ' + esc(p.reason)));
+    if (p.reason || p.changed) box.appendChild(mgrEl('div', 'mgr-bar-err', '⚠️ ' + esc(p.title) + ': ' + esc(p.reason || 'התא השתנה בינתיים. לבדוק ולשמור שוב.')));
   });
 }
 
@@ -3882,7 +3895,7 @@ function mgrChugCard(res) {
   sw.onclick = function () { if (unknown) return; mgrChugAutoRun(!on); };   // the button is disabled too; a tap that gets through must not guess a direction
   row.appendChild(sw);
   card.appendChild(row);
-  if (unknown) card.appendChild(mgrEl('div', 'mgr-note mgr-chug-unk', '⚠️ לא ידוע אם העדכון האוטומטי דלוק' + (mgrFold(res.chugAutoError) ? ': ' + esc(mgrFold(res.chugAutoError)) : '') + ' — ↻ לרענן את המסך ולנסות שוב.'));
+  if (unknown) card.appendChild(mgrEl('div', 'mgr-note mgr-chug-unk', '⚠️ לא ידוע אם העדכון האוטומטי דלוק' + '. לרענן את המסך ולנסות שוב.'));
   var rf = mgrEl('button', 'btn btn-sm btn-secondary mgr-chug-refresh'); rf.type = 'button';
   rf.textContent = mgrChugBusy === 'refresh' ? MGR_BUSY : '🔄 רענן חוגים עכשיו';
   rf.disabled = busy;
@@ -4234,7 +4247,7 @@ function renderMgrStaff() {
   // rule 8ז: a source that could not be read is said, its part of every card is "not known"
   mgrStaffSources().forEach(function (s) {
     var key = String(s.key || '');
-    if (s.ok === false) box.appendChild(mgrEl('div', 'mgr-note mgr-staff-src', '⚠️ ' + esc(mgrFold(s.text) || (Object.prototype.hasOwnProperty.call(MGR_STAFF_SRC, key) ? MGR_STAFF_SRC[key] : 'מקור לא נקרא: ' + key)) + ' — החלק הזה בכרטיסים לא ידוע.'));
+    if (s.ok === false) box.appendChild(mgrEl('div', 'mgr-note mgr-staff-src', '⚠️ ' + esc((mgrFold(s.text) && mgrPlain(mgrFold(s.text))) || (Object.prototype.hasOwnProperty.call(MGR_STAFF_SRC, key) ? MGR_STAFF_SRC[key] : 'מקור לא נקרא: ' + key)) + ' — החלק הזה בכרטיסים לא ידוע.'));
     else if (s.warn === true && mgrFold(s.text)) box.appendChild(mgrEl('div', 'mgr-note mgr-staff-srcwarn', '⚠️ ' + esc(s.text)));   // read, but old: the data is shown
     else if (mgrFold(s.text)) box.appendChild(mgrEl('div', 'mgr-legend mgr-staff-srcinfo', 'ℹ️ ' + esc(s.text)));
   });
@@ -4457,7 +4470,7 @@ function mgrStaffFact(sec, ok, html, cls) {
 
 function mgrStaffPersonEl(sheet, p) {
   var st = String(p.status || '');
-  sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-meta', [p.id, p.role, p.group].filter(function (x) { return mgrFold(x); }).map(esc).join(' · ') +
+  sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-meta', [p.role, p.group].filter(function (x) { return mgrFold(x); }).map(esc).join(' · ') +
     (st && st !== 'פעיל' ? ' <em class="mgr-staff-st">' + esc(st) + '</em>' : '')));
 
   if (st === 'פעיל') sheet.appendChild(mgrStaffWaAppEl());
@@ -4527,11 +4540,11 @@ function mgrStaffPersonEl(sheet, p) {
   var dn = p.dnd;
   if (!mgrStaffSrcOk('dnd')) s3.appendChild(mgrEl('div', 'mgr-legend mgr-staff-unk', 'לא ידוע — קובץ החוגים לא נקרא.'));
   else if (!dn || typeof dn !== 'object') {
-    s3.appendChild(mgrEl('div', 'mgr-legend mgr-staff-nodnd', 'לא מופיע/ה ברשימת המנחים בחוגים.'));
+    s3.appendChild(mgrEl('div', 'mgr-legend mgr-staff-nodnd', 'השם לא ברשימת המנחים בחוגים.'));
     if (mgrStaffFreeDnd().length && mgrStaffMayDnd(p)) s3.appendChild(mgrStaffBtn('btn btn-secondary mgr-staff-dndlink', '🔗 קשר לשם מהחוגים', '', function () { mgrStaffOpen({ mode: 'dnd', id: p.id }); }));
   } else {
     s3.appendChild(mgrEl('div', 'mgr-staff-fact mgr-staff-dndname', '<b>' + esc(dn.name) + '</b>' + (dn.how === 'alias' ? ' <em class="mgr-staff-st">שם חלופי</em>' : '') +
-      ' · ' + (dn.active ? 'פעיל/ה בחוגים' : 'לא פעיל/ה בחוגים')));
+      ' · ' + (dn.active ? 'ברשימת המנחים הפעילים' : 'לא ברשימת המנחים הפעילים')));
     var groups = Array.isArray(dn.groups) ? dn.groups : [], forming = Array.isArray(dn.forming) ? dn.forming : [];
     s3.appendChild(mgrEl('div', 'mgr-legend', groups.length ? 'קבוצות פעילות (' + groups.length + '):' : 'אין קבוצות פעילות'));
     groups.forEach(function (g) { s3.appendChild(mgrEl('div', 'mgr-staff-grp', mgrStaffBidi(g))); });
@@ -4778,10 +4791,10 @@ var CLOCK_QUEUE_KEY = 'freak_clock_queue2';   // OQ-5: p17's store — p16 (or a
 var CLOCK_QUEUE_OLD = 'freak_clock_queue';    // p16's store ({owner, items}): read, merged into the new key, removed only after that was written and read back
 // the report groups in the server's fixed order (CFG.CLOCK.GROUPS) — only to sort what the server sends
 var CLOCK_GROUPS = ['משמרת חנות', 'חוגים', 'אירועים', 'וואן-שוטים', 'קייטנה ומחוץ לחנות', 'התלמדות והדרכה', 'גרפיקה', 'מלאי', 'ניהול', 'אחר'];
-var CLOCK_CHOICE_GROUPS = [['plan', 'היום אצלך'], ['shifts', 'משמרות'], ['chugs', 'חוגים'], ['events', 'אירועים'], ['extras', 'עוד']];
+var CLOCK_CHOICE_GROUPS = [['plan', 'בסידור היום'], ['shifts', 'משמרות'], ['chugs', 'חוגים'], ['events', 'אירועים'], ['extras', 'עוד']];
 var CLOCK_PAST = 'לדווח על יום קודם';
 var CLOCK_EVENT_OTHER = { purpose: 'event:other', ref: '', label: 'אירוע שלא ברשימה' };   // its name is typed, and goes to the server as event:<name>
-var CLOCK_FIX_KINDS = [['hours', 'שעות'], ['purpose', 'ייעוד'], ['void', 'לא עבדתי — בטל']];
+var CLOCK_FIX_KINDS = [['hours', 'שעות'], ['purpose', 'ייעוד'], ['void', 'לא הייתה משמרת']];
 // a request's kind as the server may name it (the clockFix kinds, or the record's own word)
 var CLOCK_KIND_LABEL = { both: 'שעת כניסה ושעת יציאה', end: 'שעת יציאה', start: 'שעת כניסה', purpose: 'ייעוד', 'void': 'ביטול', add: 'משמרת שנשכחה',
   'תיקון': 'תיקון', 'ביטול': 'ביטול', 'הוספה': 'משמרת שנשכחה', 'כניסה': 'כניסה', 'יציאה': 'יציאה', 'אישור': 'אישור', 'דחייה': 'דחייה' };
@@ -5313,7 +5326,7 @@ function renderClock() {
     if (v.last && v.last.action === 'clockOut') card.appendChild(mgrEl('div', 'clock-now clock-left', '⏹ יציאה ב-<bdi>' + clockHM(v.last.deviceAt) + '</bdi> ' + clockTapMark(v.last)));
     var plan = clockList(d && d.plan).filter(function (c) { return c.purpose; });
     if (plan.length) {
-      card.appendChild(mgrEl('div', 'mgr-sub clock-plan-h', 'היום אצלך:'));
+      card.appendChild(mgrEl('div', 'mgr-sub clock-plan-h', 'בסידור היום:'));
       plan.forEach(function (c) { card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה עכשיו · ' + clockChoiceHtml(c), function () { clockChoose(c); })); });
       card.appendChild(clockBtn('btn btn-secondary clock-other', '▶ משהו אחר…', function () { clockOpenSheet('pick'); }));
     } else {
@@ -5679,7 +5692,7 @@ function clockFixFormEl(parent, dr, p, choices, busy, err, onGo, redraw) {
   });
   parent.appendChild(kinds);
   if (dr.kind === 'hours') {
-    [['נכנסתי ב-', 'clock-fix-in', 'tin', clockHM(st)], ['יצאתי ב-', 'clock-fix-out', 'tout', en ? clockHM(en) : '']].forEach(function (f) {
+    [['כניסה ב-', 'clock-fix-in', 'tin', clockHM(st)], ['יציאה ב-', 'clock-fix-out', 'tout', en ? clockHM(en) : '']].forEach(function (f) {
       var r = mgrEl('div', 'mgr-day-times');
       r.appendChild(mgrEl('label', 'mgr-day-lbl', f[0]));
       r.appendChild(mgrToolInput(f[1], 'HH:MM', 5, 'time', function () { return dr[f[2]] === null || dr[f[2]] === undefined ? f[3] : dr[f[2]]; }, function (x) { dr[f[2]] = x; }));
@@ -5687,7 +5700,7 @@ function clockFixFormEl(parent, dr, p, choices, busy, err, onGo, redraw) {
     });
   } else if (dr.kind === 'end' || dr.kind === 'start') {
     var row = mgrEl('div', 'mgr-day-times');
-    row.appendChild(mgrEl('label', 'mgr-day-lbl', dr.kind === 'end' ? 'יצאתי ב-' : 'נכנסתי ב-'));
+    row.appendChild(mgrEl('label', 'mgr-day-lbl', dr.kind === 'end' ? 'יציאה ב-' : 'כניסה ב-'));
     row.appendChild(mgrToolInput('clock-fix-time', 'HH:MM', 5, 'time', function () { return dr.time; }, function (x) { dr.time = x; }));
     parent.appendChild(row);
   } else if (dr.kind === 'purpose') {
@@ -5730,7 +5743,7 @@ function clockReasonEl(parent, dr) {
 function clockGoEl(parent, busy, err, onGo) {
   if (err) parent.appendChild(mgrEl('div', 'mgr-note clock-fix-err', '⚠️ ' + esc(err)));
   var go = mgrEl('button', 'btn clock-fix-go'); go.type = 'button';
-  go.textContent = busy === 'mine' ? MGR_BUSY : 'שלח לאישור';
+  go.textContent = busy === 'mine' ? MGR_BUSY : /mgr-clk-form/.test(parent.className || '') ? 'לשמור' : 'שלח לאישור';   // a manager does not ask for an approval
   go.disabled = !!busy;
   go.onclick = function () { if (!go.disabled) onGo(); };
   parent.appendChild(go);
@@ -6264,6 +6277,7 @@ function mgrClkHistText(h) {
 /** The open form of the person sheet: in / out for them, a forgotten shift, a correction of a pair. */
 function mgrClkFormEl(parent, ctx, form, dr, pair) {
   var empId = ctx.empId, box = mgrEl('div', 'mgr-clk-form');
+  if (!dr.seen) { dr.seen = true; setTimeout(function () { if (box.isConnected && box.scrollIntoView) box.scrollIntoView({ block: 'nearest' }); }, 60); }   // a form opened at the foot of the sheet comes into view
   var P = mgrClkP && mgrClkP.empId === empId ? mgrClkP : null;   // the person's own lists (what the server checks), never the manager's
   var choices = P ? (form.kind === 'in' ? P.choices : (P.choicesAny || P.choices)) : null;
   var tag = form.kind + ':' + empId + ':' + (form.pairId || '');
@@ -6411,13 +6425,13 @@ function renderWeekList(container, res, tableMissing) {
         ? '<div class="empty-state">הטבלה לא נטענה' + (res.table && res.table.error ? ' (' + esc(res.table.error) + ')' : '') + ' — מוצג לפי ימים.</div>' : '');
       res.days.forEach(function(day) {
         var box = document.createElement('div');
-        box.className = 'day-group';
+        box.className = 'day-group' + (mgrIsToday({ short: (/\d{1,2}\/\d{1,2}/.exec(String(day.header)) || [''])[0].replace(/^(\d)\//, '0$1/') }) ? ' today' : '');
 
         var head = '<div class="day-head"><span>' + esc(day.header) + '</span>';
         if (day.closed) {
           head += '<span class="cnt day-closed">סגור</span>';
         } else {
-          head += '<span class="cnt">' + day.entries.length + ' פעילויות</span>';
+          head += '<span class="cnt">' + (day.entries.length === 1 ? 'פעילות אחת' : day.entries.length + ' פעילויות') + '</span>';
         }
         head += '</div>';
         box.innerHTML = head;
@@ -6760,7 +6774,7 @@ function doSubmitConstraintsV2() {
 
   var btn = document.getElementById('btnSubmitConstraints');
   btn.disabled = true;
-  btn.textContent = 'שולח 10 עמודות לגיליון...';
+  btn.textContent = 'שולחים…';
 
   var payload = {
     empCode: AppState.currentUserId,
@@ -6775,12 +6789,12 @@ function doSubmitConstraintsV2() {
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
         btn.disabled = false;
-        btn.textContent = 'שלח אילוצים למערכת (10 עמודות)';
+        btn.textContent = 'לשלוח אילוצים';
         showToast('כשל תקשורת מול הגיליון. ' + res.error, 'error');
         return;
       }
       btn.disabled = false;
-      btn.textContent = 'שלח אילוצים למערכת (10 עמודות)';
+      btn.textContent = 'לשלוח אילוצים';
       if (res && res.success) {
         showToast('נקלטו ' + res.count + ' משמרות' +
           (untouched ? ' (' + untouched + ' לא סומנו)' : '') + ' ✓', 'success');
@@ -6832,7 +6846,7 @@ function loadMySkills() {
 
           var head = '<div class="row">' +
             '<span class="card-title">' + esc(sk.name) + '</span>' +
-            '<span class="card-tag">' + esc(sk.levelLabel) + '</span></div>';
+            '<span class="card-tag' + (sk.qualified ? '' : ' none') + '">' + esc(sk.levelLabel) + '</span></div>';
 
           var body;
           if (sk.qualified) {
@@ -6842,7 +6856,6 @@ function loadMySkills() {
               (sk.certBy ? ' על ידי ' + esc(sk.certBy) : '') + '</div>';
           } else {
             body = '<div class="card-desc">נדרשת רמה: ' + esc(sk.needLabel) +
-              '. לא תשובץ לזה אוטומטית' +
               (sk.trainers.length ? ' · יכולים להכשיר: ' + esc(sk.trainers.join(', '))
                                   : ' · אין כרגע מי שיכשיר') + '</div>';
           }
@@ -6926,7 +6939,7 @@ function loadOpenSwaps() {
       updateSwapsBadge();
 
       if (res.swaps.length === 0) {
-        container.innerHTML = '<div class="card"><div class="empty-state">אין כרגע בקשות החלפה פתוחות.</div></div>';
+        container.innerHTML = '<div class="card"><div class="empty-state">אין כרגע בקשות החלפה פתוחות.<br>רוצים להחליף משמרת? במסך "שלי", ליד המשמרת, לוחצים "בקש החלפה".</div></div>';
         return;
       }
 

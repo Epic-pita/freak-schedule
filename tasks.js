@@ -740,12 +740,16 @@ function tskUseHtml(d) {
 function tskUseMgrHtml(m) {
   var u = m && m.use;
   if (!u) return '';
+  if (tskList(u.cards).length && !tskList(u.cards).some(function (c) { return tskN(c.meant); }) && !(u.notes || []).length) return '';   // cards that are meant for nobody: nothing to say
   var h = '<div class="tsk-sec-h">🧭 שימוש במערכות</div>';
   (u.notes || []).forEach(function (n) { h += '<div class="tsk-note">⚠️ ' + esc(n) + '</div>'; });
   if (!tskList(u.cards).length) return h + '<div class="mgr-empty">אין כרטיסי שימוש פעילים</div>';
-  tskList(u.systems).forEach(function (s) { h += '<div class="tsk-card-s"><b>' + esc(s.label) + '</b> · ' + tskN(s.done) + ' מתוך ' + tskN(s.meant) + ' עשו</div>'; });
-  tskList(u.cards).forEach(function (c) {
-    h += '<div class="tsk-mark"><b>' + esc(c.id) + '</b> · ' + esc(c.title) + ' · עשו ' + tskN(c.done) + '/' + tskN(c.meant) + (tskN(c.seen) ? ' (נראו במערכת: ' + tskN(c.seen) + ')' : c.check ? '' : ' (סימון עצמי)') +
+  tskList(u.systems).forEach(function (s) { if (tskN(s.meant)) h += '<div class="tsk-card-s"><b>' + esc(s.label) + '</b> · ' + tskN(s.done) + ' מתוך ' + tskN(s.meant) + ' עשו</div>'; });
+  var num = {};   // a card is called by its place in the list, in its own line and beside a person
+  tskList(u.cards).forEach(function (c, i) {
+    num[c.id] = i + 1;
+    if (!tskN(c.meant)) return;   // a card that is meant for nobody says nothing
+    h += '<div class="tsk-mark"><b>' + (i + 1) + '. ' + esc(c.title) + '</b> · עשו ' + tskN(c.done) + '/' + tskN(c.meant) + (tskN(c.seen) ? ' (נראו במערכת: ' + tskN(c.seen) + ')' : c.check ? '' : ' (סימון עצמי)') +
          (tskN(c.failed) ? ' · לא הצליחו ' + tskN(c.failed) : '') + (tskN(c.notMine) ? ' · לא שלהם ' + tskN(c.notMine) : '') + '</div>';
   });
   var order = [];
@@ -755,7 +759,7 @@ function tskUseMgrHtml(m) {
     order.forEach(function (id) {
       var x = cells[id];
       if (!x) return;
-      parts.push((x.state === TSK_USE_ST.DONE ? '✓' : x.state === TSK_USE_ST.FAILED ? '✗' : x.state === TSK_USE_ST.NOT_MINE ? '·' : '○') + ' ' + esc(id) +
+      parts.push((x.state === TSK_USE_ST.DONE ? '✓' : x.state === TSK_USE_ST.FAILED ? '✗' : x.state === TSK_USE_ST.NOT_MINE ? '·' : '○') + ' ' + num[id] +
                  (x.state === TSK_USE_ST.DONE && x.seen ? ' (נראה)' : ''));
     });
     h += '<div class="tsk-mark"><b>' + esc(p.name) + '</b> · ' + parts.join(' · ') + '</div>';

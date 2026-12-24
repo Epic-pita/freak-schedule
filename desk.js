@@ -1,7 +1,7 @@
 /*
  * FREAK סידור עבודה: the computer view, the part that styles alone cannot do (24/12/2026, APP-67). Loaded last, beside wide.css.
- *  1. "ניהול": its folds become one row of parts, as in "חוגים". The state is still "which <details> is open", so whatever opens a fold in app.js also
- *     changes the part here. On a phone nothing changes: the folds stay folds.
+ *  1. "ניהול", "משימות" and "כישורים": the folds become one row of parts, as in "חוגים". The state is still "which <details> is open", so whatever opens a
+ *     fold in app.js also changes the part here. On a phone nothing changes: the folds stay folds.
  *  2. The coloured pictures of the keyboard look different on every device. One that only decorates a word (a button, a title) is left out; one that says something
  *     (a warning, waiting, "from the fixed constraints") is drawn as a line icon of the same set as the menu. The written text stays in the page as it was, so
  *     nothing that reads it changes. The same on a phone and on a computer. The picture for WhatsApp and the lists of a form are left alone.
@@ -11,12 +11,15 @@
   'use strict';
   var WIDE = window.matchMedia('(min-width: 1000px)');
   var DECOR = /^\s*(?![▶⏹⏸⚠⏳⌛🟢🟡🔴⚪🔵✔❌🔁🚫🛑])\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*|^\s*[＋➕]\s*/u;
-  var HOSTS = 'button, summary, h2, h3, h4, label, .card > b:first-child, .mgr-sub, .mgr-rowh > b, .mgr-pill, .mgr-legend, .mm-rh, .clock-h, .tsk-h, #userHeaderPill, #mainScreen .container > p:last-child > a';
+  var TAIL = /\s*(?![▶⏹⏸⚠⏳⌛🟢🟡🔴⚪🔵✔❌🔁🚫🛑])\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*$/u;
+  var HOSTS = 'button, a.btn, summary, .mgr-sheet-h b, h2, h3, h4, label, .card > b:first-child, .mgr-sub, .mgr-rowh > b, .mgr-pill, .mgr-legend, .mm-rh, .clock-h, .clock-h > b, .tsk-h, .tsk-sec-h, .trn-h, .hq-body b, .trn-row-t, #userHeaderPill, #mainScreen .container > p:last-child > a';
   var NOT = 'script, style, textarea, select, svg, .dk-ic, .dk-em, .wa-capture, .wk-paper';
   var DOT = '<circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/>', TRI = '<path d="M12 4 2.8 19.5h18.4L12 4ZM12 10v4.500M12 17v.1"/>', CLK = '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.300 2"/>';
   var ICONS = {   // sign: [class, drawing in a box of 24]
     '⚠': ['warn', TRI], '⏳': ['', CLK], '⌛': ['', CLK], '⏰': ['', CLK], '⏱': ['', CLK],
     '🟢': ['ok', DOT], '🟡': ['warn', DOT], '🔴': ['bad', DOT], '⚪': ['mute', '<circle cx="12" cy="12" r="6"/>'],
+    '☀': ['warn', '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>'],
+    '🌙': ['', '<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10Z"/>'],
     '🔁': ['', '<path d="M4 11V9.500A3.500 3.500 0 0 1 7.500 6H20M17 3l3 3-3 3M20 13v1.500a3.500 3.500 0 0 1-3.500 3.500H4M7 21l-3-3 3-3"/>'],
     '▶': ['', '<path d="M8 5.500v13l10.500-6.500L8 5.500Z" fill="currentColor"/>'], '⏹': ['', '<rect x="6.500" y="6.500" width="11" height="11" rx="1.500" fill="currentColor"/>'],
     '✅': ['ok', '<circle cx="12" cy="12" r="8.500"/><path d="m8.300 12.300 2.500 2.500 5-5.300"/>'], '❌': ['bad', '<circle cx="12" cy="12" r="8.500"/><path d="m9 9 6 6M15 9l-6 6"/>'],
@@ -42,9 +45,14 @@
   /* ---- the signs ---- */
   function span(cls, text) { var i = document.createElement('span'); i.className = cls; i.textContent = text; return i; }
   function wrap(e) {
+    var l = e.lastChild, z = l && l.nodeType === 3 && (e.tagName === 'BUTTON' || e.tagName === 'B') && !e.closest(NOT) && TAIL.exec(l.data);
+    if (z && z[0].length < l.data.length) {   // "to ask for a swap 🔄"
+      var q = span('dk-em', z[0]);
+      q.setAttribute('aria-hidden', 'true'); l.data = l.data.slice(0, -z[0].length); e.appendChild(q);
+    }
     var t = e.firstChild;
     while (t && t.nodeType === 3 && !t.data.trim()) t = t.nextSibling;
-    if (t && t.nodeType === 1 && t.tagName === 'SPAN' && t.className === '' && e.tagName === 'BUTTON') t = t.firstChild;
+    if (t && t.nodeType === 1 && t.tagName === 'SPAN' && t.className === '') t = t.firstChild;
     if (!t || t.nodeType !== 3 || e.closest(NOT)) return;
     var m = DECOR.exec(t.data);
     if (!m || m[0].length === t.data.length && !t.nextSibling) return;   // a button that is only a picture keeps it
@@ -76,63 +84,70 @@
     list.forEach(draw1);
   }
 
-  /* ---- the parts of "ניהול" ---- */
-  var tab = document.getElementById('tabManager'), bar = document.createElement('div'), shown = '';
-  var NAMES = [[/^זמינות לשבוע.*/, 'זמינות'], [/^בדיקת השבוע$/, 'בדיקת השבוע']];
-  function folds() { return [].slice.call(document.querySelectorAll('#tabManager > details, #mgrContainer > details')); }
-  function title(d) {
+  /* ---- the parts of a screen ---- */
+  var NAMES = [[/^זמינות לשבוע.*/, 'זמינות'], [/^דיווח:.*/, 'דיווח תקלה'], [/^כל המשימות.*/, 'כל המשימות'], [/^משימות שנתתי.*/, 'שנתתי'], [/^מסך מנהלים.*/, 'מעקב'], [/^נהלים: מסך מנהלים/, 'מעקב נהלים'], [/^הנהלים שלי/, 'נהלים']];
+  function words(d) {
     var s = d.querySelector('summary'), out = '';
     [].forEach.call(s ? s.childNodes : [], function (n) { if (n.nodeType === 3) out += n.data; });
     return out.replace(DECOR, '').trim();
   }
-  function pinned(d) { return !!d.querySelector('#mgrSubmit') || /^החלפות/.test(title(d)); }   // short and looked at every day: two cards under the week
-  function parts() {
+  function base(t) { return t.replace(/\s*(\([^)]*\)|·.*)\s*$/, '').trim(); }
+  /** o: tab, folds (a selector), first (the name of what is seen before a fold is picked), after (the bar stands behind it), pin (a fold that stays open as a card), picked (only a press opens a part) */
+  function Parts(o) {
+    var tab = document.getElementById(o.tab), bar = document.createElement('div'), shown = '';
     if (!tab) return;
-    var on = WIDE.matches, open = null, list = folds();
-    tab.classList.toggle('dk', on);
-    if (!on) { list.forEach(function (d) { d.classList.remove('dk-pin', 'dk-on'); }); return; }
-    list.forEach(function (d) {
-      var pin = pinned(d);
-      d.classList.toggle('dk-pin', pin);
-      if (pin) { if (!d.open) d.open = true; } else if (d.open && !d.hidden && (!open || title(d) !== shown)) open = d;
-    });
-    list.forEach(function (d) { if (!d.classList.contains('dk-pin')) { d.classList.toggle('dk-on', d === open); if (d !== open && d.open) d.open = false; } });
-    shown = open ? title(open) : '';
-    tab.classList.toggle('dk-part', !!open);
-    draw(list, open);
-  }
-  function draw(list, open) {
-    var items = [{ t: 'הלוח', d: null }].concat(list.filter(function (d) { return !d.hidden && !d.classList.contains('dk-pin'); }).map(function (d) { return { t: title(d), d: d }; }));
-    var key = items.map(function (x) { return x.t; }).join('|');
-    if (bar.getAttribute('data-k') !== key) {
-      bar.setAttribute('data-k', key); bar.textContent = '';
-      items.forEach(function (x) {
-        var b = document.createElement('button'), n = /\((\d+)[^)]*\)\s*$/.exec(x.t), t = x.t.replace(/\s*\([^)]*\)\s*$/, '');
-        NAMES.forEach(function (p) { t = t.replace(p[0], p[1]); });
-        b.type = 'button'; b.textContent = t;
-        if (n) { var i = document.createElement('i'); i.textContent = n[1]; b.appendChild(i); }
-        b.addEventListener('click', function () { pick(x.d ? x.t : ''); });
-        bar.appendChild(b);
+    function folds() { return [].slice.call(tab.querySelectorAll(o.folds)); }
+    function parts() {
+      var on = WIDE.matches, open = null, list = folds();
+      tab.classList.toggle('dk', on);
+      if (!on) { tab.classList.remove('dk-part'); list.forEach(function (d) { d.classList.remove('dk-pin', 'dk-on'); }); return; }
+      list.forEach(function (d) {
+        var pin = !!o.pin && o.pin(d), t = base(words(d));
+        d.classList.toggle('dk-pin', pin);
+        if (pin) { if (!d.open) d.open = true; }
+        else if (o.picked ? t === shown : d.open && !d.hidden && (!open || t !== shown)) open = d;
       });
+      list.forEach(function (d) { if (!d.classList.contains('dk-pin')) { d.classList.toggle('dk-on', d === open); if (d.open !== (d === open)) d.open = d === open; } });
+      shown = open ? base(words(open)) : '';
+      tab.classList.toggle('dk-part', !!open);
+      draw(list, open);
     }
-    [].forEach.call(bar.children, function (b, i) { b.setAttribute('aria-pressed', String(items[i].d === open)); });
-  }
-  function pick(t) {
-    folds().forEach(function (d) { if (!d.classList.contains('dk-pin')) d.open = !!t && title(d) === t; });
-    parts();
-    window.scrollTo(0, 0);
-  }
-
-  if (tab) {
-    bar.className = 'dk-tabs'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'חלקי הניהול');
-    tab.insertBefore(bar, tab.children[1] || null);
+    function draw(list, open) {
+      var items = [{ t: o.first, d: null }].concat(list.filter(function (d) { return !d.hidden && !d.classList.contains('dk-pin'); }).map(function (d) { return { t: words(d), d: d }; }));
+      var key = items.map(function (x) { return x.t; }).join('|');
+      if (bar.getAttribute('data-k') !== key) {
+        bar.setAttribute('data-k', key); bar.textContent = '';
+        items.forEach(function (x) {
+          var b = document.createElement('button'), n = /(?:\(|·\s*)(\d+)(?!\d*\/)/.exec(x.t), t = base(x.t);
+          NAMES.forEach(function (p) { t = t.replace(p[0], p[1]); });
+          b.type = 'button'; b.textContent = t;
+          if (n && +n[1]) { var i = document.createElement('i'); i.textContent = n[1]; b.appendChild(i); }
+          b.addEventListener('click', function () { pick(x.d ? base(x.t) : ''); });
+          bar.appendChild(b);
+        });
+        bar.hidden = items.length < 2;
+      }
+      [].forEach.call(bar.children, function (b, i) { b.setAttribute('aria-pressed', String(items[i].d === open)); });
+    }
+    function pick(t) {
+      shown = t;
+      if (!o.picked) folds().forEach(function (d) { if (!d.classList.contains('dk-pin')) d.open = !!t && base(words(d)) === t; });
+      parts();
+      window.scrollTo(0, 0);
+    }
+    bar.className = 'dk-tabs'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'חלקי המסך');
+    tab.insertBefore(bar, tab.querySelector(o.after).nextSibling);
     tab.addEventListener('toggle', function (e) { if (e.target.tagName === 'DETAILS' && folds().indexOf(e.target) >= 0) parts(); }, true);
-    var box = document.getElementById('mgrContainer'), hrs = document.getElementById('mgrDetHoursOk');
-    if (box) new MutationObserver(parts).observe(box, { childList: true });
-    if (hrs) new MutationObserver(parts).observe(hrs, { attributes: true, attributeFilter: ['hidden'] });
+    new MutationObserver(function (list) { if (list.some(function (m) { return m.type === 'attributes' ? m.target.tagName === 'DETAILS' : !bar.contains(m.target) && m.target.id; })) parts(); })
+      .observe(tab, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     if (WIDE.addEventListener) WIDE.addEventListener('change', parts);
     parts();
   }
+  Parts({ tab: 'tabManager', folds: ':scope > details, #mgrContainer > details', first: 'הלוח', after: '.scr-h',
+    pin: function (d) { return !!d.querySelector('#mgrSubmit') || /^החלפות/.test(words(d)); } });   // short and looked at every day: two cards under the week
+  Parts({ tab: 'tabTasks', folds: '#tskAdd > details, #tskReport > details, #tskTeam > details, #tskMgr > details', first: 'היום', after: '#tskHead' });
+  Parts({ tab: 'tabSkills', folds: '#trnRoot > details', first: 'הכישורים שלי', after: '.scr-h', picked: true });
+
   wrapAll(document.body);
   new MutationObserver(function (list) {
     list.forEach(function (m) {

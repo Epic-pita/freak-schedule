@@ -21,7 +21,7 @@
   #mainScreen > .container > p { text-align: start !important; }
   #tabTasks, #tabSkills, #tabSwaps, #clockCard, #clockDetHours, #myMonthRoot, #mgrHoursOk, #tskFixes, .gd { max-width: none; }
   /* a form and a long sentence stay at a width that is easy to read */
-  #tabConstraints .field-group, #tskAdd .mgr-fold > :not(summary), #fixedBox > p, #tabSkills > p, .mm-ask { max-width: 760px; }
+  #tabConstraints .field-group, :is(#tskAdd, #tskReport) .mgr-fold > :not(summary), .tsk-sum > :not(.tsk-sec-h), #fixedBox > p, #tabSkills > p, .mm-ask { max-width: 760px; }
 
   /* what is missing, the alerts, "התראות של היום": two columns, and the last one alone takes the whole row */
   #mainScreen > #oneLine:not(:empty), #mainScreen > #alrBox:not(:empty) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
@@ -31,6 +31,7 @@
   #alrBox > .alr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; align-content: center; align-items: center; }
   #alrBox > .alr-row > * { grid-column: 1; }
   #alrBox > .alr-row > .alr-acts { grid-column: 2; grid-row: 1 / span 5; margin: 0; }
+  #alrBox > .alr-row > .alr-t:nth-last-child(2) + .alr-acts { grid-row: 1; }
   #alrBox .alr-acts button, #alrBox .alr-acts a { flex: none; min-height: 44px; padding: 0 20px; }
   #mainScreen > #alrBox > :first-child .alr-t { min-height: 0; padding-inline-end: 0; }
   /* the "?" of the alerts stands in the line "התראות של היום", never on an alert */
@@ -44,40 +45,16 @@
   #mainScreen .container > .btn { margin: 20px 0 0; margin-inline-end: 12px; }
   .link-btn { min-height: 44px; padding: 0; }
 
-  /* the refresh button says what it does */
-  .trn-reload::after, .tsk-reload::after, .clock-reload::after, .mm-reload::after, .oln-r::after, .mgr-staff-reload::after { content: 'רענון'; }
-  .trn-reload.btn, .tsk-reload.btn, .clock-reload.btn, .mgr-staff-reload.btn, .mm-card .mm-reload, #oneLine .oln-r { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 0; height: 44px;
-    min-height: 44px; padding: 0; margin: 0; background: none; border: 0; color: var(--info); font-size: 13px; font-weight: 400; }
-
   /* a "?" beside its title, small enough for a row */
   .hq-q, #alrBox > .alr-q, .gd .gd-q { width: 32px; height: 32px; min-width: 32px; min-height: 32px; padding: 0; font-size: 14px; }
-  .mm-h .hq-q, #myMonthRoot .mm-q { margin-inline: 0 auto; }
-  #tabTasks { position: relative; }
-  #tabTasks > .hq-row { position: absolute; top: 6px; inset-inline-end: 0; margin: 0; }
-  #tskHead > .tsk-h { padding-inline-end: 48px; }
+  #tabTasks > .hq-row { top: 6px; }
 
   /* cards */
   #skillsContainer .card-desc { margin-top: 4px; }
-  .card-title + .card-tag, .card-title .card-tag, .card .card-tag { margin-inline-start: 8px; }
   /* lists of cards: two columns, and a line that is not a card takes the whole row */
-  #skillsContainer > .day-box, #tskUse, #tskMine, #tskLate:not(:has(> details)), details.mgr-fold[open]:has(> :is(.trn-row, .tsk-card, .tsk-task))::details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
-  #skillsContainer > .day-box { row-gap: 12px; margin-bottom: 20px; }
-  #skillsContainer > .day-box > .day-head { margin: 0; }
-  #skillsContainer > .day-box > .card { margin: 0; }
-  #skillsContainer > .day-box > :not(.card), :is(#tskUse, #tskMine) > :not(.tsk-card, .tsk-task), details.mgr-fold > :not(summary, .trn-row, .tsk-card, .tsk-task) { grid-column: 1 / -1; }
-  /* a card of a list: the words, and its buttons in one row under them */
-  .tsk-card { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 8px; }
-  .tsk-card > * { flex: 1 1 100%; margin: 0; }
-  .tsk-card > .trn-how, .tsk-card > .tsk-acts { flex: none; margin: 0; }
+  #tskUse, #tskMine, #tskLate:not(:has(> details)), details.mgr-fold[open]:has(> :is(.trn-row, .tsk-card, .tsk-task))::details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  :is(#tskUse, #tskMine) > :not(.tsk-card, .tsk-task), details.mgr-fold > :not(summary, .trn-row, .tsk-card, .tsk-task) { grid-column: 1 / -1; }
   #tabTasks .mgr-empty, #mgrAssign > p { margin-bottom: 12px; }
-
-  /* "שלי": the clock beside the hours */
-  #tabMyShifts[style*="block"] { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 0 16px; align-items: start; }
-  #tabMyShifts > * { grid-column: 1 / -1; }
-  #tabMyShifts > #clockCard { grid-column: 1; grid-row: 1 / span 2; }
-  #tabMyShifts > #clockDetHours { grid-column: 2; grid-row: 1; margin-bottom: 12px; }
-  #tabMyShifts > #myMonthRoot { grid-column: 2; grid-row: 2; }
-  #tabMyShifts:has(> #clockCard:empty) > :is(#clockDetHours, #myMonthRoot) { grid-column: 1 / -1; }
 
   /* the groups' tab of a guide */
   .gd:not(.gm, .gd-help) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; align-items: start; }
@@ -108,7 +85,7 @@
 /* a narrow computer window: the alerts one under the other, and the days in two columns instead of three */
 @media (min-width: 1000px) and (max-width: 1199.9px) {
   #mainScreen > #oneLine:not(:empty), #mainScreen > #alrBox:not(:empty) { grid-template-columns: minmax(0, 1fr); }
-  #weekBoardContainer:has(> .day-group), #myShiftsContainer:has(> .day-group), #constraintsMatrixContainer:has(> .day-block), #fixedMatrixContainer:has(> .day-block) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #myShiftsContainer:has(> .day-group) { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- the example screen, "ניהול" (24/12/2026, APP-67). What is general here serves every screen; what is only this tab's starts with #tabManager ---- */
@@ -245,7 +222,7 @@
   #mgrClock > .mgr-clk-sec > .mgr-sub { margin-top: 0; }
   #mgrClock > .btn { flex: none; }
   .mgr-clk-inrow { margin: 0; background: none; }
-  .mgr-clk-row:not(.mgr-clk-req) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .mgr-clk-row:not(.mgr-clk-req, :has(.mgr-tin)) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .mgr-clk-table { font-size: 14px; }
   .mgr-clk-month .mgr-sub { margin-top: 4px; }
   /* the week check: its lists in two columns */
@@ -258,4 +235,145 @@
   .mm-p .mm-chip { margin-inline-start: auto; }
 
   .mgr-legend, .mgr-reason, .mgr-empty, .mgr-note, .mgr-line, .mgr-skill { font-size: 13.5px; line-height: 1.5; }
+}
+
+/* ---- the other screens, by the example ---- */
+@media (min-width: 1000px) {
+  .scr-wide { display: flex; }
+  .scr-h { margin-bottom: 12px; }
+  .scr-2 h3 { font-size: 17px; }
+  .scr-p { font-size: 14px; }
+  .dk-tabs { margin-bottom: var(--gap); }
+  .tab-content.dk.dk-part > :is(#tskFixes, #tskUse, #tskMine, #tskLate, #tskOpening, #tskClosing, .scr-p, #skillsContainer) { display: none; }
+  /* an open part of any screen is one card with a title line */
+  .tab-content.dk > div > details.mgr-fold:not(.dk-on) { display: none; }
+  .tab-content.dk > :is(#tskOpening, #tskClosing) > details.mgr-fold { display: block; }
+  .dk-on { padding: 4px 18px 18px !important; }
+  .dk-on > summary, .dk-on[open] > summary { min-height: 48px; margin-bottom: 8px; border: 0; font-size: 16px; cursor: default; pointer-events: none; }
+  .dk-on > summary::before { display: none !important; }
+  .dk-on > summary .hq-q { pointer-events: auto; }
+
+  /* "שלי": the clock and the shifts on one side, the hours on the other */
+  #tabMyShifts[style*="block"] { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto) 1fr; gap: 0 var(--gap); align-items: start; }
+  #tabMyShifts > * { grid-column: 1; }
+  #tabMyShifts > .scr-wide { grid-column: 1 / -1; }
+  #tabMyShifts > #myHoursCol { grid-column: 2; grid-row: 2 / span 4; }
+  #tabMyShifts:not(:has(> #myHoursCol > #myMonthRoot > *)):has(> #myHoursCol > details[hidden]) > * { grid-column: 1 / -1; }
+  #myShiftsContainer:has(> .day-group) { gap: 12px var(--gap); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #myShiftsContainer .day-group { margin: 0; }
+  #myDocsRoot { margin-top: 12px; }
+  .clock-card, .mm-card { padding: 12px 18px 18px; border-color: var(--border); }
+  .clock-card .btn { min-height: 44px; }
+  .clock-h, .mm-h { min-height: 44px; margin-bottom: 8px; }
+
+  /* the week by days: six columns, as in the managers' week and in the groups' week */
+  #weekBoardContainer:has(> .day-group) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  #weekBoardContainer:has(> .day-group) > :not(.day-group) { grid-column: 1 / -1; margin: 12px; }
+  #weekBoardContainer > .day-group { margin: 0; padding: 0 8px 10px; border-inline-start: 1px solid var(--border); }
+  #weekBoardContainer > .day-group:first-of-type { border-inline-start: 0; }
+  #weekBoardContainer .day-head { flex-wrap: wrap; gap: 0 8px; margin: 0 -8px 8px; padding: 10px; font-size: 14.5px; color: var(--text); background: #0f172a; }
+  #weekBoardContainer .day-head .cnt { font-size: 13px; }
+  #weekBoardContainer .today { background: #14183a; }
+  #weekBoardContainer .today .day-head { background: var(--sel); }
+  #weekBoardContainer .today .cnt { color: #c7d2fe; }
+  #weekBoardContainer .wk-row { flex-direction: column; gap: 2px; padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); font-size: 13.5px; }
+  #weekBoardContainer .wk-row.mine { background: var(--sel); border-color: var(--sel-line); }
+  #weekBoardContainer .wk-row.mine .wk-lbl { color: #c7d2fe; }
+  #weekBoardContainer .wk-row.open { border: 1px dashed var(--warning); }
+  .wk-lbl { flex: none; }
+  .wk-val { flex: none; text-align: start; font-size: 14.5px; }
+  .seg { max-width: 440px; gap: 8px; margin-bottom: var(--gap); }
+  .seg-btn { min-height: 44px; font-size: 14.5px; }
+  .seg-btn.on { background: var(--sel); border-color: var(--sel-line); color: #fff; }
+
+  /* skills: four in a row; a small subject shares its row with the next */
+  #skillsContainer:has(> .day-box) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: dense; gap: 20px var(--gap); }
+  .tab-content.dk:not(.dk-part) > #trnRoot { display: none; }
+  #skillsContainer > .day-box { grid-column: 1 / -1; align-content: start; display: grid; grid-template-columns: subgrid; gap: 10px var(--gap); margin: 0; }
+  #skillsContainer > .day-box:has(> .card:nth-child(2):last-child) { grid-column: span 1; }
+  #skillsContainer > .day-box:has(> .card:nth-child(3):last-child) { grid-column: span 2; }
+  #skillsContainer > .day-box:has(> .card:nth-child(4):last-child) { grid-column: span 3; }
+  #skillsContainer > .day-box > .day-head { grid-column: 1 / -1; margin: 0; }
+  #skillsContainer > .day-box > .card { display: flex; flex-direction: column; align-items: flex-start; margin: 0; padding: 14px 16px; }
+  #skillsContainer .card > .row { width: 100%; }
+  #skillsContainer .card .card-desc { margin: 0 0 4px; font-size: 13.5px; line-height: 1.5; }
+  #skillsContainer .card > .btn { margin-top: auto !important; }
+
+  /* swaps: a card for a request, three in a row; nothing open: said in the middle */
+  #openSwapsContainer:has(> .card:not(:has(> .empty-state))) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+  #openSwapsContainer > .card { margin: 0; }
+  .empty-state { padding: 40px 20px; line-height: 1.7; font-size: 15px; }
+
+  /* constraints: the six days beside each other */
+  #tabConstraints .field-group { margin-bottom: 12px; }
+  #tabConstraints .mark-row { display: flex; align-items: center; gap: 12px; }
+  #tabConstraints .mark-row label { margin: 0; }
+  :is(#constraintsMatrixContainer, #fixedMatrixContainer):has(> .day-block) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; margin-bottom: var(--gap); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card-bg); }
+  :is(#constraintsMatrixContainer, #fixedMatrixContainer) > .day-block { margin: 0; padding: 0 8px 4px; border: 0; border-inline-start: 1px solid var(--border); border-radius: 0; }
+  :is(#constraintsMatrixContainer, #fixedMatrixContainer) > .day-block:first-child { border-inline-start: 0; }
+  .day-title { margin: 0 -8px 8px; padding: 10px; font-size: 14.5px; color: var(--text); background: #0f172a; border-bottom: 1px solid var(--border); }
+  .day-block .shift-row { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+  .shift-name { width: auto; font-size: 14px; }
+  .status-pill { justify-content: center; min-height: 40px; font-size: 13.5px; }
+  .day-block .grid-row:not(.grid-head) { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; row-gap: 8px; }
+  .day-block .grid-row:not(.grid-head) > .grid-lbl { grid-column: 1 / -1; }
+  .day-block .grid-head { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  .day-block .grid-head > .grid-lbl { display: none; }
+  #fixedBox { margin-top: 24px !important; }
+
+  /* tasks: a line for a card of a list, its buttons at the end of the line */
+  #tskHead { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-bottom: 12px; }
+  #tskHead > * { flex: 1 0 100%; margin: 0; }
+  #tskHead > .tsk-role { flex: 1 1 auto; }
+  #tskHead > .tsk-snd { flex: 0 1 auto; display: flex; flex-direction: row-reverse; align-items: center; gap: 12px; }
+  .tsk-h { font-size: 20px; margin-bottom: 0; }
+  .tsk-card { gap: 4px 8px; padding: 8px; padding-inline-start: 14px; align-content: flex-start; }
+  .tsk-card > .tsk-card-s { order: 3; margin-bottom: 4px; }
+  .tsk-card > :is(.tsk-why, .tsk-found, .tsk-inline) { order: 4; }
+  .tsk-card > .tsk-acts { flex: none; margin: 0; }
+  .tsk-card > .tsk-acts .btn { min-height: 40px; min-width: 88px; padding: 4px 12px; font-size: 14px; }
+  .tsk-sec-h { margin: 8px 0; font-size: 16px; }
+}
+@media (min-width: 1000px) and (max-width: 1299.9px) {
+  #skillsContainer:has(> .day-box) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tsk-card > .tsk-card-t { flex-basis: 100%; }
+}
+
+/* ---- pop-ups on a computer: buttons of a natural width, in one row ---- */
+@media (min-width: 1000px) {
+  .mgr-sheet .btn:not(.mgr-cand) { width: auto; min-width: 88px; }
+  .mgr-sheet .mgr-acts { flex-wrap: wrap; }
+  .mgr-sheet .mgr-acts .btn { flex: 0 1 auto; }
+  .mgr-sheet > .btn { display: inline-flex; margin-inline-end: 8px; }
+  .mgr-rec-line .btn, .mgr-rec-cancel { flex: none; }
+  .mgr-savebar-row { justify-content: flex-start; }
+  .mgr-savebar .mgr-save { flex: none; padding: 8px 24px; }
+  .mgr-bar-err { max-width: none; font-size: 13.5px; }
+  .mgr-sheet .clock-pair:not(:has(.mgr-clk-form)) { position: relative; padding-inline-end: 100px; }
+  .mgr-sheet .clock-pair:not(:has(.mgr-clk-form)) > .btn { position: absolute; top: 8px; inset-inline-end: 0; margin: 0; }
+  /* closing a shift: the hour, the reason and the button in one line */
+  .mgr-clk-row .mgr-tin[type="time"], .mgr-clk-form .mgr-tin[type="time"] { flex: 0 0 140px; width: 140px; }
+  /* building the week: the days in three columns, and one edge for the head, the body and the bar */
+  .mgr-bs-head, .mgr-bs-body, .mgr-bs-bar { padding-inline: max(24px, calc((100vw - 1312px) / 2)); }
+  .mgr-bs-body { max-width: none; }
+  .mgr-bs-body:has(> .mgr-bs-day) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 12px var(--gap); align-items: start; }
+  .mgr-bs-body > :not(.mgr-bs-day) { grid-column: 1 / -1; margin: 0; }
+  .mgr-bs-body > .mgr-bs-day { margin: 0; }
+  .mgr-bs-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .mgr-bs-sum { margin: 0; max-width: none; text-align: start; }
+  .mgr-bs-bar .mgr-bs-go { width: auto; margin: 0; padding: 10px 28px; }
+  /* who only looks: a name is read as well as anybody's */
+  .mgr-cell.off:not(.closed) { opacity: 1; }
+}
+
+@media (min-width: 1000px) {
+  .foot-links a { min-height: 0; }
+  .mgr-clk-row:has(.mgr-tin) .mgr-day-times { max-width: 260px; }
+  .mm-rdy:has(> .mm-own) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px var(--gap); }
+  .mm-rdy:has(> .mm-own) > :not(.mm-own) { grid-column: 1 / -1; margin: 0; justify-self: start; }
+  .mm-rdy > .mm-own { margin: 0; }
+  .dk-on:has(> .tsk-day)::details-content { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .dk-on > .tsk-day { grid-column: auto !important; margin: 0; }
+  .dk-on > .btn-action { justify-self: start; }
+  #trnRoot .dk-on > :is(select, label), #trnRoot .trn-confirm { max-width: 760px; }
 }

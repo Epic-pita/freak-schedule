@@ -295,7 +295,7 @@ function trnRender() {
   }
   if (trnState === 'error') h += '<div class="tsk-err">' + esc(trnErr) + '</div>';
   trnList(d.notes && d.notes.map(function (n) { return { t: n }; })).forEach(function (n) { h += '<div class="tsk-note">⚠️ ' + esc(n.t) + '</div>'; });
-  if (trnMsg) h += '<div class="tsk-msg ' + (trnMsg.ok ? 'ok' : 'no') + '">' + esc(trnMsg.text) + '</div>';
+  if (!trnAct && !trnReq && !trnLvl) h += trnMsgHtml();   // while a question is open its answer is said under its buttons, where the eye is
   h += trnMineHtml(d);
   if (d.approve) h += trnApproveHtml(d);
   if (d.isManager) h += trnReqsHtml(d) + trnMgrHtml();
@@ -371,6 +371,7 @@ function trnApproveHtml(d) {
   }
   return h + '</details>';
 }
+function trnMsgHtml() { return trnMsg ? '<div class="tsk-msg ' + (trnMsg.ok ? 'ok' : 'no') + '">' + esc(trnMsg.text) + '</div>' : ''; }
 /** The confirmation of the press waiting: the words, the reason for a cancel / reopen, the send button. */
 function trnConfirmHtml(d) {
   var a = trnAct, cancel = a.key === 'void' || a.key === 'reopen';
@@ -389,7 +390,7 @@ function trnConfirmHtml(d) {
     h += '<div class="tsk-acts"><button class="btn tsk-yes" type="button" onclick="trnSend()">' + (a.wait ? 'שלח שוב' : '✓ כן, ' + (cancel ? 'לרשום' : 'לאשר')) + '</button>' +
          '<button class="btn btn-action" type="button" onclick="trnDrop()">ביטול</button></div>';
   }
-  return h + '</div>';
+  return h + trnMsgHtml() + '</div>';
 }
 
 /* ---------------------------------------------------------------- the requests for training (a manager, 22/12/2026) */
@@ -435,7 +436,7 @@ function trnReqSend() {
 }
 function trnReqsHtml(d) {
   var m = trnMgrData, list = trnList(m && m.requests), n = m ? list.filter(function (r) { return !r.set; }).length : trnN(d.requestsOpen);
-  var h = '<details class="mgr-fold"' + (trnFold.req ? ' open' : '') + ' ontoggle="trnFoldSet(\'req\', this.open)"><summary>🎓 בקשות הכשרה' + (n ? ' · ' + n + ' חדשות' : '') + '</summary>';
+  var h = '<details class="mgr-fold"' + (trnFold.req ? ' open' : '') + ' ontoggle="trnFoldSet(\'req\', this.open)"><summary>🎓 בקשות הכשרה' + (n === 1 ? ' · חדשה אחת' : n ? ' · ' + n + ' חדשות' : '') + '</summary>';
   if (!m) return h + (trnMgrState === 'error' ? '<div class="tsk-err">' + esc(trnMgrErr) + '</div>' : '<div class="loader">טוען בקשות...</div>') + '</details>';
   if (!list.length) h += '<div class="mgr-empty">אין בקשות פתוחות</div>';
   list.forEach(function (r) {
@@ -474,7 +475,7 @@ function trnReqFormHtml(r, lv) {
     if (!names.length) h += '<div class="tsk-card-s">אין עדיין מי שברמה 3 בכישור הזה.</div>';
   }
   return h + '<div class="tsk-acts"><button class="btn tsk-yes" type="button" onclick="trnReqSend()">' + (a.act === 'schedule' ? 'לשמור תאריך' : a.act === 'done' ? 'לרשום הכשרה' : 'לדחות את הבקשה') + '</button>' +
-         '<button class="btn btn-action" type="button" onclick="trnReqDrop()">ביטול</button></div></div>';
+         '<button class="btn btn-action" type="button" onclick="trnReqDrop()">ביטול</button></div>' + trnMsgHtml() + '</div>';
 }
 
 /* ---------------------------------------------------------------- the managers' matrix */
@@ -518,7 +519,7 @@ function trnMgrHtml() {
         else h += (trnLvl.wait ? '<div class="tsk-q">⏳ עוד לא נשלח. הרמה לא עודכנה</div>' : '') +
                   '<div class="tsk-acts"><button class="btn tsk-yes" type="button" onclick="trnSendLevel()">' + (trnLvl.wait ? 'שלח שוב' : '✓ כן, לעדכן') + '</button>' +
                   '<button class="btn btn-action" type="button" onclick="trnDrop()">ביטול</button></div>';
-        h += '</div>';
+        h += trnMsgHtml() + '</div>';
       } else if (ok) {
         h += '<div class="tsk-acts"><button class="btn" type="button" onclick="trnAskLevel(\'' + s.emp + '\',\'' + s.skillId + '\',' + trnN(s.level) + ')">עדכן רמה</button></div>';
       }
