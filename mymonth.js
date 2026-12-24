@@ -174,13 +174,27 @@
     if (o.key !== 'rdy' && o.key !== 'add' && unchanged((shiftOf(o.key) || {}).p)) return SAME;
     return hrs(n) + ' שעות' + (was ? ' במקום ' + hrs(was) : '') + (o.tout < o.tin ? ', עד למחרת' : '') + '.';
   }
+  /* "על מה?" (APP-70): the list of "לדווח על יום קודם", in one line until it is opened. The day of an added shift decides its events. */
+  function whatOn() { return !!(host && host.what && S.fix.date && host.what.list(S.fix.date)); }
+  function whatHtml(d) {
+    var o = S.fix, W = o.what;
+    if (!whatOn()) return '';
+    var c = host.what.of(o.date, W.pick);
+    return '<div class="mm-lab">על מה?</div>' + (c && !W.open ? '<div class="mm-what"><b>✓ ' + esc(c.label) + (W.typed && W.note ? ': ' + esc(W.note) : '') + '</b><button type="button" class="btn btn-secondary btn-sm" data-act="whatOpen"' + d + '>לשנות</button></div>'
+      : W.open ? '<div class="mm-whatlist" id="mmWhat"></div>' : '<button type="button" class="btn btn-secondary mm-full" data-act="whatOpen"' + d + '>לבחור מהרשימה</button>');
+  }
+  /** The open list is drawn by the app's own list (clockChoicesEl), after the card. */
+  function whatDraw() {
+    var el = S.fix && S.fix.what && S.fix.what.open && !S.busy && whatOn() ? document.getElementById('mmWhat') : null, W = S.fix && S.fix.what;
+    if (el) host.what.draw(el, S.fix.date, W, function (key, typed) { if (W.pick !== key) W.note = ''; W.pick = key; W.typed = typed; W.open = typed; S.fixMsg = ''; drawCard(); });
+  }
   function fixForm(x) {
     var o = S.fix, d = S.busy ? ' disabled' : '', end = S.mine.running && S.mine.asOf ? str(S.mine.asOf).slice(0, 10) : str(S.mine.until);
     var h = '<div class="mm-fix">';
     if (o.key === 'add') h += '<label class="mm-lab" for="mmFixDate">באיזה יום?</label><input type="date" id="mmFixDate" class="mm-in" value="' + esc(o.date) + '" min="' + esc(S.mine.month) + '-01" max="' + esc(end) + '"' + d + '>';
     h += '<div class="mm-two"><label class="mm-lab">כניסה<input type="time" id="mmFixIn" class="mm-in" value="' + esc(o.tin) + '"' + d + '></label>' +
          '<label class="mm-lab">יציאה<input type="time" id="mmFixOut" class="mm-in" value="' + esc(o.tout) + '"' + d + '></label></div>' +
-         '<div class="mm-calc" id="mmCalc" aria-live="polite">' + esc(calc()) + '</div>' +
+         '<div class="mm-calc" id="mmCalc" aria-live="polite">' + esc(calc()) + '</div>' + whatHtml(d) +
          '<label class="mm-lab" for="mmFixWhy">למה?</label><div class="mm-whys">' +
          WHY.map(function (w) { return '<button type="button" class="mm-why" data-act="why" data-v="' + esc(w) + '"' + d + '>' + esc(w) + '</button>'; }).join('') + '</div>' +
          '<input type="text" id="mmFixWhy" class="mm-in" maxlength="200" placeholder="או לכתוב כאן" value="' + esc(o.note) + '"' + d + '>' + (S.fixMsg && S.fixMsg !== SAME ? '<div class="mm-msg no" role="status">' + esc(S.fixMsg) + '</div>' : '') +   // SAME stands above already, and it is no fault
@@ -191,7 +205,7 @@
   /** "24/12 10:30". */
   function when(s) { var m = /^\d{4}-(\d{2})-(\d{2}) (\d{2}:\d{2})/.exec(str(s)); return m ? '<bdi>' + m[2] + '/' + m[1] + ' ' + m[3] + '</bdi>' : esc(s); }
   function fixState(f, p) {
-    var d = S.busy ? ' disabled' : '', h = '<div class="mm-fix"><div class="mm-line">ביקשת ' + range(f.tin, f.tout) + ', ' + '<b>' + esc(hrs(f.hours)) + ' שעות</b>.</div><div class="mm-small">' + esc(f.note) + '</div>';
+    var d = S.busy ? ' disabled' : '', h = '<div class="mm-fix"><div class="mm-line">ביקשת ' + range(f.tin, f.tout) + ', ' + '<b>' + esc(hrs(f.hours)) + ' שעות</b>.</div>' + (f.what ? '<div class="mm-small">על מה: ' + esc(f.what) + '</div>' : '') + '<div class="mm-small">' + esc(f.note) + '</div>';
     if (f.moved && f.state !== 'no' && f.state !== 'closed') h += '<div class="mm-small">השעות של המשמרת בכספית השתנו בינתיים, אבל לא למה שביקשת.</div>';
     if (f.state === 'open') h += '<div class="mm-small">' + (f.at ? 'מחכה למנהל מאז ' + when(f.at) + '.' : 'הבקשה ברשימת המשימות של המנהל.') + '</div>' + (S.fixMsg ? '<div class="mm-msg no" role="status">' + esc(S.fixMsg) + '</div>' : '') +
       '<div class="mm-acts">' + (p ? '<button type="button" class="btn btn-secondary" data-act="fixEdit"' + d + '>לשנות את הבקשה</button>' : '') + '<button type="button" class="btn btn-secondary" data-act="fixDrop" data-fix="' + esc(f.fix) + '"' + d + '>לבטל את הבקשה</button></div>';
@@ -308,6 +322,7 @@
     if (S.busy || (!l && !(g && g.fix))) return;
     if (openId(id)) { fixClose(); drawCard(); return; }
     S.fix = { key: 'rdy', id: id, log: !!g, was: was || null, date: was ? was.date : (l || g).date, tin: pad(l ? l.tin : g.fix.tin), tout: pad(l ? l.tout : g.fix.tout), note: '' };
+    whatNew();
     S.fixMsg = ''; S.fixTap = null; S.noting = false; S.month = str(S.mine.month); say(true, ''); drawCard();
   }
   /** What happened is said above the lines, where the person looks. */
@@ -415,6 +430,7 @@
   function drawCard() {
     if (!els.card) return;
     els.card.innerHTML = hoursCard();
+    whatDraw();
     if (els.docs) els.docs.innerHTML = docsCard();
   }
 
@@ -497,10 +513,13 @@
   function fixOpen(key, edit) {
     var x = key === 'add' ? null : shiftOf(key), f = x && x.fix, p = x && x.p;
     S.fix = { key: key, edit: !!edit, date: p ? p.date : '', tin: pad(f && edit ? f.tin : p ? p.tin : ''), tout: pad(f && edit ? f.tout : p ? p.tout : ''), note: f && edit && f.state === 'open' ? f.note : '' };
+    whatNew();
     S.fixMsg = ''; S.fixTap = null; S.noting = false; S.month = str(S.mine.month); say(true, ''); drawCard();
     // a form that closes above moves the list: the form, then the shift that was pressed, are brought back into view
     if (els.card.querySelector) ['.mm-fix', '.mm-day.on'].forEach(function (q) { var el = els.card.querySelector(q); if (el) el.scrollIntoView({ block: 'nearest' }); });
   }
+  /** What the clock already knows about that shift is chosen; the person can change it. */
+  function whatNew() { var o = S.fix; o.what = { pick: o.date && host && host.what ? host.what.guess(o.date, o.tin) : '', note: '', open: false, typed: false }; }
   function fixClose() { S.fix = null; S.fixMsg = ''; S.fixTap = null; }
   /** One write of the correction screen: the answer holds the corrections as they are now. */
   function fixWrite(action, params, saved) {
@@ -524,8 +543,11 @@
     if (S.busy) return;
     if (o.key !== 'add' && o.key !== 'rdy' && !x) { fixClose(); drawCard(); return; }
     S.fixMsg = o.key === 'add' && !o.date ? 'צריך לבחור יום.' : !o.tin || !o.tout ? 'צריך לבחור שעת כניסה ושעת יציאה.' : x && unchanged(x.p) ? (o.key === 'rdy' ? 'השעות לא השתנו. צריך לבחור את השעות הנכונות.' : SAME) : !x && o.key === 'rdy' && same(lineOf(o.id)) ? 'אלה אותן שעות. אם הן נכונות, לסגור כאן וללחוץ "נכון".' : note.length < NOTE_MIN ? 'צריך לכתוב למה, בכמה מילים.' : '';
+    var w = !S.fixMsg && whatOn() ? host.what.body(o.date, o.what) : {};
+    if (w.err) S.fixMsg = w.err;
     if (S.fixMsg) { drawCard(); return; }
     var send = { date: x ? x.p.date : o.date, oldIn: x ? x.p.tin : '', oldOut: x ? x.p.tout : '', tin: o.tin, tout: o.tout, note: note };
+    if (w.purpose) { send.purpose = w.purpose; send.purposeNote = w.purposeNote; }
     if (o.log) send.log = 1;                          // written from a line of the groups' log: its hours take the place of that line
     fixWrite('hoursFixAsk', send, 'הבקשה נשלחה למנהל.');
   }
@@ -547,7 +569,7 @@
     ask.forEach(function (f) {
       var e = esc(f.fix), d = S.qBusy ? ' disabled' : '';
       h += '<div class="mm-p"><div class="mm-pl"><b class="mm-pn">' + esc(f.name) + '</b><span>' + esc(dayName(f.date)) + '</span></div>' +
-           '<div class="mm-line">' + (f.oldIn || f.oldOut ? (f.moved ? 'השעות בכספית השתנו מאז הבקשה. היה רשום ' : 'רשום ') + range(f.oldIn, f.oldOut) + ', ' + esc(hrs(f.was)) + ' שעות.<br>' : 'המשמרת לא רשומה.<br>') + (f.logged ? 'בחוגים כבר רשומות ביום הזה ' + esc(hrs(f.logged)) + ' שעות.<br>' : '') + '<b>מבקש ' + range(f.tin, f.tout) + ', ' + esc(hrs(f.hours)) + ' שעות.</b></div><div class="mm-own">' + esc(f.note) + '</div>';
+           '<div class="mm-line">' + (f.oldIn || f.oldOut ? (f.moved ? 'השעות בכספית השתנו מאז הבקשה. היה רשום ' : 'רשום ') + range(f.oldIn, f.oldOut) + ', ' + esc(hrs(f.was)) + ' שעות.<br>' : 'המשמרת לא רשומה.<br>') + (f.logged ? 'בחוגים כבר רשומות ביום הזה ' + esc(hrs(f.logged)) + ' שעות.<br>' : '') + '<b>מבקש ' + range(f.tin, f.tout) + ', ' + esc(hrs(f.hours)) + ' שעות.</b>' + (f.what ? '<br>על מה: <b>' + esc(f.what) + '</b>' : '') + '</div><div class="mm-own">' + esc(f.note) + '</div>';
       (Array.isArray(f.held) ? f.held : []).forEach(function (t) { h += '<div class="mm-small mm-held">' + esc(t) + '</div>'; });
       if (f.stop && !f.own) h += '<div class="mm-small">את הבקשה הזאת בודקים בנפרד. ״לאשר הכול״ לא כולל אותה.</div>';
       if (S.qMsg[f.fix]) h += '<div class="mm-msg no" role="status">' + esc(S.qMsg[f.fix]) + '</div>';
@@ -559,7 +581,7 @@
     var easy = qEasy(), dis = S.qBusy ? ' disabled' : '';
     if (S.qAll) {            // the question, from what was on the screen when it opened (S.qAll), and exactly that is sent
       h += '<div class="mm-rdy"><div class="mm-rh">לאשר ' + S.qAll.length + ' בקשות?</div>';
-      S.qAll.forEach(function (f) { h += '<div class="mm-line"><b>' + esc(f.name) + '</b>, ' + esc(dayName(f.date)) + ', ' + range(f.tin, f.tout) + ', ' + esc(hrs(f.hours)) + ' שעות<br><span class="mm-from">' + esc(f.note) + '</span></div>'; });
+      S.qAll.forEach(function (f) { h += '<div class="mm-line"><b>' + esc(f.name) + '</b>, ' + esc(dayName(f.date)) + ', ' + range(f.tin, f.tout) + ', ' + esc(hrs(f.hours)) + ' שעות<br><span class="mm-from">' + (f.what ? 'על מה: ' + esc(f.what) + '. ' : '') + esc(f.note) + '</span></div>'; });
       h += '<div class="mm-acts"><button type="button" class="btn" data-act="qAllGo"' + dis + '>' + (S.qBusy === '*' ? 'נשמר…' : 'כן, לאשר') + '</button><button type="button" class="btn btn-secondary" data-act="qAllNo"' + dis + '>ביטול</button></div></div>';
     } else if (easy.length > 1) h += '<button type="button" class="btn mm-full" data-act="qAll"' + dis + '>לאשר הכול (' + easy.length + ')</button>';
     if (Q.stale) h += '<div class="mm-small">השעות מכספית לא נקראו כרגע, אז ייתכן שמשהו כאן כבר תוקן.</div>';
@@ -925,6 +947,7 @@
     else if (a === 'fixClose') { fixClose(); drawCard(); }
     else if (a === 'fixSend') fixSend();
     else if (a === 'fixDrop') fixWrite('hoursFixDrop', { fix: str(t.getAttribute('data-fix')) }, 'הבקשה בוטלה.');
+    else if (a === 'whatOpen') { S.fix.what.open = true; drawCard(); }
     else if (a === 'why') { S.fix.note = str(t.getAttribute('data-v')); var w = document.getElementById('mmFixWhy'); if (w) w.value = S.fix.note; }
     else if (a === 'openNo') { S.noting = true; S.month = str(S.mine && S.mine.month); say(true, ''); drawCard(); }
     else if (a === 'cancelNo') { S.noting = false; S.note = ''; S.last = null; say(true, ''); drawCard(); }
@@ -936,6 +959,7 @@
     if (id === 'mmNote') S.note = str(t.value);
     if (!f || !S.fix) return;
     S.fix[f] = str(t.value);
+    if (f === 'date') { if (S.fix.what.pick.indexOf('event') === 0 || S.fix.what.pick.indexOf('oneshot') === 0) S.fix.what = { pick: '', note: '', open: false, typed: false }; if (t.value) drawCard(); return; }   // the events are those of one day
     var c = f === 'tin' || f === 'tout' ? document.getElementById('mmCalc') : null;
     if (c) c.textContent = calc();                                                    // the fields are not drawn again under the finger
   }

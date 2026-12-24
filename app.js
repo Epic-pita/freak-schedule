@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p49';
+const BUILD = 'p50';
 
 /* ==================================================================
    The key (personal link)
@@ -553,11 +553,44 @@ function myMonthMount() {
   M.reset();
   M.mount($('myMonthRoot'), { api: api, isManager: function () { return AppState.isManager; },
     toFixes: function () { switchTab('tabTasks'); var el = document.getElementById('tskFixes'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); },
-    docs: $('myDocsRoot'), year: $('myYearRoot'), onFixes: function () { if (typeof tskBadge === 'function') tskBadge(); }, tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
+    docs: $('myDocsRoot'), year: $('myYearRoot'), what: monthWhat, onFixes: function () { if (typeof tskBadge === 'function') tskBadge(); }, tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
   M.mountManager($('mgrHoursOk'));
   M.mountFixes($('tskFixes'));
   M.mountLead($('mgrFixLead'));
 }
+
+/** "על מה?" in a correction of the till's hours (APP-70): the list of "לדווח על יום קודם" for that day. null = the list was not read on this phone, and the correction goes without it. */
+var monthWhat = {
+  list: function (date) {
+    var any = clockData && clockData.choicesAny;
+    if (!any) return null;
+    var out = clockDayChoices(any, date);
+    out.chugs = clockList(any.chugs);          // a mark on hours that are at the till already: an own group is a right answer here
+    return out;
+  },
+  /** What the clock knows about a shift that began about then, as a key of the list, or "". */
+  guess: function (date, tin) {
+    var ch = this.list(date), hit = '';
+    if (!ch || !CLOCK_TIME_RE.test(tin)) return '';
+    ((clockData.month && clockData.month.pairs) || []).concat((clockData.prev && clockData.prev.pairs) || []).forEach(function (p) {
+      if (!hit && p.date === date && p.start && Math.abs(clockMs(p.start) - clockMs(date + ' ' + tin)) <= 60 * 60000) CLOCK_CHOICE_GROUPS.forEach(function (g) {
+        clockList(ch[g[0]]).forEach(function (c) { if (!hit && c.purpose === p.purpose && !clockNeedsNote(c)) hit = clockKey(c); });
+      });
+    });
+    return hit;
+  },
+  of: function (date, key) { return clockChoiceOf(this.list(date), key); },
+  draw: function (el, date, dr, onPick) {
+    var ch = this.list(date);
+    clockChoicesEl(el, ch, { first: 'events', sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(ch, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null, onPick: function (c) { onPick(clockKey(c), clockNeedsNote(c)); } });
+  },
+  /** {purpose, purposeNote} for the server, or {err}. */
+  body: function (date, dr) {
+    var c = this.of(date, dr.pick), note = mgrFold(dr.note), np = c ? clockNoteProblem(c, note) : 'לבחור על מה עבדת.';
+    if (np) return { err: np };
+    return c.purpose === CLOCK_EVENT_OTHER.purpose ? { purpose: 'event:' + note, purposeNote: '' } : { purpose: String(c.purpose), purposeNote: clockNeedsNote(c) ? note : '' };
+  }
+};
 
 function doLogout(sure) {
   // stage 10: a clock tap the server has not answered is said before a logout (the app's own modal, iron rule 4) — from the store read
