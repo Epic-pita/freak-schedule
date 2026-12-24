@@ -228,8 +228,8 @@ function tskAnswer(it, res) {
     it.why = res.transport ? 'net' : 'retry';
     it.nextAt = Date.now() + TSK_RESEND_MS;
     tskQSave();
-    tskMsg = { ok: false, text: res.transport ? '⏳ אין קליטה — הסימון שמור בטלפון ויישלח לבד'
-                               : unknown ? '⏳ השרת עוד לא מכיר את המשימות — הסימון שמור בטלפון ויישלח כשיחזור'
+    tskMsg = { ok: false, text: res.transport ? '⏳ אין קליטה — הסימון שמור במכשיר ויישלח לבד'
+                               : unknown ? '⏳ השרת עוד לא מכיר את המשימות — הסימון שמור במכשיר ויישלח כשיחזור'
                                : '⏳ ' + tskStr(res.error) + ' — יישלח שוב בעוד דקה' };
     tasksRender();
     tskTimers();
@@ -390,7 +390,7 @@ function tasksLoad() {
   api('tasksMe').then(function (res) {
     if (seq !== tskSeq || gen !== loginGen) return;
     if (res && res.success) { tskData = res; tskAt = Date.now(); tskState = ''; tskErr = ''; tskSeenOrders = tskOrderIds(res); if (typeof tspSend === 'function') tspSend(); }
-    else { tskState = 'error'; tskErr = res && res.transport ? 'אין חיבור לשרת — מה שמסומן נשמר בטלפון' : tskStr(res && res.error) || 'שגיאה בטעינה'; }
+    else { tskState = 'error'; tskErr = res && res.transport ? 'אין חיבור לשרת — מה שמסומן נשמר במכשיר' : tskStr(res && res.error) || 'שגיאה בטעינה'; }
     tasksRender();
   });
 }
@@ -684,7 +684,7 @@ function tskQueueHtml() {
     var held = it.holdUntil > Date.now() && tskSending !== it.tapId;
     h += '<div class="tsk-q">' + (held ? '' : '⏳ ') + esc(it.label) +
          (held ? ' <button class="btn btn-action tsk-undo" type="button" onclick="tskUndo(\'' + it.tapId + '\')">↩︎ ביטול</button>'
-               : it.wait ? ' · ' + (it.why === 'retry' ? 'יישלח שוב בעוד דקה' : 'ממתין לקליטה — שמור בטלפון') : ' · נשלח…') + '</div>';
+               : it.wait ? ' · ' + (it.why === 'retry' ? 'יישלח שוב בעוד דקה' : 'ממתין לקליטה — שמור במכשיר') : ' · נשלח…') + '</div>';
   });
   if (tskNoStore && tskQ.length) h += '<div class="tsk-q no">⚠️ הטלפון לא שומר את הסימון — לא לסגור את האפליקציה עד שהוא נשלח</div>';
   tskRefused.forEach(function (r) {
@@ -710,8 +710,8 @@ function tskTaskHtml(t, opt) {
     var b = '';
     if (pics && !opt.noPics) h += tspFormHtml(t);
     if (t.canDone && !pics) b += '<button class="btn tsk-yes" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.DONE + '\')">✓ בוצע</button>';
-    if (t.canNotNeeded) b += '<button class="btn btn-action" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.NOT_NEEDED + '\')">לא צריך</button>';
-    if (t.canCancel && opt.cancel) b += '<button class="btn btn-action" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.CANCELLED + '\')">בטל</button>';
+    if (t.canNotNeeded && !(t.canCancel && opt.cancel)) b += '<button class="btn btn-action" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.NOT_NEEDED + '\')">לא צריך</button>';
+    if (t.canCancel && opt.cancel) b += '<button class="btn btn-action" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.CANCELLED + '\')">לבטל את המשימה</button>';
     if (t.canNotFound) b += '<button class="btn btn-action tsk-no" type="button" onclick="tskNfOpen(\'' + t.id + '\')">🔍 לא מצאתי</button>';
     if (b) h += '<div class="tsk-acts">' + b + '</div>';
     if (t.canNotFound && tskNf === t.id) {   // the four reasons; "אחר" needs a few words first
@@ -751,7 +751,7 @@ function tskUseHtml(d) {
     h += '<div class="tsk-card use' + (pend ? ' pend' : '') + '"><div class="tsk-card-t">' + esc(c.systemLabel) + ' · ' + esc(c.title) + '</div>';
     if (c.how) h += '<div class="tsk-card-s">' + esc(c.how) + '</div>';
     if (c.url && TSK_URL_RE.test(tskStr(c.url))) h += '<a class="btn btn-action" href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer">פתח ↗</a>';
-    if (pend) h += '<div class="tsk-card-s">⏳ ' + esc(pend.params.state) + ' · נשמר בטלפון, נשלח…</div>';
+    if (pend) h += '<div class="tsk-card-s">⏳ ' + esc(pend.params.state) + ' · נשמר במכשיר, נשלח…</div>';
     else if (TSK_USE_RE.test(tskStr(c.id))) {
       if (c.state === TSK_USE_ST.FAILED) h += '<div class="tsk-card-s">✗ לא הצלחת (' + esc(c.at) + ') — אפשר לנסות שוב</div>';
       h += '<div class="tsk-acts"><button class="btn tsk-yes" type="button" onclick="tskUsePress(\'' + c.id + '\',\'' + TSK_USE_ST.DONE + '\')">✓ עשיתי</button>' +
@@ -814,7 +814,7 @@ function tskCardHtml(d, list, c, n) {
   var h = '<div class="tsk-card' + cls + (pend ? ' pend' : '') + '"><div class="tsk-card-t">' + n + '. ' + esc(c.text) + '</div>';
   // S-TRN (15/11, training.js): "איך?" opens the procedure card that explains this task card (nothing when none does, or until the cards are here)
   if (typeof trnHowHtml === 'function' && !c.retired) h += trnHowHtml(c.id);
-  if (pend) h += '<div class="tsk-card-s">⏳ ' + esc(state) + ' · נשמר בטלפון, נשלח…</div>';
+  if (pend) h += '<div class="tsk-card-s">⏳ ' + esc(state) + ' · נשמר במכשיר, נשלח…</div>';
   else if (c.state) h += '<div class="tsk-card-s">' + (c.state === TSK_ST.DONE ? '✓ ' : '✗ ') + esc(c.state) + (c.reason ? ' · ' + esc(c.reason) : '') +
                          (c.note ? ' · ' + esc(c.note) : '') + ' · ' + esc(c.by) + ' ' + esc(c.at) + '</div>';
   if (TSK_CARD_RE.test(tskStr(c.id)) && !c.retired) {
@@ -886,7 +886,7 @@ function tskSummaryHtml(d) {
   var s = d.summary, sd = tskDraft.sum;
   var pend = tskQ.some(function (it) { return it.action === 'taskSummary' && it.params.day === tskDay(); });
   var h = '<div class="card tsk-sum"><div class="tsk-sec-h">📝 סיכום משמרת</div>';
-  if (pend) h += '<div class="tsk-card-s">⏳ הסיכום נשמר בטלפון ונשלח…</div>';
+  if (pend) h += '<div class="tsk-card-s">⏳ הסיכום נשמר במכשיר ונשלח…</div>';
   if (s) {
     h += '<div class="tsk-ok">✓ נשמר ' + esc(s.at) + ' · ' + esc(s.by) + ' · שיחות גבייה: ' + esc(s.calls) + ' · ' + esc((s.incidents || []).join(', ')) +
          (s.note ? ' · ' + esc(s.note) : '') + '</div>' +
@@ -932,7 +932,7 @@ function tskAddHtml(d) {
        }).join('') + '<button class="link-btn" type="button" onclick="tskPicLine()">＋ עוד תמונה</button>' : '') +
        (a.pic === 'none' ? '' : '<div class="tsk-card-s">אי אפשר לסגור את המשימה כבוצעה בלי ' + (a.pic === 'one' ? 'התמונה' : 'כל התמונות') + '. מי שמגיש יכול גם לכתוב תשובה.</div>') +
        '<button class="btn" type="button" onclick="tskAddTask()">שלח משימה</button>' +
-       '<div class="tsk-card-s">כולם רואים מי נתן את המשימה; מי שנתן אותה, או מנהל/ת, יכולים לבטל.</div></details>';
+       '<div class="tsk-card-s">כולם רואים מי נתן את המשימה; מי שנתן אותה ומנהלים יכולים לבטל אותה.</div></details>';
   return h;
 }
 /* ---- B-TSK-1 slice 2: "דיווח: תקלה או שיפור" ---- */
@@ -982,7 +982,7 @@ function tskReportSend() {
 function tskReportMine() {
   var h = '', mine = tskList(tskData && tskData.report && tskData.report.mine);
   tskQ.filter(function (x) { return x.action === 'taskReport'; }).reverse().forEach(function (it) {
-    h += '<div class="tsk-rep"><b>' + (it.wait ? '⏳ שמור בטלפון ויישלח לבד' : '⏳ נשלח…') + '</b><div>' + esc(tskCut(it.params.text, 90)) + '</div></div>';
+    h += '<div class="tsk-rep"><b>' + (it.wait ? '⏳ שמור במכשיר ויישלח לבד' : '⏳ נשלח…') + '</b><div>' + esc(tskCut(it.params.text, 90)) + '</div></div>';
   });
   mine.forEach(function (x) {
     var done = tskStr(x.handled);
@@ -995,9 +995,9 @@ function tskReportMine() {
 function tskReportWay() {
   var stuck = tskQ[0] && tskQ[0].wait ? tskQ[0].why : '', off = false;
   try { off = navigator.onLine === false; } catch (e) {}
-  if (off || stuck === 'net') return tskNoStore ? 'אין חיבור, והדיווח עוד לא נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ויישלח כשיהיה חיבור.';
-  if (stuck) return tskNoStore ? 'הדיווח עוד לא נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ויישלח לבד.';
-  return tskNoStore ? 'הדיווח נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור בטלפון ונשלח.';
+  if (off || stuck === 'net') return tskNoStore ? 'אין חיבור, והדיווח עוד לא נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור במכשיר ויישלח כשיהיה חיבור.';
+  if (stuck) return tskNoStore ? 'הדיווח עוד לא נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור במכשיר ויישלח לבד.';
+  return tskNoStore ? 'הדיווח נשלח. לא לסגור את האפליקציה עד שהוא מתקבל.' : 'הדיווח שמור במכשיר ונשלח.';
 }
 /** The sheet itself. */
 function tskReportHtml() {
@@ -1051,7 +1051,7 @@ function tskGivenHtml(d) {
 }
 function tskMgrHtml() {
   var h = '<details class="mgr-fold"' + (tskFold.mgr ? ' open' : '') + ' ontoggle="tskFoldSet(\'mgr\', this.open)"><summary>🛠 מסך מנהלים — היום ו-7 ימים</summary>';
-  h += '<button class="btn btn-action" type="button" onclick="tskMgrLoad()">' + (tskMgrState === 'loading' ? '⏳ טוען…' : '↻ רענון') + '</button>';
+  h += '<button class="btn btn-action fold-reload" type="button" onclick="tskMgrLoad()">' + (tskMgrState === 'loading' ? '⏳ טוען…' : '↻ רענון') + '</button>';
   if (tskMgrState === 'error') h += '<div class="tsk-err">' + esc(tskMgrErr) + '</div>';
   var m = tskMgrData;
   if (!m) return h + '</details>';
@@ -1075,7 +1075,7 @@ function tskMgrHtml() {
     tskList(x.opening.marks).concat(tskList(x.closing.marks)).forEach(function (k) {
       h += '<div class="tsk-mark">' + (k.state === TSK_ST.NOT_DONE ? '✗ ' : '⚠️ ') + esc(k.text) + ' · ' + esc(k.reason) + (k.note ? ' · ' + esc(k.note) : '') + ' · ' + esc(k.by) + '</div>';
     });
-    if (x.summary) h += '<div class="tsk-mark">שיחות גבייה: ' + esc(x.summary.calls) + ' · ' + esc((x.summary.incidents || []).join(', ')) + (x.summary.note ? ' · ' + esc(x.summary.note) : '') + '</div>';
+    if (x.summary) h += '<div class="tsk-mark">' + ['שיחות גבייה: ' + tskStr(x.summary.calls), (x.summary.incidents || []).join(', '), tskStr(x.summary.note)].filter(Boolean).map(esc).join(' · ') + '</div>';
     h += '</div>';
   });
   var dn = tskList(m.done);

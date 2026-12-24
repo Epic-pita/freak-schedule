@@ -96,3 +96,5 @@ div.mm-day::after { content: none; }
 .mm-log .mm-w { min-width: 0; overflow-wrap: anywhere; }
 .mm-day + .mm-fix0 { margin-bottom: 0; padding-bottom: 0; border-radius: 0; }
 .mm-p:last-child { border-bottom: 0; }
+#myMonthRoot .mm-in, #tskFixes .mm-in { padding-block: 0; }
+.mm-rdy > .mm-rl:last-child { border-bottom: 0; }

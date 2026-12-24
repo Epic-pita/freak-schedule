@@ -11,7 +11,8 @@ summary .hq-q { margin-inline-start: 10px; }
 /* the "?" of the alerts: only while their list is open, in its line and not on the frame */
 #alrBox > .alr-q { display: none; }
 /* the "?" of the alerts stands in the line "התראות של היום" when that is open, never on an alert */
-#alrBox:not(:empty) { display: grid; }
+#alrBox:not(:empty) { display: grid; grid-template-columns: minmax(0, 1fr); }
+#alrBox > * { grid-column: 1; }
 #alrBox > .alr-fold, #alrBox > .alr-q { grid-row: 20; min-width: 0; }
 #alrBox > .alr-q { position: relative; inset: auto; justify-self: end; align-self: start; width: 34px; height: 34px; margin: 16px 0 0; margin-inline-end: 8px; }
 #alrBox:has(> .alr-fold[open]) > .alr-q { display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 1; }
@@ -20,11 +21,11 @@ summary .hq-q { margin-inline-start: 10px; }
   padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .hq-head { position: sticky; top: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--card-bg);
   border-bottom: 1px solid var(--border); }
-.hq-head h2 { flex: 1; font-size: 18px; color: var(--info); }
+.hq-head h2 { flex: 1; font-size: 18px; color: var(--text); }
 .hq-close { width: auto; min-height: 44px; margin: 0; padding: 0 16px; }
 .hq-body { max-width: 640px; margin: 0 auto; padding: 0 14px; font-size: 16px; line-height: 1.55; color: var(--text); }
 .hq-part { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 12px 0; scroll-margin-top: 72px; }
-.hq-part h3 { font-size: 17px; margin-bottom: 6px; color: var(--info); }
+.hq-part h3 { font-size: 16px; margin-bottom: 6px; color: #a5b4fc; }
 .hq-part ol { padding-inline-start: 22px; }
 .hq-part li { margin: 7px 0; }
 .hq-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font-size: 15px; color: var(--info); }

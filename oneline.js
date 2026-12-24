@@ -109,7 +109,7 @@ function olnRender() {
     else if (unread.length) h = head('bad', 'הבדיקה לא שלמה', 'נבדק ב־' + esc(hm));
     else if (lost) h = head('bad', 'לא ידוע מה חסר עכשיו', 'נבדק ב־' + esc(hm));
     else h = head('ok', '✓ הכול מעודכן', 'נבדק ב־' + esc(hm));
-    if (wait) h += olnBtn('send', wait === 1 ? 'לחיצה אחת עוד לא נשלחה מהטלפון' : wait + ' לחיצות עוד לא נשלחו מהטלפון');
+    if (wait) h += olnBtn('send', wait === 1 ? 'לחיצה אחת עוד לא נשלחה מהמכשיר הזה' : wait + ' לחיצות עוד לא נשלחו מהמכשיר הזה');
     if (data) {
       h += list.map(function (m, i) { return olnBtn('go', m.text, i); }).join('');
       if (waits.length) h += '<div class="oln-s">מחכה למנהל: ' + esc(waits.map(olnText).join(', ')) + '</div>';

@@ -209,6 +209,7 @@
     .st-off { background: #334155; color: #cbd5e1; border: 1px solid #64748b; }
 
     .loader { text-align: center; padding: 35px; color: var(--text-muted); font-size: 14px; }
+    .empty-state .btn { margin: 12px auto 0; }
     .empty-state { text-align: center; padding: 25px; color: var(--text-muted); font-size: 14px; }
     .validation-msg { color: var(--danger); font-size: 13px; margin-top: 8px; display: none; font-weight: 600; }
 
@@ -324,6 +325,7 @@
     .mgr-acts .btn { flex: 1; margin: 0; }
     .mgr-note { color: var(--warning); font-size: 13px; margin: 6px 0; }
     .mgr-empty { color: var(--text-muted); font-size: 13px; }
+    #tskMine > .mgr-empty { margin-bottom: 12px; }
     .mgr-sub { font-size: 13px; font-weight: 700; margin: 12px 0 4px; }
     .mgr-line { font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--border); }
     .mgr-slot { padding: 8px 10px; border-top: 1px solid var(--border); }
@@ -485,8 +487,8 @@
     .mgr-picker { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, .6); align-items: flex-end; justify-content: center; z-index: 900; }
     .mgr-sheet { background: var(--card-bg); width: 100%; max-width: 560px; max-height: 86vh; overflow-y: auto; border-radius: 16px 16px 0 0;
       padding: 14px 14px 26px; border: 1px solid var(--border); }
-    .mgr-sheet-h { position: sticky; top: -14px; z-index: 3; margin-top: -14px; padding-top: 14px; background: var(--card-bg); display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 16px; }
-    .mgr-x { background: #1e293b; color: inherit; border: 1px solid var(--border); border-radius: 8px; width: 34px; height: 34px; font-size: 15px; font-family: inherit; }
+    .mgr-sheet-h { position: sticky; top: -20px; z-index: 3; margin-top: -20px; padding-block: 20px 6px; background: var(--card-bg); display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 16px; }
+    .mgr-x { flex: none; background: #1e293b; color: inherit; border: 1px solid var(--border); border-radius: 8px; width: 44px; height: 44px; font-size: 15px; font-family: inherit; }
     .mgr-cur { margin-bottom: 10px; }
     .mgr-curp { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
     .mgr-curp.rm span { text-decoration: line-through; opacity: .6; }
@@ -646,6 +648,7 @@
     .tsk-report .mgr-x { width: 44px; height: 44px; }
     .tsk-report label { display: block; margin: 12px 0 4px; }
     .tsk-report-b { width: 100%; min-height: 48px; margin: 8px 0; }
+    .tsk-report .tsk-sec-h { margin-top: 16px; }
     .tsk-rep { border-top: 1px solid var(--border); padding: 8px 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
     .tsk-rep.done b { color: var(--success); }
     #tskReportSheet { z-index: 990; }   /* over the full sheet of the week's events (950), under the app's own question (1000) */
@@ -675,7 +678,7 @@
     .tsk-why-h { margin-bottom: 6px; color: var(--text-muted); }
     .tsk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .tsk-chips .mgr-chip, .tsk-found .mgr-chip { min-height: 40px; }
-    .mgr-chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .mgr-chip.on { background: #312e81; border-color: #6366f1; color: #fff; }
     .tsk-inline { margin-top: 8px; }
     .tsk-sum label { margin-top: 10px; }
     .tsk-sum .btn { margin-top: 12px; }
@@ -845,6 +848,24 @@
     }
     /* 22/12: the "page did not load" line waits 8 seconds: at every opening it was seen for a moment before the script ran */
     @keyframes lateWarn { from { visibility: hidden; max-height: 0; margin: 0; padding: 0; overflow: hidden; } to { visibility: visible; max-height: 200px; } }
+    /* the check of 25/12: nothing that is read is under 13 px (the tables of a phone apart) */
+    .day-head .cnt, .card-tag, .mgr-reason, .mgr-legend, .mgr-skill, .mgr-why, .mgr-cand span, .tsk-card-s, .tsk-task-s, .tsk-mark, .trn-row-s, .trn-meta, .clock-choice .mgr-why, .skill-gap-status, .modal-box p { font-size: 13px; }
+    .mgr-legend { margin-bottom: 8px; }
+    .oln-b i { width: 9px; height: 9px; margin-inline-end: 4px; border: solid var(--warning); border-width: 0 0 2px 2px; font-size: 0 !important; transform: rotate(45deg); }
+    .mgr-skill.ok { color: var(--success); }
+    .modal-actions .btn.red { background: #b91c1c; }
+    .fold-reload.btn { display: flex; width: fit-content; margin: 0 0 8px; margin-inline-start: auto; padding: 0; min-height: 44px; background: none; border: 0; color: var(--info); font-size: 14px; font-weight: 400; }
+    @media (max-width: 879.9px) {
+      .modal-overlay { align-items: flex-end; padding: 0; }
+      .modal-box { max-width: none; border-radius: 16px 16px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+      .btn-sm { min-height: 44px; }
+      #mgrStrip:not(:empty) { margin-top: 16px; }
+      .mgr-sheet > .btn, .mgr-sheet .mgr-tin + .btn, .clock-missing .btn { width: 100%; }
+      .mgr-clk-table { font-size: 12px; } .mgr-clk-table th, .mgr-clk-table td { padding: 5px 3px; } .mgr-clk-pbtn { min-height: 44px; }
+      #userHeaderPill .pl { display: none; }
+      .gd-two.gd-long { grid-template-columns: minmax(0, 1fr); }
+      #tabManager #mgrAssign { display: flex; flex-direction: column; } #tabManager #mgrAssign > .mgr-legend { order: 9; }
+    }
   </style>
   <link rel="stylesheet" href="./wide.css?v=p50">
 </head>
@@ -928,7 +949,7 @@
         </button>
         <!-- init נכשל (אין רשת / השרת לא ענה): נסיון חוזר בלי לרענן — באפליקציה מותקנת אין שורת כתובת -->
         <button id="btnRetryInit" class="btn btn-secondary" type="button" style="display:none;margin-top:10px" onclick="retryInit()">נסה שוב</button>
-        <p style="margin-top:14px;text-align:center;font-size:14px"><a href="./quickstart.html" style="color:var(--info)">📖 התחלה מהירה</a></p>
+        <p style="margin-top:14px;text-align:center;font-size:14px"><a href="./quickstart.html" style="color:var(--info)">התחלה מהירה</a></p>
       </div>
     </div>
   </section>
@@ -1091,7 +1112,7 @@
           <button id="btnSaveFixed" class="btn btn-secondary" type="button" onclick="doSaveFixed()">
             <span>שמור אילוצים קבועים</span>
           </button>
-          <p id="fixedStatus" style="font-size: 12px; color: var(--text-muted); margin-top: 6px;"></p>
+          <p id="fixedStatus" style="font-size: 13px; color: var(--text-muted); margin-top: 6px;"></p>
         </div>
       </div>
 
@@ -1128,7 +1149,7 @@
 
       <button id="btnSettings" class="btn btn-secondary" type="button" onclick="openSettings()">⚙️ הגדרות</button>
       <button id="btnLogout" class="btn btn-secondary" type="button" onclick="askLogout()">החלף משתמש / התנתק</button>
-      <p class="foot-links"><a href="./quickstart.html" style="color:var(--info)">📖 התחלה מהירה</a> · <a href="./guide.html" style="color:var(--info)">המדריך המלא</a></p>
+      <p class="foot-links"><a href="./quickstart.html" style="color:var(--info)">התחלה מהירה</a> · <a href="./guide.html" style="color:var(--info)">המדריך המלא</a></p>
     </div>
 
     <div id="tskReportSheet" class="mgr-picker" role="dialog" aria-modal="true" aria-labelledby="tskReportT"></div>

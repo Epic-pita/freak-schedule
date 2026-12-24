@@ -292,7 +292,7 @@
       return;
     }
     if (!r.late) Object.keys(S.d.grid).forEach(function (k) { if (+k.split('|')[1] === r.week) { S.d.t[k.split('|')[0]] = S.d.grid[k]; delete S.d.grid[k]; } });
-    if (first && dirty()) say(true, 'הסימונים מהפעם הקודמת כאן. הם עוד לא נשמרו.');
+    if (first && dirty()) say(false, 'הסימונים מהפעם הקודמת כאן. הם עוד לא נשמרו.', true);
     if (some(S.d.grid) || some(S.d.gst) || some(S.d.gmk)) S.grid = true;
   }
   function far() { return !!S.g && Date.now() - S.gAt > FAR_MS; }
@@ -491,7 +491,7 @@
     ['groups', 'קבוצות', '<ol><li>"חסר דיווח": כרטיס כתום עם המפגשים שלך שעוד לא דווחו. לוחצים "לדווח", מסמנים מי הגיע, בוחרים מה היה ושומרים.</li>' +
       '<li>"היום" מראה את הקבוצות שלך שנפגשות היום. מתחת יש את שאר הקבוצות שלך.</li>' +
       '<li>לוחצים על קבוצה כדי לדווח עליה.</li>' +
-      '<li>מחליפים מנחה אחר? פותחים "החלפה של מנחה אחר", לוחצים "אני מחליף/ה" ליד הקבוצה ואז "לאשר החלפה". ההחלפה נרשמת על שמך ופתוחה עד סוף מחר.</li>' +
+      '<li>מחליפים מנחה אחר? פותחים "החלפה של מנחה אחר", לוחצים "להחליף" ליד הקבוצה ואז "לאשר החלפה". ההחלפה נרשמת על שמך ופתוחה עד סוף מחר.</li>' +
       '<li>התראה מההנהלה מופיעה ככרטיס. קוראים ולוחצים "ראיתי".</li>' +
       '<li>"חסרים לנו פרטים שלך": ממלאים טלפון או מייל ולוחצים "לשמור", כדי שנוכל לעדכן אותך על גיגים.</li>' +
       '<li>הכפתור "EN" ליד סימן השאלה מחליף את הלשונית לאנגלית. עוד לחיצה מחזירה לעברית.</li></ol>'],
@@ -572,7 +572,7 @@
   function card(g) {
     var b = S.boot, inner = '<b>' + esc(g.name) + (g.cover ? ' <i class="gd-tag">החלפה</i>' : '') + '</b><span>' + esc(sub(g) + (!g.mine && g.dm ? ' · ' + g.dm : '')) + '</span>';
     return g.mine || g.cover || b.me.all ? '<button type="button" class="gd-grp" data-a="group" data-id="' + esc(g.gid) + '">' + inner + '</button>'
-      : '<div class="gd-grp gd-other"><div>' + inner + '</div>' + two('cover', g.gid, 'אני מחליף/ה', 'לאשר החלפה', 'gd-b2 gd-yes') + '</div>';
+      : '<div class="gd-grp gd-other"><div>' + inner + '</div>' + two('cover', g.gid, 'להחליף', 'לאשר החלפה', 'gd-b2 gd-yes') + '</div>';
   }
   function cards(title, list) { return sec(title, list.map(card).join('')); }
   function groupsHtml() {
@@ -774,7 +774,7 @@
     guestClose: function () { S.guest = null; say(); draw(); },
     guestSend: function () {
       var f = S.guest, gid = S.gid, days = f.dates.filter(Boolean);
-      if (!f.name.trim() || !days.length) { say(false, f.name.trim() ? 'חסר תאריך.' : 'חסר שם.'); draw(); scrollUp(); return; }
+      if (!f.name.trim() || !days.length) { bad(f.name.trim() ? 'gu_d0' : 'gu_name', f.name.trim() ? 'חסר תאריך.' : 'חסר שם.'); return; }
       act('guest', { gid: gid, name: f.name.trim(), dates: days, note: f.note.trim() }, function (r) { if (r.ok && S.gid === gid) { S.guest = null; openGroup(gid, true); } });
     },
     note: function (id) { S.notes[id] = !S.notes[id]; draw(); var t = el.querySelector('[data-f="n_' + id + '"]'); if (t) t.focus(); },

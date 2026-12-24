@@ -1015,6 +1015,7 @@
         else if (r.code === 'EARLY') S.listMsg = { ok: false, text: 'את ' + monthName(month) + ' מאשרים מ-' + dm(r.until) + '.' };
         else if (r.code === 'NONE') S.listMsg = { ok: false, text: noHours(monthName(month), r.why) };
         else S.listMsg = { ok: false, text: r.code === 'BUSY' ? T.BUSY : T.FAIL };
+        if (emps.length === 1) { S.rowMsg[emps[0]] = S.listMsg.text; S.listMsg = null; }      // one row was pressed: the answer stands in it, not under the last one
         drawMgr(); mRest(); return;
       }
       S.lastM = null;

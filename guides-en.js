@@ -18,7 +18,7 @@
     'קבוצות': 'Groups', 'שעות': 'Hours', 'גיגים': 'Gigs', 'קישורים': 'Links', 'עזרה': 'Help', 'חלקים': 'Parts', 'דיווח מפגש': 'Report a session', 'בלי קליטה': 'No signal', 'הדיווח': 'the report',
     'חוגים': 'Groups', '→ לכל החוגים': '← To all the groups', 'התחלה מהירה': 'Quick start (Hebrew)', 'המדריך המלא': 'Full guide (Hebrew)', 'עדכונים': 'Updates', 'מנחים': 'Guides', 'מנחים:': 'Guides:',
     'היום': 'Today', 'שאר הקבוצות שלי': 'My other groups', 'הקבוצות שלי': 'My groups', 'כל שאר הקבוצות': 'All other groups', 'כל הקבוצות': 'All groups', 'אין קבוצות רשומות על שמך.': 'No groups are listed under your name.',
-    'החלפה': 'Cover', 'אני מחליף/ה': 'I am covering', 'לאשר החלפה': 'Confirm cover', 'ההחלפה נרשמת על שמך ופתוחה עד סוף מחר.': 'The cover is written under your name and stays open until the end of tomorrow.',
+    'החלפה': 'Cover', 'להחליף': 'I am covering', 'אני מחליף/ה': 'I am covering', 'לאשר החלפה': 'Confirm cover', 'ההחלפה נרשמת על שמך ופתוחה עד סוף מחר.': 'The cover is written under your name and stays open until the end of tomorrow.',
     'בלי דיווח לא נרשמות שעות. ההתראה יורדת אחרי שמדווחים.': 'Without a report no hours are written. The alert goes away after you report.', 'לדווח': 'Report', 'ראיתי': 'Got it',
     'גיג בשבוע הקרוב': 'A gig in the coming week', 'חסרים לנו פרטים שלך': 'We are missing some of your details', 'כדי שנוכל לעדכן אותך על גיגים.': 'So that we can tell you about gigs.', 'טלפון': 'Phone', 'מייל': 'Email', 'לשמור': 'Save',
     // a group
