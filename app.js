@@ -362,7 +362,7 @@ function showToast(msg, type) {
 
 var modalCallback = null;
 var MODAL_INPUT_PH = 'פרט כאן...';   // the shared field's own hint, as in index.html (every open puts it back)
-function openAppModal(title, desc, showInput, confirmText, callback) {
+function openAppModal(title, desc, showInput, confirmText, callback, need) {   // need: what is said under the field when it was left empty; the window stays open
   document.getElementById('modalTitle').textContent = title;
   document.getElementById('modalDesc').textContent = desc;
   if (/\d:\d\d-\d/.test(String(desc))) document.getElementById('modalDesc').innerHTML = hoursWhole(esc(desc));   // the hours of a shift stay in one piece, also at the end of a line
@@ -371,6 +371,7 @@ function openAppModal(title, desc, showInput, confirmText, callback) {
   // stage 9: the field is shared — a caller that needs an address (the folder paste) sets its own direction and hint AFTER this
   inputField.dir = ''; inputField.placeholder = MODAL_INPUT_PH; inputField.inputMode = '';
 
+  modalNeed('');
   if (showInput) { inputContainer.style.display = 'block'; inputField.value = ''; } 
   else { inputContainer.style.display = 'none'; }
 
@@ -380,6 +381,7 @@ function openAppModal(title, desc, showInput, confirmText, callback) {
 
   confirmBtn.onclick = function() {
     var val = showInput ? inputField.value : true;
+    if (showInput && need && !String(val || '').trim()) { modalNeed(need); if (inputField.focus) inputField.focus(); return; }
     // חובה לתפוס את הקולבק לפני הסגירה: closeAppModal מאפס את
     // modalCallback, והשורה הבאה בדקה את אותו משתנה שזה עתה אופס.
     // התוצאה: כל לחיצת אישור בפורטל הייתה no-op — בקשת החלפה ולקיחת
@@ -391,6 +393,8 @@ function openAppModal(title, desc, showInput, confirmText, callback) {
 
   document.getElementById('portalModal').style.display = 'flex';
 }
+
+function modalNeed(text) { var e = document.getElementById('modalNeed'); if (e) { e.textContent = text; e.style.display = text ? 'block' : 'none'; } }
 
 function closeAppModal() {
   document.getElementById('portalModal').style.display = 'none';
@@ -548,6 +552,9 @@ function myMonthMount() {
   M.mountLead($('mgrFixLead'));
 }
 
+/** The button at the foot of the menu: one press by mistake does not sign a person out. */
+function askLogout() { openAppModal('להתנתק מהמכשיר הזה?', 'כדי לחזור צריך להיכנס שוב.', false, 'כן, להתנתק', function () { setTimeout(doLogout, 0); }); }
+
 function doLogout(sure) {
   // stage 10: a clock tap the server has not answered is said before a logout (the app's own modal, iron rule 4) — from the store read
   // again NOW (OQ-1: another window's taps too). Nothing is deleted (FIX_ROUND2): the stored taps stay this person's, and go at their next
@@ -592,6 +599,7 @@ function doLogout(sure) {
   fixedCarry = [];
   AppState.currentUser = null;
   AppState.currentUserId = null;
+  swapAsked = {};
   AppState.isManager = false; AppState.isViewer = false; AppState.canEdit = true;
   clockReset();   // stage 10: the card, the timers and the queue in memory leave with the person — their stored taps stay theirs (FIX_ROUND2)
   if (typeof tasksReset === 'function') tasksReset();   // S-TSK: the same for the tasks — their stored presses stay theirs
@@ -658,6 +666,17 @@ function updateSwapsBadge() {
   }
 }
 
+var swapAsked = {};   // the shifts a swap was asked for since the sign-in: their card says so instead of asking again
+/** A day of the week on the screen ("ראשון (20/12)") that is over. A day the text does not hold is never over. */
+function dayIsOver(text) {
+  var m = /(\d{1,2})\/(\d{1,2})/.exec(String(text || ''));
+  if (!m) return false;
+  var now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), d = new Date(now.getFullYear(), +m[2] - 1, +m[1]);
+  if (d - today > 180 * 864e5) d.setFullYear(d.getFullYear() - 1);
+  if (today - d > 180 * 864e5) d.setFullYear(d.getFullYear() + 1);
+  return d < today;
+}
+
 /* טעינת המשמרות */
 function loadMyShifts() {
   var container = document.getElementById('myShiftsContainer');
@@ -667,7 +686,7 @@ function loadMyShifts() {
     .then(function(res) {
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
-        container.innerHTML = '<div class="empty-state">כשל בתקשורת מול השרת</div>';
+        container.innerHTML = failHtml('המשמרות', 'loadMyShifts');
         return;
       }
       if (!res || !res.success) {
@@ -693,7 +712,7 @@ function loadMyShifts() {
             '<div class="card" style="border-color:#78350f">' +
               '<div class="card-title" style="margin-bottom:6px;">לא הצלחנו לשייך אליך משמרות</div>' +
               '<div class="card-desc">' + res.ambiguousCount + ' תאים בלוח מכילים שם פרטי בלבד, או שם ששייך ליותר מעובד אחד, ' +
-              'ולכן לא שויכו אליך בוודאות. <b>אל תניח שאינך משובץ</b>. פנה למנהל לבדיקה.</div>' +
+              'ולכן לא שויכו אליך בוודאות. <b>יכול להיות שבכל זאת יש לך משמרת</b>. לבדוק עם מנהל.</div>' +
             '</div>';
         } else {
           container.innerHTML = boardNote +
@@ -736,7 +755,7 @@ function loadMyShifts() {
             // רואה מה חסר, ומבקש הכשרה מכאן — אותו מסלול כמו בטאב הכישורים.
             var gapRow = document.createElement('div');
             gapRow.className = 'card-desc skill-gap';
-            gapRow.style.cssText = 'margin-top:8px;color:#8A6D00';
+            gapRow.style.cssText = 'margin-top:8px;color:var(--warning)';
             gapRow.textContent = sh.skillGapText;
             card.appendChild(gapRow);
             (sh.skillGaps || []).forEach(function(gap) {
@@ -758,7 +777,12 @@ function loadMyShifts() {
             });
           }
 
-          if (sh.swappable) {
+          if (sh.swappable && swapAsked[sh.day + '|' + sh.shiftType]) {
+            var asked = document.createElement('div');
+            asked.className = 'scr-p';
+            asked.textContent = 'ביקשת החלפה. עד שמנהל מאשר המשמרת נשארת שלך.';
+            card.appendChild(asked);
+          } else if (sh.swappable && !dayIsOver(sh.day)) {
             var btnSwap = document.createElement('button');
             btnSwap.type = 'button';
             btnSwap.className = 'btn btn-sm btn-secondary';
@@ -785,7 +809,7 @@ function loadMyShifts() {
         note.style.borderColor = '#78350f';
         note.innerHTML = '<div class="card-desc">⚠️ ' + res.ambiguousCount +
           ' תאים בלוח מכילים שם פרטי בלבד, או שם ששייך ליותר מעובד אחד, ולכן לא שויכו אליך בוודאות. ' +
-          'אם חסרה לך משמרת, פנה למנהל.</div>';
+          'אם חסרה לך משמרת, לפנות למנהל.</div>';
         container.appendChild(note);
       }
     });
@@ -805,7 +829,7 @@ function loadWeekBoard() {
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
         lastWeekBoard = null;   // מעבר תצוגה לא מחליף את הודעת השגיאה בלוח ישן
-        container.innerHTML = '<div class="empty-state">כשל בתקשורת מול השרת</div>';
+        container.innerHTML = failHtml('ימי הלוח', 'loadWeekBoard');
         return;
       }
       if (!res || !res.success) {
@@ -1024,6 +1048,8 @@ function renderMgrFresh() {
 function mgrCanEdit() { return AppState.canEdit !== false; }
 var MGR_VIEW_ONLY_LINE = 'המסך הזה לצפייה בלבד. שינויים עושה מנהל מאשר.';
 
+/** Nothing came: said in one way on every screen, with a button that asks again. fn: the name of the loader. */
+function failHtml(what, fn) { return '<div class="empty-state">' + what + ' לא נטענו. לבדוק את החיבור ולנסות שוב.<br><button class="btn btn-sm btn-secondary" type="button" onclick="' + fn + '()">לנסות שוב</button></div>'; }
 /** A sentence of ours keeps its words; a tail in the language of the platform ("…: ScriptApp is not defined") does not reach the screen. */
 function mgrPlain(v) {
   var s = String(v == null ? '' : v).replace(/\s*[:—-]?\s*[^א-ת]*[A-Za-z]{3,}[^א-ת]*$/, '').trim();
@@ -4894,7 +4920,9 @@ function clockKey(c) { return String(c && c.purpose != null ? c.purpose : '') + 
 function clockNeedsNote(c) { return /(^|:)other$/.test(String(c && c.purpose != null ? c.purpose : '')); }
 /** A choice's words: its label and its hours ("סגירה 16:00–22:00"), escaped. */
 function clockChoiceHtml(c) {
-  return esc(c.label) + (c.from && c.to ? ' <bdi>' + esc(c.from) + '–' + esc(c.to) + '</bdi>' : '');
+  var label = String(c.label == null ? '' : c.label);
+  if (c.from && c.to) label = label.replace(/\s*·?\s*\d{1,2}:\d{2}\s*[–-]\s*\d{1,2}:\d{2}\s*/, ' ').trim() || label;   // a group with no name carries its hours as its name
+  return esc(label) + (c.from && c.to ? ' <bdi class="hrs">' + esc(c.from) + '–' + esc(c.to) + '</bdi>' : '');
 }
 
 /** A new tap id: a uuid where the browser has one, else 32 random hex digits (the server takes up to 40 of [A-Za-z0-9-]). */
@@ -5778,7 +5806,7 @@ function renderClockSheet() {
   if (ctx.mode === 'pick' || ctx.mode === 'switch') {
     var cur = ctx.mode === 'switch' ? clockView().open : null;
     clockChoicesEl(sheet, choices, {
-      skip: cur ? function (c) { return cur.purpose ? clockKey(c) === clockKey(cur) : String(c.label) === String(cur.label); } : null,
+      skip: cur ? function (c) { return (cur.purpose && clockKey(c) === clockKey(cur)) || String(c.label) === String(cur.label); } : null,   // what the person is in now is never offered, also when the schedule calls it by another ref
       sel: '', noteFor: clockNoteFor, dr: clockDraft.tap, disabled: !!clockSending,
       onPick: function (c) { clockChoose(c); },
       noteGo: function (c) {
@@ -6609,7 +6637,7 @@ function renderMatrixInto(containerId, data, pills, cycleFn, keep) {
   });
 }
 
-function renderConstraintsMatrix(keep) { if (!keep) weeklyTouched = {}; renderMatrixInto('constraintsMatrixContainer', matrixData, matrixPills, cycleShiftStatus, keep); }
+function renderConstraintsMatrix(keep) { if (!keep) weeklyTouched = {}; renderMatrixInto('constraintsMatrixContainer', matrixData, matrixPills, cycleShiftStatus, keep);  if (!keep) sentShow(true); }
 function renderFixedMatrix(keep) { renderMatrixInto('fixedMatrixContainer', fixedData, fixedPills, cycleFixedStatus, keep); }
 
 function setPillState(pill, idx) {
@@ -6706,7 +6734,7 @@ function readMyFixed() {
       if (noteEl) noteEl.value = typed && was && typed !== was ? was + ' · ' + typed : typed || was;
       applyFixedToWeekly(saved);
       var n = (res.entries || []).length, hidden = fixedCarry.length + (res.unreadable || 0);
-      setFixedStatusText((n ? 'יש לך ' + n + ' אילוצים קבועים — הם מולאו מראש בטופס למעלה.' : 'אין אילוצים קבועים שמורים.') +
+      setFixedStatusText((n ? (n === 1 ? 'יש לך אילוץ קבוע אחד והוא מולא' : 'יש לך ' + n + ' אילוצים קבועים והם מולאו') + ' מראש בטופס למעלה.' : 'אין אילוצים קבועים שמורים.') +
         (hidden ? ' ' + hidden + ' שורות שאינן בטופס נשמרות כמו שהן.' : ''));
     });
 }
@@ -6738,13 +6766,32 @@ function doSaveFixed() {
       if (btn) btn.disabled = false;
       if (res && res.success) {
         showToast('האילוצים הקבועים נשמרו (' + res.count + ') ✓', 'success');
-        setFixedStatusText(res.count ? 'יש לך ' + res.count + ' אילוצים קבועים.' : 'אין אילוצים קבועים שמורים.');
+        setFixedStatusText(res.count ? (res.count === 1 ? 'יש לך אילוץ קבוע אחד.' : 'יש לך ' + res.count + ' אילוצים קבועים.') : 'אין אילוצים קבועים שמורים.');
         applyFixedToWeekly(sent);
       } else {
         showToast('האילוצים הקבועים לא נשמרו: ' + (res ? res.error : ''), 'error');
       }
     });
 }
+
+/* 24/12 (APP-67): what this person sent for the week that is on the form, kept on this device: a line that says when, and the same marks when the form is opened again. */
+var SENT_KEY = 'freak_sent_';
+function sentShow(fill) {
+  var el = document.getElementById('sentLine'), s = SafeStorage.get(SENT_KEY + identityKey());
+  var on = !!s && s.week === AppState.nextSundayStr && Array.isArray(s.marks);
+  if (el) { el.style.display = on ? '' : 'none'; el.textContent = on ? '✓ נשלח ב-' + clockSentWhen(s.at) + '. אפשר לשנות ולשלוח שוב עד שהשבוע נבנה.' : ''; }
+  if (!on || !fill) return;
+  s.marks.forEach(function (m) {
+    var idx = statusIndexOf(m[2]);
+    if (idx === -1 || !matrixData[m[0]] || !(m[1] in matrixData[m[0]]) || weeklyTouched[m[0] + '|' + m[1]]) return;
+    matrixData[m[0]][m[1]] = idx; weeklyTouched[m[0] + '|' + m[1]] = true;
+    setPillState(matrixPills[m[0]] && matrixPills[m[0]][m[1]], idx);
+  });
+  var t = document.getElementById('targetShiftsInput'), c = document.getElementById('constraintComments');
+  if (t && s.target) t.value = s.target;
+  if (c && !c.value) c.value = s.notes || '';
+}
+function clockSentWhen(ms) { var d = new Date(ms), p = function (n) { return ('0' + n).slice(-2); }; return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' בשעה ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
 function doSubmitConstraintsV2() {
   var targetShifts = document.getElementById('targetShiftsInput').value;
@@ -6796,6 +6843,8 @@ function doSubmitConstraintsV2() {
       btn.disabled = false;
       btn.textContent = 'לשלוח אילוצים';
       if (res && res.success) {
+        SafeStorage.set(SENT_KEY + identityKey(), { week: AppState.nextSundayStr, at: Date.now(), target: String(targetShifts), notes: comments, marks: entries.map(function (e) { return [e.day, e.templateKey, e.status]; }) });
+        sentShow(false);
         showToast('נקלטו ' + res.count + ' משמרות' +
           (untouched ? ' (' + untouched + ' לא סומנו)' : '') + ' ✓', 'success');
       } else {
@@ -6813,7 +6862,7 @@ function loadMySkills() {
     .then(function(res) {
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
-        container.innerHTML = '<div class="empty-state">כשל בתקשורת מול השרת</div>';
+        container.innerHTML = failHtml('הכישורים', 'loadMySkills');
         return;
       }
       if (!res || !res.success) {
@@ -6927,7 +6976,7 @@ function loadOpenSwaps() {
     .then(function(res) {
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
-        container.innerHTML = '<div class="empty-state">כשל בתקשורת</div>';
+        container.innerHTML = failHtml('ההחלפות', 'loadOpenSwaps');
         return;
       }
       if (!res || !res.success) {
@@ -6966,14 +7015,14 @@ function loadOpenSwaps() {
             // והמנהל רואה את אותו דבר בדיאלוג האישור.
             var gapNote = document.createElement('div');
             gapNote.className = 'card-desc skill-gap';
-            gapNote.style.color = '#8A6D00';
+            gapNote.style.color = 'var(--warning)';
             gapNote.textContent = sw.skillGap + ' - אפשר לקחת, המנהל יראה את זה באישור';
             card.appendChild(gapNote);
           }
           var btnTake = document.createElement('button');
           btnTake.className = 'btn btn-sm';
           btnTake.textContent = 'אני אקח את המשמרת (+' + KARMA_BOOST + ' 💎)';
-          btnTake.onclick = function() { triggerTakeSwapConfirm(sw.swapId); };
+          btnTake.onclick = function() { triggerTakeSwapConfirm(sw.swapId, sw); };
           card.appendChild(btnTake);
         }
 
@@ -6982,12 +7031,12 @@ function loadOpenSwaps() {
     });
 }
 
-function triggerTakeSwapConfirm(swapId) {
+function triggerTakeSwapConfirm(swapId, sw) {
   openAppModal(
-    'אישור לקיחת משמרת',
-    'האם לאשר לקיחת משמרת זו? לאחר אישורך הבקשה תועבר לאישור המנהלים ותזכה אותך ב-' + KARMA_BOOST + ' נקודות קארמה.',
+    'לקחת את המשמרת?',
+    (sw ? sw.shiftDate + ' · ' + sw.shiftType + ', במקום ' + sw.requester + '.\n' : '') + 'אחרי האישור שלך מנהל צריך לאשר. כשהוא מאשר מקבלים ' + KARMA_BOOST + ' נקודות קארמה.',
     false,
-    'אני לוקח',
+    'כן, לקחת',
     function() {
       api('takeSwap', { swapId: swapId }, { post: true })
         .then(function(res) {
@@ -7010,14 +7059,11 @@ function triggerTakeSwapConfirm(swapId) {
 function triggerShiftSwapPrompt(shift) {
   openAppModal(
     'בקשת החלפה',
-    'הזן סיבה להחלפת המשמרת ביום ' + shift.day + ' (' + shift.shiftType + '):',
+    'למה צריך להחליף את המשמרת ביום ' + shift.day + ' (' + shift.shiftType + ')?',
     true,
-    'פרסם בלוח',
+    'לפרסם בלוח',
     function(reason) {
-      if (!reason || reason.trim() === '') {
-        showToast('לא צוינה סיבה, הבקשה בוטלה', 'error');
-        return;
-      }
+      if (!reason || reason.trim() === '') return;   // the window itself asks for it and stays open
 
       api('requestSwap', { shiftDetails: shift, reason: reason }, { post: true })
         .then(function(res) {
@@ -7038,11 +7084,14 @@ function triggerShiftSwapPrompt(shift) {
             }
             AppState.openSwapsCount++;
             updateSwapsBadge();
+            swapAsked[shift.day + '|' + shift.shiftType] = true;
+            loadMyShifts();
           } else {
             showToast('שגיאה: ' + (res ? res.error : ''), 'error');
           }
         });
-    }
+    },
+    'לכתוב סיבה, גם במילה אחת'
   );
 }
 
@@ -7059,13 +7108,13 @@ function showLinksOnlyNotice(invalid, signedOut) {
   // p29: the server says the app's sign-in is connected to the schedule (an older server, or one not connected, says nothing: no button)
   var on = !!INITIAL_DATA && INITIAL_DATA.appEntry === true, stay = on && signedOut === true && !!appSid(), n = appName();
   var hint = document.getElementById('loginHint');
-  if (hint) hint.textContent = on ? 'נכנסים בכפתור, או בקישור האישי שקיבלת מהמנהל.' : 'נכנסים בקישור האישי.';   // there is no list of names here
+  if (hint) hint.textContent = on ? 'נכנסים בכפתור, או בקישור האישי שקיבלת מהמנהל.' : '';   // there is no list of names here
   msg.textContent = invalid ? (on ? '⚠️ הקישור הזה אינו תקף. אפשר להיכנס בכפתור, או לבקש מהמנהל קישור חדש ולהדביק אותו כאן.'
                                   : '⚠️ הקישור הזה אינו תקף. לבקש מהמנהל קישור חדש ולהדביק אותו כאן.')
                   : stay ? 'יצאת מהסידור. בטלפון הזה עדיין מחוברים ל-FREAK צוות' + (n ? ' (' + n + ')' : '') + '. בטלפון משותף לוחצים גם על "' + APP_OUT_TEXT + '".'
-                  : on ? '' : '🔗 הכניסה לפורטל היא דרך הקישור האישי שקיבלת מהמנהל. אפשר להדביק אותו כאן:';
+                  : on ? '' : 'נכנסים בקישור האישי שקיבלת מהמנהל. אפשר גם להדביק אותו כאן.';
   msg.style.display = msg.textContent ? 'block' : 'none';
-  msg.style.color = on && !invalid ? 'var(--text)' : '';
+  msg.style.color = !invalid ? 'var(--text)' : '';
   // אייפון: אפליקציה שנוספה למסך הבית נפתחת באחסון נפרד, בלי המפתח שנשמר בדפדפן. הדבקת הקישור פעם אחת
   // שומרת אותו גם שם (ביקורת ה-PWA, 09/10).
   var box = document.getElementById('pasteBox');

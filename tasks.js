@@ -46,6 +46,7 @@ var tskSeq = 0;           // only the latest read is drawn
 var tskQ = [];            // this person's presses the server has not answered, in order: {tapId, action, params, label, deviceAt, holdUntil, wait, tries, why}
 var tskRefused = [];      // presses refused for good: {tapId, label, error}
 var tskSending = '';      // the tap id on its way ('' = none)
+var tskSaid = null;       // the words that were already said beside the press
 var tskMsg = null;        // {ok, text} — the last answer's words
 var tskFold = {};         // which folds are open: opening, closing, add, team, mgr
 var tskPick = '';         // the card whose "not done" reasons are open: "<list>|<id>"
@@ -626,6 +627,12 @@ function tasksRender() {
   }
   if (tskMsg) h += '<div class="tsk-msg ' + (tskMsg.ok ? 'ok' : 'no') + '">' + esc(tskMsg.text) + '</div>';
   tskPut('tskHead', h);
+  // an answer to a press far down the screen is also said where the eye is (the head may be 1,600 px above)
+  if (tskMsg && tskMsg !== tskSaid) {
+    var head = tskEl('tskHead'), at = head && head.getBoundingClientRect ? head.getBoundingClientRect() : null;
+    if (at && at.bottom < 0 && typeof showToast === 'function') showToast(tskMsg.text, tskMsg.ok ? 'success' : 'error');
+  }
+  tskSaid = tskMsg;
   tskPut('tskQueue', tskQueueHtml());
   if (!d) { ['tskUse', 'tskMine', 'tskOpening', 'tskClosing', 'tskAdd', 'tskReport', 'tskTeam', 'tskMgr'].forEach(function (id) { tskPut(id, ''); }); return; }
   tskPut('tskUse', tskUseHtml(d));

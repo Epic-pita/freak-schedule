@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0f1a20">
+  <meta name="theme-color" content="#090d16">
   <title>FREAK TLV | התראות</title>
   <link rel="manifest" href="../manifest.webmanifest">
   <link rel="apple-touch-icon" href="../icon-192.png">
   <style>
-    :root{--ink:#e8eef1;--muted:#8fa6b0;--line:#2a4450;--bg:#0f1a20;--surface:#16262e;--surface2:#1d323c;--warn:#ffd479;--accent:#5aa3c2;--teal:#3d7a94}
+    :root{--ink:#f8fafc;--muted:#94a3b8;--line:#23304c;--bg:#090d16;--bar:#0f172a;--surface:#151d30;--surface2:#1f2c48;--warn:#fbbf24;--accent:#38bdf8;--teal:#4f46e5}
     *{box-sizing:border-box}[hidden]{display:none!important}
     body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 -apple-system,"Segoe UI",Roboto,Heebo,Arial,sans-serif;overflow-wrap:anywhere}
-    header{background:var(--surface);border-bottom:1px solid var(--line);padding:10px 14px}
+    header{background:var(--bar);border-bottom:1px solid var(--line);padding:10px 14px}
     header div,main{max-width:640px;margin:0 auto}
     header div{display:flex;align-items:center;gap:12px}h1{font-size:19px;margin:0;flex:1;color:var(--accent)}
     a{color:var(--accent);display:inline-flex;align-items:center;min-height:44px}
-    main{padding:14px}.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px}
+    main{padding:14px}@media (min-width:1000px){header{min-height:64px;padding:8px 24px}header div,main{max-width:none}main{padding:16px 24px;max-width:808px;margin:0}button{width:auto;min-width:220px;min-height:44px;padding:10px 24px;font-size:15px}#btnSeen{min-height:88px;font-size:26px}}.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
     p{margin:6px 0}ol{margin:6px 0;padding-inline-start:24px}li{margin:8px 0}h2{font-size:17px;margin:14px 0 4px;color:var(--warn)}
-    button{width:100%;min-height:52px;margin-top:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+    button{width:100%;min-height:52px;margin-top:12px;border-radius:8px;border:1px solid #334366;background:var(--surface2);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
     button.main{background:var(--teal);color:#fff;border-color:var(--teal)}button:disabled{opacity:.55}
     #seenTitle{font-size:22px;font-weight:700}#btnSeen{min-height:120px;font-size:32px}
     #msg{min-height:28px;color:var(--warn);font-weight:700}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
@@ -25,7 +25,7 @@
   </style>
 </head>
 <body>
-<header><div><h1>🔔 התראות</h1><a href="../">↩ חזרה לסידור</a></div></header>
+<header><div><h1>התראות</h1><a href="../">↩ חזרה לסידור</a></div></header>
 <main>
   <div class="card">
     <div data-screen="wait"><p>בודקים את המכשיר הזה…</p></div>

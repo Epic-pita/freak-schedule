@@ -32,7 +32,7 @@
     if (shown(s.el)) return s.el;
     var host = s.host && document.getElementById(s.host), t, all, same;
     if (s.id && shown(t = document.getElementById(s.id))) return t;
-    if (!host || !shown(host)) return null;
+    if (!host || !(shown(host) || getComputedStyle(host).display === 'contents')) return null;   // a box that lends its children to the grid of the screen has no place of its own
     if (s.row >= 0) { t = host.querySelector('table'); t = t && t.rows[s.row] && t.rows[s.row].cells[s.col]; return t && t.tabIndex >= 0 ? t : null; }
     all = controls(host);
     same = all.filter(function (e) { return e.tagName === s.tag && words(e) === s.words; }).sort(function (a, b) { return Math.abs(all.indexOf(a) - s.at) - Math.abs(all.indexOf(b) - s.at); })[0];

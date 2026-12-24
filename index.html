@@ -28,6 +28,7 @@
       --success: #10b981;
       --warning: #f59e0b;
       --info: #38bdf8;
+      --muted: #94a3b8;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background-color: var(--bg); color: var(--text); padding-bottom: 80px; min-height: 100vh; }
@@ -304,6 +305,8 @@
     /* a card with a word on its state: the word at the other end of the title */
     .card > .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
     .card-tag { flex: none; background: #312e81; border-radius: 10px; padding: 2px 10px; }
+    .status-pill, .seg-btn { min-height: 44px; }
+    .grid-dot { width: 40px; height: 40px; }
     .status-pill:not(.st-want, .st-maybe, .st-cant, .st-off) { background: #1b2740; color: #cbd5e1; border: 1px solid #475569; opacity: 1 !important; }
     .mark-row { margin-bottom: 12px; }
     .scr-h:has(h3 > .hq-q) { padding-inline-end: 46px; }
@@ -481,7 +484,7 @@
     .mgr-picker { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, .6); align-items: flex-end; justify-content: center; z-index: 900; }
     .mgr-sheet { background: var(--card-bg); width: 100%; max-width: 560px; max-height: 86vh; overflow-y: auto; border-radius: 16px 16px 0 0;
       padding: 14px 14px 26px; border: 1px solid var(--border); }
-    .mgr-sheet-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 16px; }
+    .mgr-sheet-h { position: sticky; top: -14px; z-index: 3; margin-top: -14px; padding-top: 14px; background: var(--card-bg); display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 16px; }
     .mgr-x { background: #1e293b; color: inherit; border: 1px solid var(--border); border-radius: 8px; width: 34px; height: 34px; font-size: 15px; font-family: inherit; }
     .mgr-cur { margin-bottom: 10px; }
     .mgr-curp { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
@@ -606,6 +609,7 @@
     .mgr-staff-grp { font-size: 13px; padding: 2px 0; line-height: 1.5; word-break: break-word; }
     .mgr-staff-hrs { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
     .mgr-staff-hrs th { text-align: start; font-weight: 700; color: var(--text-muted); padding: 4px; border-bottom: 1px solid var(--border); }
+    .mgr-staff-hrs :is(th, td):last-child:not(:first-child) { text-align: end; }
     .mgr-staff-hrs td { padding: 4px; border-bottom: 1px solid var(--border); }
     .mgr-staff-a { text-decoration: none; min-height: 44px; }
     .mgr-staff-pick { min-height: 44px; }
@@ -665,9 +669,9 @@
     .tsk-num { display: flex; gap: 8px; align-items: center; }
     .tsk-num .btn { width: 48px; min-height: 44px; flex: none; font-size: 18px; margin: 0; }
     .tsk-num input { text-align: center; }
-    .tsk-open { display: flex; gap: 6px; margin-bottom: 6px; }
-    .tsk-open input { flex: 1.4; min-width: 0; }
-    .tsk-open select { flex: 1; min-width: 0; padding: 8px; font-size: 13px; }
+    .tsk-open { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .tsk-open input { flex: 1.4 1 240px; min-width: 0; }
+    .tsk-open select { flex: 1 1 200px; min-width: 0; padding: 10px; font-size: 14.5px; }
     .tsk-share { background: #15803d; }
     .tsk-day { border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; margin: 8px 0; font-size: 13.5px; line-height: 1.5; }
     .tsk-day.red { border-color: var(--danger); background: #2a1215; }
@@ -835,6 +839,7 @@
       <p id="modalDesc">תיאור</p>
       <div id="modalInputContainer" style="display:none; margin-bottom: 16px;">
         <input type="text" id="modalInput" placeholder="פרט כאן...">
+        <div id="modalNeed" class="validation-msg" role="alert"></div>
       </div>
       <div class="modal-actions">
         <button id="modalBtnConfirm" class="btn btn-sm">אישור</button>
@@ -1032,6 +1037,7 @@
           </select>
         </div>
 
+        <p id="sentLine" class="scr-p" style="display:none;color:var(--success)"></p>
         <div class="mark-row">
           <label id="markHint">הקישו על הכפתור ליד כל משמרת — כל הקשה מחליפה מצב:</label>
           <button class="link-btn" type="button" onclick="openSettings()">⚙️ שיטת סימון</button>
@@ -1097,7 +1103,7 @@
       </div>
 
       <button id="btnSettings" class="btn btn-secondary" type="button" onclick="openSettings()">⚙️ הגדרות</button>
-      <button id="btnLogout" class="btn btn-secondary" type="button" onclick="doLogout()">החלף משתמש / התנתק</button>
+      <button id="btnLogout" class="btn btn-secondary" type="button" onclick="askLogout()">החלף משתמש / התנתק</button>
       <p class="foot-links"><a href="./quickstart.html" style="color:var(--info)">📖 התחלה מהירה</a> · <a href="./guide.html" style="color:var(--info)">המדריך המלא</a></p>
     </div>
 

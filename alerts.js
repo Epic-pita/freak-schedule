@@ -239,7 +239,7 @@ function alrRender() {
 /** "התראות של היום": what is not on the strip now, for a manager; and the line to the alerts of a closed app, for everyone, once that page exists. */
 function alrFoldHtml(shown) {
   var mgr = alrNotes.length > 0 || alrList.some(function (a) { return !!a.team; });
-  var rest = mgr ? alrList.filter(function (a) { return !shown[a.id] && !a.report; }) : [];
+  var rest = alrList.filter(function (a) { return !shown[a.id] && !a.report && (mgr || (ALR_PUSH_PAGE && a.mine === 'seen')); });   // a worker sees what they confirmed today
   if (!rest.length && !(mgr && alrNotes.length) && !ALR_PUSH_PAGE) return '';
   return '<details class="alr-fold"' + (alrFold ? ' open' : '') + '><summary>התראות של היום' + (rest.length ? ' · ' + rest.length : '') + '</summary>' +
     rest.map(function (a) {
@@ -247,6 +247,7 @@ function alrFoldHtml(shown) {
         .filter(Boolean).join(' · ')) + '</div>';
     }).join('') +
     alrNotes.map(function (n) { return alrLine('alr-s', n); }).join('') +
+    (rest.length || alrNotes.length || Object.keys(shown).length ? '' : alrLine('alr-s', 'אין התראות היום.')) +
     (ALR_PUSH_PAGE ? '<a class="alr-push" href="./push/">🔔 התראות גם כשהאפליקציה סגורה</a>' : '') + '</details>';
 }
 /** The strip's place: the first thing inside #mainScreen, made once with its style. */
