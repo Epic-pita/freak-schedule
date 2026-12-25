@@ -993,7 +993,7 @@ function openManagerTab() {
   renderMgrCheckButton();
   mgrStaffHook();   // stage 9: the fold "👥 צוות" asks for the staff cards on its first open, never before
   mgrClockHook();   // stage 10: the same for the fold "⏱ נוכחות"
-  if (mgrCanEdit() && !mgrClkLoaded) loadMgrClock();   // 25/12 (APP-79): how many corrections wait is said at the head of the tab, so the list is read when the tab opens
+  if (mgrCanEdit() && (!mgrClkLoaded || Object.keys(mgrClkHold).some(function (k) { return mgrClkHold[k].st === 'ok'; }))) loadMgrClock();   // 25/12 (APP-79): how many corrections wait is said at the head of the tab, so the list is read when the tab opens
 }
 
 /** Right after a manager is in: both answers are asked for, nothing is drawn until the tab is opened. */
@@ -5600,7 +5600,10 @@ function clockFixBody(dr, p, choices) {
 /** A shift of the schedule that was pressed says its hours in its name ("בוקר 09:30-16:00"): empty fields are filled from it (25/12, APP-79). What was typed stays. */
 function clockFillHours(dr, c) {
   var m = c && c.from && c.to ? ['', String(c.from), String(c.to)] : /(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/.exec(String(c && c.label || ''));
-  if (m && !String(dr.from || '').trim() && !String(dr.to || '').trim()) { dr.from = ('0' + m[1]).slice(-5); dr.to = ('0' + m[2]).slice(-5); }
+  var now = String(dr.from || '').trim() + '|' + String(dr.to || '').trim();
+  if (now !== '|' && now !== dr.filled) return;          // typed by the person
+  dr.from = m ? ('0' + m[1]).slice(-5) : ''; dr.to = m ? ('0' + m[2]).slice(-5) : '';      // empty, or the hours of the shift that was pressed before this one
+  dr.filled = m ? dr.from + '|' + dr.to : '';
 }
 
 /** A forgotten shift (kind add) from a form's draft: the date inside the window [from, to], the hours, the purpose, the reason. */
@@ -6200,7 +6203,15 @@ function mgrClkDiff(total, caspit) {
 function mgrClkDndTotal(x) { return x && typeof x === 'object' ? x.total : x; }
 
 /* ---- the fold ---- */
+/** Drawn again, also while a reason is being typed: the field that holds the cursor holds it again, at the same letter. */
 function renderMgrClock() {
+  var a = document.activeElement, b = document.getElementById('mgrClock'), cls = b && a && a.tagName === 'INPUT' && b.contains && b.contains(a) ? ['mgr-clk-reason', 'mgr-clk-time'].filter(function (c) { return a.classList.contains(c); })[0] : '', at = 0;
+  if (cls) try { at = a.selectionStart; } catch (e) { at = null; }
+  drawMgrClock();
+  var f = cls && b.querySelector('.' + cls);
+  if (f) { f.focus({ preventScroll: true }); if (at != null) try { f.setSelectionRange(at, at); } catch (e) { /* a time field has no cursor */ } }
+}
+function drawMgrClock() {
   var box = document.getElementById('mgrClock');
   if (!box) return;
   box.innerHTML = '';
@@ -6237,10 +6248,11 @@ function renderMgrClock() {
   if (!stale.length) s2.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין ✓'));
   stale.forEach(function (p) { s2.appendChild(mgrClkStaleEl(p)); });
 
-  var reqs = clockList(d.requests), s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + reqs.length + ')', 'mgr-clk-reqs');
+  var reqs = clockList(d.requests), done = reqs.filter(function (q) { return mgrClkHold[q.reqId] && mgrClkHold[q.reqId].st === 'ok'; }).length, s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + (reqs.length - done) + ')', 'mgr-clk-reqs');
   if (!reqs.length) s3.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין בקשות ✓'));
   reqs.forEach(function (q) { s3.appendChild(mgrClkReqEl(q)); });
   mgrClkAllEl(s3, reqs);
+  if (done) s3.appendChild(mgrEl('div', 'mgr-legend mgr-clk-fresh', 'מה שענית עליו נשאר כאן עד הרענון. הסכומים למטה מתעדכנים ברענון.'));
   if (mgrClkLeft.length) {
     var lf = mgrEl('div', 'mgr-note mgr-clk-left', 'לא אושרו:');
     mgrClkLeft.forEach(function (x) { lf.appendChild(mgrEl('div', '', [x.name, x.day].filter(Boolean).map(esc).join(', ') + ': ' + esc(x.text))); });
@@ -6341,12 +6353,14 @@ function mgrClkReqEl(q) {
 
 /**
  * A decision on one request (25/12, APP-79): the row is marked at once and the next one can be pressed. They go to the server one after the other, in the order
- * they were pressed, and the lists are read again once, when nothing waits. A refusal or no answer brings the row's buttons back with the reason in the row.
+ * they were pressed. A decided row stays in its place, marked, until the person refreshes or opens the tab again: a list that moves by itself puts another person's
+ * button under the finger. A refusal or no answer brings the row's buttons back with the reason in the row.
  */
 function mgrClkDecide(id, approve, reason) {
   if (!id || mgrClkHold[id]) return;
   mgrClkHold[id] = { approve: approve, reason: reason, st: 'wait' };
   delete mgrClkRowErr[id];
+  mgrClkSeq++; if (mgrClkState === 'loading') mgrClkState = '';   // a reading that began before this press does not know of it: its answer is not drawn
   mgrClkAll = null; mgrClkLeft = []; mgrClkWriteErr = '';
   if (mgrClkInline && mgrClkInline.id === id) mgrClkInline = null;
   renderMgrClock(); mgrWaitShow();
@@ -6355,7 +6369,7 @@ function mgrClkDecide(id, approve, reason) {
 function mgrClkDecideNext() {
   if (mgrClkGo || mgrClkBusy) return;
   var id = Object.keys(mgrClkHold).filter(function (k) { return mgrClkHold[k].st === 'wait'; })[0], gen = loginGen, h = mgrClkHold[id];
-  if (!id) { loadMgrClock(); loadMgrClockPerson(); return; }
+  if (!id) return;
   h.st = 'sent'; mgrClkGo = true;
   api('mgrClockDecide', { reqId: id, approve: h.approve, reason: h.reason }, { post: true, ms: 60000 }).then(function (r) {
     if (gen !== loginGen) return;   // logged out meanwhile (shared phone)
@@ -6363,7 +6377,7 @@ function mgrClkDecideNext() {
     if (r && r.success) h.st = 'ok';
     else {
       delete mgrClkHold[id];
-      mgrClkRowErr[id] = r && r.transport ? 'לא התקבלה תשובה. הרשימה נקראת שוב: אם הבקשה עדיין כאן, ללחוץ שוב.' : r && r.retry ? clockAgainWords(r.error) : String(r && r.error ? r.error : 'לא נשמר.');
+      mgrClkRowErr[id] = r && r.transport ? 'לא התקבלה תשובה. ללחוץ שוב. אם זה כבר נשמר, יהיה כתוב שהבקשה כבר הוחלטה.' : r && r.retry ? clockAgainWords(r.error) : String(r && r.error ? r.error : 'לא נשמר.');
       if (!h.approve && !mgrClkInline) { mgrClkInline = { kind: 'reject', id: id }; mgrClkDraft.inline = { time: '', reason: h.reason }; }   // the reason that was typed is not lost
     }
     renderMgrClock();

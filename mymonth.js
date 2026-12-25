@@ -61,7 +61,7 @@
       docs: null, docsState: '', docsAsked: false,
       year: null, yearState: '', yearAt: 0,
       list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false, mHold: {}, mTurn: 0, mGo: false,
-      pHold: {}, pMsg: {}, pTap: {}, pGo: false, pLoad: false, gapsAsk: false, gapsList: ''      // 25/12: the lines where the till and the app do not agree, pressed one after the other
+      pHold: {}, pMsg: {}, pTap: {}, pGo: false, pLoad: false, gapsAsk: false, gapsList: '', movedAt: 0      // 25/12: the lines where the till and the app do not agree, pressed one after the other
     };
   }
 
@@ -688,7 +688,9 @@
       if (r.lost) { S.queueState = 'net'; if (S.queue) S.qMsg[''] = { ok: false, text: 'אין חיבור. ייתכן שהרשימה לא מעודכנת.' }; }
       else if (r.success) {
         if (!keys(S.qHold).length) S.qHold = {};
-        S.queue = { items: Array.isArray(r.items) ? r.items : [], stale: !!r.stale };
+        var fresh1 = { items: Array.isArray(r.items) ? r.items : [], stale: !!r.stale }, ids = function (q) { return q ? q.items.map(function (f) { return f.fix; }) : []; };
+        if (moved(ids(S.queue), ids(fresh1))) S.movedAt = Date.now();
+        S.queue = fresh1;
         if (S.qAll && qKey(qEasy()) !== qKey(S.qAll)) { S.qAll = null; S.qMsg[''] = { ok: false, keep: true, text: 'הרשימה התעדכנה. לעבור עליה שוב לפני שמאשרים.' }; }   // another list is on the screen now
         S.queueState = 'ok'; if (S.qMsg[''] && !S.qMsg[''].ok && !S.qMsg[''].keep) delete S.qMsg['']; }
       else { S.queue = null; S.qAll = null; S.queueState = r.code === 'NOT_ALLOWED' ? '' : 'net'; }
@@ -783,6 +785,7 @@
     if (a === 'qReload') { S.qMsg = {}; loadQueue(); }
     else if (a === 'qAll' || a === 'qAllNo') { S.qAll = a === 'qAll' ? qEasy().slice() : null; S.qOpen = ''; S.qMsg = {}; drawQueue(); }
     else if (a === 'qAllGo') qDecideAll();
+    else if (a === 'qOk' && tooSoon()) { S.qMsg[fix] = 'הרשימה התעדכנה עכשיו. לבדוק את השם וללחוץ שוב.'; drawQueue(); }
     else if (a === 'qOk') qDecide(fix, 'ok', '');
     else if (a === 'qNo') { S.qOpen = fix; S.qMsg = {}; drawQueue(); }
     else if (a === 'qNoClose') { S.qOpen = ''; drawQueue(); }
@@ -986,6 +989,7 @@
         S.listState = 'refused'; drawMgr(); return;
       }
       if (r.open === false && S.lmonth) { S.lmonth = ''; S.list = null; return loadList(fromAnswer); }   // the month that was chosen closed while the page was open
+      if (moved(gapKeys(S.list), gapKeys(r))) S.movedAt = Date.now();
       S.list = r; S.listState = 'ok'; S.listAt = Date.now();
       if (!fromAnswer) S.listMsg = null;
       drawMgr();     // always: an approval sends the print of S.list, so the screen must show the same list. The typed note is kept in S.rowNote
@@ -1050,11 +1054,17 @@
   function pick(p, line, verdict) {
     var r = p.decides.rows.filter(function (x) { return x.line === line; })[0], key = JSON.stringify([p.emp, line, verdict]);
     if (!r || S.mbusy || S.mHold[p.emp] || S.pHold[pKey(p.emp, line)]) return;
+    delete S.pTap[JSON.stringify([p.emp, line, verdict === 'app' ? 'till' : 'app'])];      // the other answer was given in between: the first one, pressed again, is a new decision
     // 25/12 (APP-79): the line is marked at once and the next one can be pressed. They go one after the other, and the list is read once, when nothing waits
     S.pHold[pKey(p.emp, line)] = { st: 'wait', body: { month: S.list.month, emp: p.emp, line: line, print: r.print, verdict: verdict, tap: S.pTap[key] || (S.pTap[key] = tapId()) }, key: key };
     delete S.pMsg[pKey(p.emp, line)]; S.listMsg = null; S.mTurn++; drawMgr();
     pickSend();
   }
+  /** A list that was read again may put another person's button where the finger already goes (25/12, the review of APP-79). moved = some place in it holds another row now; a press
+   *  that comes in the first moment after that is not taken, and it says so. */
+  function moved(a, b) { return a.some(function (k, i) { return i < b.length && b[i] !== k; }); }
+  function gapKeys(L) { var out = []; ((L && L.people) || []).forEach(function (p) { ((p.decides && p.decides.rows) || []).forEach(function (r) { out.push(pKey(p.emp, r.line || r.date)); }); }); return out; }
+  function tooSoon() { return Date.now() - num(S.movedAt) < 700; }
   function pKey(emp, line) { return str(emp) + '|' + str(line); }
   function pickSend() {
     if (S.pGo) return;
@@ -1149,6 +1159,7 @@
       if (!same) { S.listMsg = { ok: false, text: 'הרשימה התעדכנה. לעבור עליה שוב לפני שמאשרים.' }; drawMgr(); return; }      // what was read is what is approved
       easy.forEach(function (x) { pick(x[0], str(x[1].line), 'app'); });
     }
+    else if (a === 'pick' && p && tooSoon()) { S.pMsg[pKey(p.emp, t.getAttribute('data-line'))] = 'הרשימה התעדכנה עכשיו. לבדוק את השם וללחוץ שוב.'; drawMgr(); }
     else if (a === 'pick' && p) pick(p, str(t.getAttribute('data-line')), str(t.getAttribute('data-v')));
     else if (a === 'bulkAsk') { S.bulkAsk = true; drawMgr(); }
     else if (a === 'bulkNo') { S.bulkAsk = false; drawMgr(); }

@@ -311,7 +311,7 @@ function tasksReset() {
   if (typeof tspReset === 'function') tspReset();
   tskData = null; tskAt = 0; tskState = ''; tskErr = ''; tskSeq++; tskQ = []; tskRefused = []; tskSending = ''; tskMsg = null;
   tskReportBtn(false); tskReportErr = ''; tskReportTap = '';
-  tskFold = {}; tskWant = ''; tskPick = ''; tskNf = ''; tskSeenOrders = null; tskDraft = tskDraftNew(); tskMgrData = null; tskMgrState = ''; tskMgrErr = ''; tskMgrSeq++;
+  tskFold = {}; tskWant = ''; tskPick = ''; tskEdit = ''; tskSumErr = false; tskNf = ''; tskSeenOrders = null; tskDraft = tskDraftNew(); tskMgrData = null; tskMgrState = ''; tskMgrErr = ''; tskMgrSeq++;
   if (tskPollT) { clearInterval(tskPollT); tskPollT = 0; }
   if (tskResendT) { clearInterval(tskResendT); tskResendT = 0; }
   if (tskHoldT) { clearTimeout(tskHoldT); tskHoldT = 0; }
