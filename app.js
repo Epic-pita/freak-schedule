@@ -566,8 +566,8 @@ function myMonthMount() {
   M.reset();
   M.mount($('myMonthRoot'), { api: api, isManager: function () { return AppState.isManager; },
     clockWaits: function () { return mgrCanEdit() ? mgrClkWaits() : 0; },
-    toClock: function () { switchTab('tabManager'); var f = document.getElementById('mgrDetClock'); if (f) { f.open = true; f.scrollIntoView({ block: 'start' }); } },
-    toFixes: function () { switchTab('tabTasks'); var el = document.getElementById('tskFixes'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); },
+    toClock: mgrGoClock,
+    toFixes: mgrGoFixes,
     docs: $('myDocsRoot'), year: $('myYearRoot'), what: monthWhat, onFixes: function () { if (typeof tskBadge === 'function') tskBadge(); if (window.FreakOneLine) window.FreakOneLine.render(); }, tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
   M.mountManager($('mgrHoursOk'));
   M.mountFixes($('tskFixes'));
@@ -6269,6 +6269,19 @@ function drawMgrClock() {
 }
 
 /** The orange mark "a swap waits" leads to it. */
+/** The two lists of hours corrections: of the clock ("נוכחות") and of the till's hours (in "משימות"). */
+function mgrGoClock() {
+  switchTab('tabManager');
+  var f = document.getElementById('mgrDetClock'), q = f && f.querySelector('.mgr-clk-req');
+  if (f) { f.open = true; if (q) q.scrollIntoView({ block: 'center' }); else f.scrollIntoView({ block: 'start' }); }   // the first request itself, under the bar of the phone
+}
+function mgrGoFixes() { switchTab('tabTasks'); var el = document.getElementById('tskFixes'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }
+/** The line at the top "... מחכה לאישור שלך": one press to the list itself, not to the board (APP-87). The clock's corrections first, then the till's, then the swaps. */
+function mgrGoWaits() {
+  if (mgrClkWaits()) mgrGoClock();
+  else if (window.FreakMyMonth && window.FreakMyMonth.fixCount && window.FreakMyMonth.fixCount()) mgrGoFixes();
+  else { switchTab('tabManager'); mgrGoSwaps(); }
+}
 function mgrGoSwaps() { var el = document.getElementById('mgrSwaps'); if (!el) return; var f = el.closest('details'); if (f) f.open = true; el.scrollIntoView({ block: 'center' }); }
 
 function mgrClkYm(m) { return m && typeof m === 'object' && m.ym ? String(m.ym) : ''; }

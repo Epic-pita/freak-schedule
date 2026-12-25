@@ -160,7 +160,7 @@ function olnGo(m) {
     var fold = document.getElementById('clockDetHours'); if (fold) fold.open = true;
     olnScroll('clockDetHours'); olnRender();
   }
-  else if (m.kind === 'boss') { switchTab('tabManager'); if (typeof mgrClkWaits === 'function' && !mgrClkWaits() && !(window.FreakMyMonth && window.FreakMyMonth.fixCount())) mgrGoSwaps(); }
+  else if (m.kind === 'boss') mgrGoWaits();
   else if (m.kind === 'list') tskOpenList(olnStr(m.list));   // APP-59: the opening or the closing list
   else if (m.kind === 'task') { switchTab('tabTasks'); olnScroll('tskMine'); }
   else if (m.kind === 'alert') olnScroll('alrBox');

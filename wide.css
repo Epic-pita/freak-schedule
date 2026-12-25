@@ -327,7 +327,7 @@
   #fixedBox { margin-top: 24px !important; }
 
   /* tasks: a line for a card of a list, its buttons at the end of the line */
-  #tskHead { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin-bottom: 12px; }
+  #tskHead { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 12px; }
   #tskHead > * { flex: 1 0 100%; margin: 0; }
   #tskHead > .tsk-role { flex: 1 1 auto; }
   #tskHead > .tsk-snd { flex: 0 1 auto; display: flex; flex-direction: row-reverse; align-items: center; gap: 12px; }
