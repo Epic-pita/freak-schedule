@@ -21,26 +21,26 @@
  *
  * Requests to other origins (the Apps Script API) are never intercepted.
  */
-const CACHE = 'freak-schedule-p50';
+const CACHE = 'freak-schedule-p51';
 
 const SHELL = [
   './',
   './index.html',
-  './app.js?v=p50',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
-  './tasks.js?v=p50', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
-  './training.js?v=p50', // S-TRN: the procedure cards and approvals — the same ?v= as app.js
-  './alerts.js?v=p50', // 22/12: the alerts strip — the same ?v= as app.js
-  './oneline.js?v=p50', // 24/12: the line at the top, and the team's fold — the same ?v= as app.js
-  './guides.js?v=p50', // 21/12: the guides' tab — the same ?v= as app.js
-  './guides-en.js?v=p50', // 23/12: its English — the same ?v= as app.js
-  './guides.css?v=p50',
-  './groups.js?v=p50',
-  './groups.css?v=p50',
-  './mymonth.js?v=p50', // 22/12: the hours approval and my documents: the same ?v= as app.js
-  './mymonth.css?v=p50',
-  './taskpics.js?v=p50', // 23/12: the pictures of a task — the same ?v= as app.js
-  './help.js?v=p50',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
-  './help.css?v=p50',
+  './app.js?v=p51',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
+  './tasks.js?v=p51', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
+  './training.js?v=p51', // S-TRN: the procedure cards and approvals — the same ?v= as app.js
+  './alerts.js?v=p51', // 22/12: the alerts strip — the same ?v= as app.js
+  './oneline.js?v=p51', // 24/12: the line at the top, and the team's fold — the same ?v= as app.js
+  './guides.js?v=p51', // 21/12: the guides' tab — the same ?v= as app.js
+  './guides-en.js?v=p51', // 23/12: its English — the same ?v= as app.js
+  './guides.css?v=p51',
+  './groups.js?v=p51',
+  './groups.css?v=p51',
+  './mymonth.js?v=p51', // 22/12: the hours approval and my documents: the same ?v= as app.js
+  './mymonth.css?v=p51',
+  './taskpics.js?v=p51', // 23/12: the pictures of a task — the same ?v= as app.js
+  './help.js?v=p51',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
+  './help.css?v=p51',
   './quickstart.html',
   './guide.html',
   // 22/12: the guide's pictures (SCR-26); they change only with the guide, and a release bumps CACHE
