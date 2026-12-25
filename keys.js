@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   var PRESS = '.nav-item, #mgrAssign .tap';                                                       // pressed like a button, and not a <button>
-  var CLOSE = { portalModal: '#modalBtnCancel', settingsOverlay: 'button[onclick="closeSettings()"]', mgrBuildSheet: '.mgr-bs-x', trnSheet: '.trn-x', hqOverlay: '#hqClose' };
+  var CLOSE = { portalModal: '#modalBtnCancel', settingsOverlay: 'button[onclick="closeSettings()"]', moreSheet: '#moreX', mgrBuildSheet: '.mgr-bs-x', trnSheet: '.trn-x', hqOverlay: '#hqClose' };
   var POPS = '.modal-overlay, .mgr-picker, .mgr-full, #trnSheet > .trn-sheet, #hqOverlay, .gd-help';
   var FOCUS = 'a[href], button, input, select, textarea, summary, [tabindex]';
   var keys = false, spot = null, stack = [];   // a key was the last thing used · the last place of the focus on the page · the open pop-ups, each with the place it was opened from

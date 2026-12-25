@@ -5,6 +5,7 @@
  *  2. The coloured pictures of the keyboard look different on every device. One that only decorates a word (a button, a title) is left out; one that says something
  *     (a warning, waiting, "from the fixed constraints") is drawn as a line icon of the same set as the menu. The written text stays in the page as it was, so
  *     nothing that reads it changes. The same on a phone and on a computer. The picture for WhatsApp and the lists of a form are left alone.
+ *  3. "עוד" of the bottom bar on a phone, when there are more than six buttons.
  * If this file does not load, the screen is the one with the folds and the old pictures.
  */
 (function () {
@@ -157,4 +158,43 @@
       [].forEach.call(m.addedNodes, wrapAll);
     });
   }).observe(document.body, { childList: true, subtree: true });
+
+  /* ---- "עוד" (25/12, APP-80): on a phone more than six buttons are four and "עוד". The buttons stay in the page as they were: the sheet is drawn from them at every
+     opening, with their pictures and numbers, and a press in it is a press on the button itself. The first four of FRONT that the person has stay below. For a manager
+     the week and the swaps are inside "ניהול" as well. ---- */
+  var nav = document.querySelector('.nav-tabs'), more = document.getElementById('navMore'), sheet = document.getElementById('moreSheet');
+  var FRONT = ['tabMyShifts', 'tabTasks', 'tabManager', 'tabGuides', 'tabWeek', 'tabSwaps', 'tabSkills', 'tabConstraints'];
+  if (nav && more && sheet) {
+    var items = [].filter.call(nav.children, function (n) { return n !== more; });
+    var there = function (n) { return n.style.display !== 'none'; }, front = function () { return items.filter(there).sort(function (a, b) { return FRONT.indexOf(a.getAttribute('data-tab')) - FRONT.indexOf(b.getAttribute('data-tab')); }).slice(0, 4); };
+    var behind = function (n) { return there(n) && front().indexOf(n) === -1; };
+    var num = function (n) { var b = n.querySelector('.badge'); return b && b.style.display !== 'none' && b.style.display ? b.textContent.trim() : ''; };
+    var put = function (e, k, v) { if (e.classList.contains(k) !== v) e.classList.toggle(k, v); };
+    var bar = function () {   // writes only what changed: the watcher below looks at the same bar
+      var many = items.filter(there).length > 6, n = 0, b = document.getElementById('moreBadge'), t;
+      put(nav, 'has-more', many);
+      items.forEach(function (x) { put(x, 'in-more', many && behind(x)); if (behind(x)) n += parseInt(num(x), 10) || 0; });
+      put(more, 'on', items.some(function (x) { return behind(x) && x.classList.contains('active'); }));
+      t = n ? String(n) : ''; if (b.textContent !== t) b.textContent = t;
+      t = n ? 'inline-block' : 'none'; if (b.style.display !== t) b.style.display = t;
+      if (!many) shut();
+    };
+    var shut = function () { if (sheet.style.display === 'flex') sheet.style.display = 'none'; };
+    more.addEventListener('click', function () {
+      var list = document.getElementById('moreList'); list.textContent = '';
+      items.filter(behind).forEach(function (x) {
+        var b = document.createElement('button'), i = x.querySelector('i'), v = num(x);
+        b.type = 'button'; b.className = 'more-b' + (x.classList.contains('active') ? ' on' : '');
+        b.appendChild(i.firstElementChild.cloneNode(true)); b.appendChild(document.createTextNode(i.parentNode.textContent.trim()));
+        if (v) b.appendChild(span('n', v));
+        b.addEventListener('click', function () { shut(); x.click(); });
+        list.appendChild(b);
+      });
+      sheet.style.display = 'flex';
+    });
+    sheet.addEventListener('click', function (e) { if (e.target === sheet || e.target.id === 'moreX') shut(); });
+    WIDE.addEventListener('change', shut);
+    new MutationObserver(bar).observe(nav, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style', 'class'] });
+    bar();
+  }
 })();

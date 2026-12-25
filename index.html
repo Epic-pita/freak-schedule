@@ -138,7 +138,21 @@
       .nav-item i { display: block; height: 22px; }
       .nav-item svg { margin: 0 auto; }
       .nav-item .badge { top: 3px; right: 50%; margin-right: 4px; }
+      /* 25/12 (APP-80): more than six buttons are four and "עוד" (desk.js marks the bar); the rest stand in its sheet, one press further */
+      .nav-tabs.has-more .nav-item { font-size: 12.5px; }
+      .nav-tabs.has-more .nav-item.in-more { display: none !important; }
+      .nav-tabs.has-more #navMore { display: flex; }
+      #navMore.on { color: #a5b4fc; font-weight: bold; }
     }
+    #navMore { display: none; }
+    #moreSheet .modal-box { padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+    .more-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+    .more-h h4 { margin: 0; font-size: 18px; }
+    .more-x { display: grid; place-items: center; padding: 0; width: 44px; height: 44px; margin-inline-end: -10px; border: 0; background: none; color: var(--text-muted); font-size: 20px; cursor: pointer; }
+    .more-b { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 0 12px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 16px; text-align: start; cursor: pointer; }
+    .more-b svg { flex: none; width: 23px; height: 23px; fill: none; stroke: #a5b4fc; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .more-b.on { border-radius: 8px; background: #312e81; font-weight: 700; }
+    .more-b .n { margin-inline-start: auto; min-width: 22px; padding: 1px 7px; border-radius: 11px; background: var(--danger); color: #fff; font-size: 13px; font-weight: 700; text-align: center; }
     .badge {
       position: absolute; top: 6px; right: 22%; background: var(--danger);
       color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 10px; font-weight: bold; display: none;
@@ -908,6 +922,14 @@
     </div>
   </div>
 
+  <!-- "עוד" of the bottom bar (desk.js fills it from the buttons themselves) -->
+  <div id="moreSheet" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="moreT">
+    <div class="modal-box">
+      <div class="more-h"><h4 id="moreT">עוד</h4><button id="moreX" class="more-x" type="button" aria-label="סגירה">✕</button></div>
+      <div id="moreList"></div>
+    </div>
+  </div>
+
   <header>
     <div class="brand-title">FREAK TLV</div>
     <div id="userHeaderPill" class="user-pill"></div>
@@ -987,6 +1009,11 @@
       <div id="navGuides" class="nav-item" data-tab="tabGuides" onclick="switchTab('tabGuides')" style="display:none">
         <span id="guidesBadge" class="badge"></span>
         <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.800 20 7.400v9.200l-8 4.600-8-4.600V7.400l8-4.600ZM12 8.200l4.500 7.300h-9L12 8.200ZM12 2.800v5.400M4 16.600l3.500-1.100M20 16.600l-3.500-1.100"/></svg></i> חוגים</span>
+      </div>
+      <!-- 25/12 (APP-80): on a phone only, when there are more than six buttons (desk.js) -->
+      <div id="navMore" class="nav-item" role="button" aria-haspopup="dialog">
+        <span id="moreBadge" class="badge"></span>
+        <span><i aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.200"/><circle cx="12" cy="12" r="1.200"/><circle cx="19" cy="12" r="1.200"/></svg></i> עוד</span>
       </div>
     </nav>
     <div id="oneLine" aria-live="polite"></div>   <!-- 24/12: "הכול מעודכן", or what is missing (oneline.js) -->
