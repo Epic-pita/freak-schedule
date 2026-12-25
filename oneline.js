@@ -82,11 +82,38 @@ function olnHeld() {
 /** What is missing now: the server's list, with the reports as the guides' screen read them in the last two minutes (newer than the server's copy). */
 function olnMissing() {
   var d = window.FreakGuides && window.FreakGuides.duty ? window.FreakGuides.duty() : null, held = olnHeld(), list = olnList(held && held.missing);
+  list = olnRefused().concat(list);
+  if (olnBoss().n) list = list.concat([{ kind: 'boss', text: olnBoss().text }]);
   if (!d) return list;
   list = list.filter(function (m) { return m.kind !== 'report'; });
   if (d.length) list.push({ kind: 'report', gid: d[0].gid, week: d[0].week,
     text: (d.length === 1 ? 'חסר דיווח מפגש: ' : 'חסרים ' + d.length + ' דיווחי מפגש. הראשון: ') + olnStr(d[0].group) + ', ' + olnStr(d[0].date) });
   return list;
+}
+/** A shift of the clock that a manager refused in the last two weeks and the person did not open yet: the day and the reason (25/12, APP-79). What was opened is remembered on this phone. */
+var OLN_NO_STORE = 'freak_no_seen';
+function olnNoSeen() { try { var v = JSON.parse(localStorage.getItem(OLN_NO_STORE) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function olnRefused() {
+  if (typeof clockData === 'undefined' || !clockData) return [];
+  var seen = olnNoSeen(), had = {}, from = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10), out = [];
+  [clockData.month, clockData.prevMonth, clockData.prev].forEach(function (m) {
+    olnList(m && m.pairs).forEach(function (p) {
+      var a = p.answer, k = olnStr(p.pairId) + '|' + olnStr(a && a.at);
+      if (!a || a.ok || a.own || p.pending || had[k] || seen.indexOf(k) !== -1 || olnStr(a.at).slice(0, 10) < from) return;
+      had[k] = 1;
+      out.push({ kind: 'no', key: k, text: 'המנהל לא אישר את ' + olnDay(olnStr(p.date || p.start).slice(0, 10)) + (a.reason ? ': ' + olnStr(a.reason) : '') });
+    });
+  });
+  return out;
+}
+function olnDay(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso), d = m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3])).getUTCDay() : 0; return !m ? 'המשמרת' : (d === 6 ? 'שבת ' : 'יום ' + 'אבגדהו'[d] + '׳ ') + m[3] + '/' + m[2]; }
+/** What waits for this manager's answer, as far as this phone read it; null = it was not read yet. */
+function olnBoss() {
+  if (!AppState.isManager || typeof mgrCanEdit !== 'function' || !mgrCanEdit()) return { n: 0, text: '' };
+  var M = window.FreakMyMonth, fixes = (M && M.fixCount ? M.fixCount() : 0) + (typeof mgrClkWaits === 'function' ? mgrClkWaits() : 0), swaps = typeof mgrOvData !== 'undefined' && mgrOvData ? olnList((mgrOvData.swaps || {}).claimed).length : 0, t = [];
+  if (fixes) t.push(fixes === 1 ? 'תיקון שעות אחד' : fixes + ' תיקוני שעות');
+  if (swaps) t.push(swaps === 1 ? 'החלפה אחת' : swaps + ' החלפות');
+  return { n: fixes + swaps, text: t.length ? t.join(' ו־') + (fixes + swaps === 1 ? ' מחכה' : ' מחכים') + ' לאישור שלך' : '', read: typeof mgrClk !== 'undefined' && !!mgrClk };
 }
 /** Does the line show the missing report now? Then the alerts' strip leaves it to the line (alerts.js). */
 function olnShows(kind) { return olnHere() && !!olnHeld() && olnMissing().some(function (m) { return m.kind === kind; }); }
@@ -108,7 +135,7 @@ function olnRender() {
     else if (n) h = head('miss', n === 1 ? 'דבר אחד מחכה לך' : n + ' דברים מחכים לך', 'נבדק ב־' + esc(hm));
     else if (unread.length) h = head('bad', 'הבדיקה לא שלמה', 'נבדק ב־' + esc(hm));
     else if (lost) h = head('bad', 'לא ידוע מה חסר עכשיו', 'נבדק ב־' + esc(hm));
-    else h = head('ok', '✓ הכול מעודכן', 'נבדק ב־' + esc(hm));
+    else h = head('ok', AppState.isManager && !olnBoss().read ? '✓ אצלך הכול מעודכן' : '✓ הכול מעודכן', 'נבדק ב־' + esc(hm));
     if (wait) h += olnBtn('send', wait === 1 ? 'לחיצה אחת עוד לא נשלחה מהמכשיר הזה' : wait + ' לחיצות עוד לא נשלחו מהמכשיר הזה');
     if (data) {
       h += list.map(function (m, i) { return olnBtn('go', m.text, i); }).join('');
@@ -127,7 +154,14 @@ function olnGo(m) {
   if (!m) return;
   if (m.kind === 'report') {
     if (typeof openGuideReport !== 'function' || !openGuideReport(olnStr(m.gid), Number(m.week))) showToast('הלשונית של החוגים לא פתוחה אצלך. לפנות למנהל.', 'error');
-  } else if (m.kind === 'list') tskOpenList(olnStr(m.list));   // APP-59: the opening or the closing list
+  } else if (m.kind === 'no') {      // opened once: it does not wait any more
+    try { localStorage.setItem(OLN_NO_STORE, JSON.stringify(olnNoSeen().concat([m.key]).slice(-40))); } catch (e) { /* it stays in the line */ }
+    switchTab('tabMyShifts');
+    var fold = document.getElementById('clockDetHours'); if (fold) fold.open = true;
+    olnScroll('clockDetHours'); olnRender();
+  }
+  else if (m.kind === 'boss') { switchTab('tabManager'); if (typeof mgrClkWaits === 'function' && !mgrClkWaits() && !(window.FreakMyMonth && window.FreakMyMonth.fixCount())) mgrGoSwaps(); }
+  else if (m.kind === 'list') tskOpenList(olnStr(m.list));   // APP-59: the opening or the closing list
   else if (m.kind === 'task') { switchTab('tabTasks'); olnScroll('tskMine'); }
   else if (m.kind === 'alert') olnScroll('alrBox');
   else if (m.kind === 'hours') { switchTab('tabMyShifts'); olnScroll('myMonthRoot'); }

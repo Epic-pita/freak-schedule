@@ -214,7 +214,7 @@ function tskAnswer(it, res) {
     if (res.lists) { tskData = res; tskAt = Date.now(); tskSeq++; tskSeenOrders = tskOrderIds(res); }   // a poll already on its way is now older than this answer: dropped
     if (it.action === 'taskReport' && typeof tspSend === 'function') tspSend();   // its picture goes after it, and needs to know who I am (tskData)
     if (it.action === 'taskTick' && !tskQ.some(function (x) { return x.action === 'taskTick'; }) && typeof alrAgain === 'function') alrAgain();   // the alert of a list that was finished goes now
-    tskMsg = { ok: true, text: tskStr(res.message) || '✓ נשמר' };
+    tskMsg = it.action === 'taskTick' ? null : { ok: true, text: tskStr(res.message) || '✓ נשמר' };   // a tick is seen in its own line: a message above the list would move it from under the finger
     tasksRender();
     tskSendNext();
     return;
@@ -407,6 +407,7 @@ function tskCardOf(list, id) {
   var l = tskListOf(tskData, list);
   return l ? tskList(l.cards).filter(function (c) { return c.id === id; })[0] || null : null;
 }
+var tskEdit = '', tskSumErr = false;   // the done line whose buttons were asked back · the summary was pressed with something missing
 /** ✓ on a card (found: what the walk-round found, among the card's choices). */
 function tskTick(list, id, state, reason, found) {
   if (!tskData || !TSK_CARD_RE.test(tskStr(id)) || !tskListOf(tskData, list)) return;
@@ -415,7 +416,7 @@ function tskTick(list, id, state, reason, found) {
   var note = tskStr(tskDraft.notes[list + '|' + id]).trim();
   if (state === TSK_ST.NOT_DONE) { p.reason = reason; if (note) p.note = note; }
   if (found) p.found = found;
-  tskPick = '';
+  tskPick = ''; tskEdit = '';
   tskPress('taskTick', p, (state === TSK_ST.DONE ? '✓ ' : '✗ ') + (card ? card.text : id) + (found ? ' · נמצא: ' + found : ''));
 }
 /** From an alert, the line at the top or a closed phone: the tasks tab, on that list, open. */
@@ -512,7 +513,8 @@ function tskSaveSummary() {
   var s = tskDraft.sum, err = '';
   if (!/^\d{1,3}$/.test(tskStr(s.calls).trim())) err = 'כמה שיחות גבייה — מספר (0 אם לא היו)';
   else if (!s.inc.length) err = 'לסמן אם היה אירוע חריג (או "לא היה")';
-  if (err) { tskMsg = { ok: false, text: err }; tasksRender(); return; }
+  if (err) { tskSumErr = true; tasksRender(); var bad = document.querySelector('.tsk-sum .tsk-miss'); if (bad && bad.scrollIntoView) bad.scrollIntoView({ block: 'center' }); return; }   // said beside each field that is missing, all of them at once
+  tskSumErr = false;
   var open = s.open.filter(function (x) { return tskStr(x.text).trim().length >= 2; })
     .map(function (x) { return { text: tskStr(x.text).trim(), to: x.to === 'opener' || TSK_EMP_RE.test(tskStr(x.to)) ? x.to : 'next' }; });
   var p = { day: tskDay(), calls: tskStr(s.calls).trim(), incidents: s.inc.slice(), note: tskStr(s.note).trim(), open: open };
@@ -811,6 +813,11 @@ function tskCardHtml(d, list, c, n) {
   var pend = tskPendingOf('card', list, c.id);
   var state = pend ? pend.params.state : c.state;
   var cls = state === TSK_ST.DONE ? ' done' : state === TSK_ST.NOT_DONE ? ' notdone' : '';
+  // 25/12 (APP-79): a line that is done is one row with who and when; "לשנות" brings its buttons back. One that still asks "what was found" stays open
+  var key = list + '|' + c.id, asks = (c.choices || []).length && !(pend ? pend.params.found : /נמצא/.test(tskStr(c.note) + tskStr(c.found)));
+  if (state === TSK_ST.DONE && tskEdit !== key && tskPick !== key && !asks && !(list === TSK_LIST.OPEN && /^OPN-0[79]$/.test(c.id)))
+    return '<div class="tsk-card done slim' + (pend ? ' pend' : '') + '"><span class="tsk-slim-t">✓ ' + n + '. ' + esc(c.text) + '</span><span class="tsk-card-s">' + (pend ? (pend.wait ? 'שמור במכשיר, יישלח' : 'נשמר…') : esc(c.by) + ' ' + esc(c.at)) + '</span>' +
+      (pend || c.retired || !TSK_CARD_RE.test(tskStr(c.id)) ? '' : '<button class="link-btn" type="button" onclick="tskEdit=\'' + list + '|' + c.id + '\';tasksRender()">לשנות</button>') + '</div>';
   var h = '<div class="tsk-card' + cls + (pend ? ' pend' : '') + '"><div class="tsk-card-t">' + n + '. ' + esc(c.text) + '</div>';
   // S-TRN (15/11, training.js): "איך?" opens the procedure card that explains this task card (nothing when none does, or until the cards are here)
   if (typeof trnHowHtml === 'function' && !c.retired) h += trnHowHtml(c.id);
@@ -893,11 +900,11 @@ function tskSummaryHtml(d) {
          '<button class="btn tsk-share" type="button" onclick="tskShare()">📤 לשלוח לקבוצה</button>' +
          '<div class="tsk-card-s">שמירה נוספת למטה מתקנת את הסיכום (האחרון קובע). המשימות שכבר נפתחו ממנו נשארות — לא לכתוב אותן שוב.</div>';
   }
-  h += '<label>כמה שיחות גבייה עשית?</label><div class="tsk-num">' +
+  h += '<label>כמה שיחות גבייה עשית?</label>' + (tskSumErr && !/^\d{1,3}$/.test(tskStr(sd.calls).trim()) ? '<div class="tsk-miss">חסר מספר. לא היו? כותבים 0.</div>' : '') + '<div class="tsk-num">' +
        '<button class="btn btn-action" type="button" onclick="tskCalls(-1)">−</button>' +
        '<input type="number" inputmode="numeric" min="0" max="999" value="' + esc(sd.calls) + '" oninput="tskDraftSet(\'sum.calls\', this.value)">' +
        '<button class="btn btn-action" type="button" onclick="tskCalls(1)">＋</button></div>';
-  h += '<label>היה אירוע חריג?</label><div class="tsk-chips">';
+  h += '<label>היה אירוע חריג?</label>' + (tskSumErr && !sd.inc.length ? '<div class="tsk-miss">לסמן מה היה, או "לא היה".</div>' : '') + '<div class="tsk-chips">';
   tskList(d.incidents).forEach(function (c) {
     if (!TSK_KEY_RE.test(tskStr(c.key))) return;
     h += '<button class="mgr-chip' + (sd.inc.indexOf(c.key) !== -1 ? ' on' : '') + '" type="button" onclick="tskInc(\'' + c.key + '\')">' + esc(c.label) + '</button>';

@@ -316,7 +316,7 @@
     if (far() && !S.stale) { refresh(); return; }
     var g = S.g, w = g.week, d = S.d;
     if (!statusNow()) { bad('status', 'עוד לא נבחר מה היה במפגש.'); return; }
-    if (guestTyped()) { say(false, 'הפרטים של מי שלא ברשימה עוד לא נשלחו. לשלוח או לסגור אותם ואז לשמור.'); draw(); scrollUp(); return; }
+    if (guestTyped()) { bad('gu_name', 'הפרטים האלה עוד לא נשלחו. לוחצים "להעביר למנהל החוגים" או "לסגור" ואז שומרים.'); return; }
     var off = statusNow() === STATUSES[1];
     if (off && ownDay(d.makeup)) { say(false, OWN_DAY); draw(); scrollUp(); return; }
     var body = { gid: g.gid, month: g.month, week: w, kind: 'session', status: statusNow(),
@@ -951,6 +951,8 @@
     place: function () { if (el && MGR && (!S.mode || managing())) { if (S.gid) leave(0); MGR.tab('place'); } },
     waiting: waiting,
     unsaved: function () { return dirty() || guestTyped(); },
+    /** The tab's own button was pressed while it is open: back to its first page, as the button "back" does. */
+    first: function () { var b = el && S.gid && el.querySelector('[data-a="back"]'); if (b) b.click(); },
     part: function (make) {
       MGR = make({ str: str, esc: esc, url: url, has: has, call: call, act: act, say: say, bad: bad, words: words, draw: draw, two: two, off: off, opt: opt, failed: failed, scrollUp: scrollUp, group: groupHtml,
         openGroup: openGroup, links: linksHtml, help: help, helpPart: helpPart, qBtn: qBtn, loadPart: loadPart, waitsFor: function (gid) { return mine().some(function (x) { return x.body.gid === gid; }); }, letters: LETTERS, leave: leave, start: start, owner: owner,

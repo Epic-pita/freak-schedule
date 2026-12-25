@@ -60,7 +60,8 @@
       queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null, qAll: null, qHold: {}, qGo: false, qSaid: null, qTaps: {},
       docs: null, docsState: '', docsAsked: false,
       year: null, yearState: '', yearAt: 0,
-      list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false, mHold: {}, mTurn: 0, mGo: false
+      list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false, mHold: {}, mTurn: 0, mGo: false,
+      pHold: {}, pMsg: {}, pTap: {}, pGo: false, pLoad: false, gapsAsk: false, gapsList: ''      // 25/12: the lines where the till and the app do not agree, pressed one after the other
     };
   }
 
@@ -147,7 +148,7 @@
   function heldHtml(x, id) { return '<div class="mm-acts mm-saving' + (x.st === 'ok' && !x.done ? ' ok' : '') + '" data-id="' + esc(id) + '" role="status">' + (x.done ? 'כבר ענו על הבקשה הזאת' : x.st === 'ok' ? '✓ נשמר' : 'נשמר…') + '</div>'; }
   function later(f) { var my = gen, g = function () { if (my === gen) f(); }; if (typeof root.setTimeout === 'function') root.setTimeout(g, REST_MS); else g(); }
   /** How many answers did not reach the server yet: a sign-out waits for them (app.js). */
-  function waiting() { return keys(S.hold).length + keys(S.mHold).length + keys(S.qHold).length; }
+  function waiting() { return keys(S.hold).length + keys(S.mHold).length + keys(S.qHold).length + keys(S.pHold).length; }
 
   /* ---------- screen 1: the hours card ---------- */
   /** "יום ג' 22.12" */
@@ -426,7 +427,7 @@
     if (rich) h += totals(sh);
     else h += '<div class="mm-line">לפי הקופה עבדת ב' + esc(mn) + (m.running ? ' עד עכשיו ' : ' ') + '<b class="mm-sum">' + esc(hrs(sh.hours)) + ' שעות</b> ב-' + esc(num(sh.days)) + ' ימים.</div>';
     if (!rich && sh.isGuide && sh.dnd) h += '<div class="mm-line">ביומן החוגים רשומות לך ' + esc(hrs(sh.dnd.hours)) + ' שעות.</div>';
-    if (m.running && m.asOf) h += '<div class="mm-small">מתעדכן פעם ביום בבוקר. נכון ל-' + esc(dm(m.asOf)) + ' בשעה ' + esc(str(m.asOf).slice(11, 16)) + '.</div>';
+    if (m.running && m.asOf) h += '<div class="mm-small">השעות מהקופה מתעדכנות פעם ביום בבוקר. נכון ל-' + esc(dm(m.asOf)) + ' בשעה ' + esc(str(m.asOf).slice(11, 16)) + '.</div>';
     h += msgLine(true) + readyBlock() + checks() + daysList(rich) + answered() + logList() + addShift();
     if (S.fix) return h + msgLine() + '</div>';        // one thing at a time: the hours of a shift are being corrected
     h += '<div class="mm-end">';
@@ -666,8 +667,9 @@
   /** The line on "ניהול" that leads to the list. */
   function drawLead() {
     if (!els.lead) return;
-    var n = fixCount();
-    els.lead.innerHTML = !n ? '' : '<div class="card mm-card"><div class="mm-line"><b>' + (n === 1 ? 'תיקון שעות אחד מחכה לך' : n + ' תיקוני שעות מחכים לך') + '</b></div><button type="button" class="btn" data-act="toFixes">לעבור לרשימה</button></div>';
+    var a = fixCount(), b = host && typeof host.clockWaits === 'function' ? num(host.clockWaits()) : 0, n = a + b;
+    els.lead.innerHTML = !n ? '' : '<div class="card mm-card"><div class="mm-line"><b>' + (n === 1 ? 'תיקון שעות אחד מחכה לך' : n + ' תיקוני שעות מחכים לך') + '</b></div><div class="mm-acts">' +
+      (a ? '<button type="button" class="btn" data-act="toFixes">' + (b ? 'תיקונים מהקופה (' + a + ')' : 'לעבור לרשימה') + '</button>' : '') + (b ? '<button type="button" class="btn" data-act="toClock">' + (a ? 'תיקונים מהשעון (' + b + ')' : 'לעבור לרשימה') + '</button>' : '') + '</div></div>';
   }
   function drawQueue() {
     drawLead();
@@ -788,7 +790,7 @@
   }
   function onQueueInput(e) { var t = e.target; if (t && t.id === 'mmQ') S.qNote[t.getAttribute('data-fix')] = str(t.value); }
   function mountFixes(el) { els.fix = el; if (el && !el._mm) { el._mm = true; el.addEventListener('click', onQueue); el.addEventListener('input', onQueueInput); } }
-  function mountLead(el) { els.lead = el; if (el && !el._mm) { el._mm = true; el.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('[data-act]') : null; if (t && host && typeof host.toFixes === 'function') host.toFixes(); }); } }
+  function mountLead(el) { els.lead = el; if (el && !el._mm) { el._mm = true; el.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('[data-act]') : null; if (!t || !host) return; if (t.getAttribute('data-act') === 'toClock') { if (typeof host.toClock === 'function') host.toClock(); } else if (typeof host.toFixes === 'function') host.toFixes(); }); } }
   /** The tab "משימות" was opened, or its minute passed: an approver's list is read again. Who the person is was maybe not read yet, or its read failed. */
   function openFixes() {
     if (!host || !els.fix) return;
@@ -890,14 +892,21 @@
       p.decides.rows.forEach(function (r) {
         if (r.state !== 'counted' && r.state !== 'out') n++;
         h += '<div class="mm-own"><b>' + esc(p.name) + '</b>, ' + esc(dayName(r.date)) + (r.small ? ' <i class="mm-mk">הפרש קטן</i>' : '') + '<br>' + (r.source === 'log' ? '' : 'בקופה: ' + (r.till ? hoursOf(r.till) : 'לא רשום') + '.<br>') + (r.source === 'log' ? 'בחוגים' + (r.what ? ', ' + esc(r.what) : '') : 'באפליקציה') + ': ' + (r.app ? (r.app.tin || r.app.tout ? hoursOf(r.app) : esc(hrs(r.app.hours)) + ' שעות') : 'לא רשום') +
-             '.<br>' + (r.source === 'log' ? '' : 'ההפרש: <b>' + signed(r.diff) + '</b>. ') + '<span class="mm-from">' + esc(r.why) + '</span>' + (r.line && L.role === 'final' && !p.own ? '<div class="mm-acts">' + (r.source === 'log' ? [['app', r.part ? 'לספור רק ' + (r.part === 1 ? 'דקה אחת' : 'את ' + num(r.part) + ' הדקות') : r.beside ? 'נספר בנפרד' : 'לספור'], ['till', r.beside ? 'כבר כלול במשמרת' : 'לא לספור']] : [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']]).map(function (b) {
+             '.<br>' + (r.source === 'log' ? '' : 'ההפרש: <b>' + signed(r.diff) + '</b>. ') + '<span class="mm-from">' + esc(r.why) + '</span>' + (S.pMsg[pKey(p.emp, r.line)] ? '<div class="mm-msg no" role="status">' + esc(S.pMsg[pKey(p.emp, r.line)]) + '</div>' : '') + (r.line && S.pHold[pKey(p.emp, r.line)] ? '<div class="mm-acts mm-saving' + (S.pHold[pKey(p.emp, r.line)].st === 'ok' ? ' ok' : '') + '" role="status">' + (S.pHold[pKey(p.emp, r.line)].st === 'ok' ? '✓ נשמר' : 'נשמר…') + '</div>' : r.line && L.role === 'final' && !p.own ? '<div class="mm-acts">' + (r.source === 'log' ? [['app', r.part ? 'לספור רק ' + (r.part === 1 ? 'דקה אחת' : 'את ' + num(r.part) + ' הדקות') : r.beside ? 'נספר בנפרד' : 'לספור'], ['till', r.beside ? 'כבר כלול במשמרת' : 'לא לספור']] : [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']]).map(function (b) {
                return r.pick === b[0] || (r.source === 'log' && b[0] === 'app' && (r.part === 0 || !(r.app.hours > 0))) ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-act="pick" data-emp="' + esc(p.emp) + '" data-line="' + esc(r.line) + '" data-v="' + b[0] + '"' + (S.mbusy ? ' disabled' : '') + '>' + b[1] + '</button>'; }).join('') + '</div>' : '') + '</div>';
       });
     });
     (L.missing || []).forEach(function (m) { h += '<div class="mm-small">' + esc(m.name) + (m.hours == null ? ': שם בקופה שלא נמצא ברשימת העובדים.' : ': ' + esc(hrs(m.hours)) + ' שעות החודש, לא פעיל ברשימת העובדים.') + '</div>'; });
     if (!on || !h) return '';
     return '<div class="mm-rdy"><div class="mm-rh">אי התאמות בין הקופה לאפליקציה' + (n ? ' (' + n + ')' : '') + '</div>' + (n ? '<div class="mm-line">עד ' + esc(hrs(sum)) + ' שעות עוד לא הוכרעו.</div>' : '') +
-      '<button type="button" class="mm-link" data-act="gaps" aria-expanded="' + !!S.gaps + '">' + (S.gaps ? 'לסגור את הרשימה' : 'לרשימה') + '</button>' + (S.gaps ? h : '') + '</div>';
+      '<button type="button" class="mm-link" data-act="gaps" aria-expanded="' + !!S.gaps + '">' + (S.gaps ? 'לסגור את הרשימה' : 'לרשימה') + '</button>' + (S.gaps ? easyHtml(L) + h : '') + '</div>';
+  }
+  /** One press for the shifts that the worker said are right and the till does not hold; asked once, with how many and how much. */
+  function easyHtml(L) {
+    var l = L.role === 'final' ? pickEasy() : [], sum = l.reduce(function (n, x) { return n + num(x[1].app.hours); }, 0);
+    if (l.length < 2) return '';
+    return S.gapsAsk ? '<div class="mm-own"><b>לאשר לפי האפליקציה ' + l.length + ' משמרות, ' + esc(hrs(sum)) + ' שעות?</b><br>' + l.map(function (x) { return esc(x[0].name) + ', ' + esc(dayName(x[1].date)) + ': ' + hoursOf(x[1].app); }).join('<br>') + '<div class="mm-acts"><button type="button" class="btn" data-act="gapsYes">כן, לאשר</button><button type="button" class="btn btn-secondary" data-act="gapsNo">ביטול</button></div></div>'
+      : '<button type="button" class="btn btn-secondary" data-act="gapsAsk">לפי האפליקציה לכל מה שהעובדים אישרו ואין בקופה (' + l.length + ')</button>';
   }
   function mgrView() {
     var L = S.list, h = '';
@@ -965,6 +974,7 @@
       if (dead(r)) return;
       if (S.list && t !== S.mTurn) return;                 // approvals were pressed or saved since this read began: a newer read follows
       if (r.success && !keys(S.mHold).length) S.mHold = {};
+      if (r.success) Object.keys(S.pHold).forEach(function (k) { if (S.pHold[k].st === 'ok') delete S.pHold[k]; });
       if (r.lost) {
         S.listState = 'net';
         if (S.list && !fromAnswer) S.listMsg = { ok: false, text: 'אין חיבור. מוצג המצב מ-' + clock(S.listAt) + '.' };
@@ -982,7 +992,7 @@
     });
   }
   function decide(items) {
-    items = items.filter(function (x) { return !S.mHold[x.emp]; });
+    items = items.filter(function (x) { return !S.mHold[x.emp] && !keys(S.pHold).some(function (k) { return k.indexOf(str(x.emp) + '|') === 0; }); });      // a line of this person is still being saved: the sum is about to change
     if (S.mbusy || !items.length) return;
     items.forEach(function (x) { S.mHold[x.emp] = { st: 'wait', item: x }; delete S.rowMsg[x.emp]; if (S.rowOpen === str(x.emp)) S.rowOpen = ''; });
     S.mTurn++; S.bulkAsk = false; S.listMsg = null; drawMgr();
@@ -1038,18 +1048,40 @@
   }
   /** A final approver decides one line, by the app or by the till. */
   function pick(p, line, verdict) {
-    var r = p.decides.rows.filter(function (x) { return x.line === line; })[0], key = JSON.stringify([p.emp, line, verdict]), tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
-    if (!r || S.mbusy || S.mHold[p.emp]) return;
-    S.lastM = { key: key, tap: tap }; S.mbusy = true; S.listMsg = null; S.rowMsg = {}; drawMgr();
-    ask('hoursReadyPick', { month: S.list.month, emp: p.emp, line: line, print: r.print, verdict: verdict, tap: tap }, true).then(function (x) {
+    var r = p.decides.rows.filter(function (x) { return x.line === line; })[0], key = JSON.stringify([p.emp, line, verdict]);
+    if (!r || S.mbusy || S.mHold[p.emp] || S.pHold[pKey(p.emp, line)]) return;
+    // 25/12 (APP-79): the line is marked at once and the next one can be pressed. They go one after the other, and the list is read once, when nothing waits
+    S.pHold[pKey(p.emp, line)] = { st: 'wait', body: { month: S.list.month, emp: p.emp, line: line, print: r.print, verdict: verdict, tap: S.pTap[key] || (S.pTap[key] = tapId()) }, key: key };
+    delete S.pMsg[pKey(p.emp, line)]; S.listMsg = null; S.mTurn++; drawMgr();
+    pickSend();
+  }
+  function pKey(emp, line) { return str(emp) + '|' + str(line); }
+  function pickSend() {
+    if (S.pGo) return;
+    var k = keys(S.pHold, 'wait')[0], h = S.pHold[k], my = gen;
+    if (!k) { var t = S.mTurn; if (S.pLoad) later(function () { if (my === gen && t === S.mTurn && !keys(S.pHold).length && !keys(S.mHold).length && S.list) { S.pLoad = false; loadList(true); } }); return; }
+    h.st = 'sent'; S.pGo = true;
+    ask('hoursReadyPick', h.body, true).then(function (x) {
       if (dead(x)) return;
-      S.mbusy = false;
-      if (x.lost) S.listMsg = { ok: false, text: 'לא ידוע אם זה נשמר. ללחוץ שוב.' };
-      else if (!x.success) S.listMsg = { ok: false, text: x.code === 'CHANGED' ? 'השעות של העובד השתנו. הרשימה התעדכנה.' : x.code === 'CLOSED' ? 'אישור השעות של ' + monthName(S.list.month) + ' נסגר.' : x.code === 'BUSY' ? T.BUSY : T.FAIL };
-      else S.lastM = null;
+      S.pGo = false; S.pLoad = true; S.mTurn++;
+      if (x.success) { h.st = 'ok'; delete S.pTap[h.key]; }
+      else {
+        delete S.pHold[k];
+        if (!x.lost) delete S.pTap[h.key];       // no answer: the same press again keeps its tap, so nothing is written twice
+        S.pMsg[k] = x.lost ? 'לא ידוע אם זה נשמר. ללחוץ שוב.' : x.code === 'CHANGED' ? 'השעות של העובד השתנו. הרשימה מתעדכנת.' : x.code === 'CLOSED' ? 'אישור השעות של ' + monthName(h.body.month) + ' נסגר.' : x.code === 'BUSY' ? T.BUSY : T.FAIL;
+      }
       drawMgr();
-      if (x.success || x.code === 'CHANGED') loadList(true);
+      pickSend();
     });
+  }
+  /** The lines that "by the app, for all" may decide together: the worker said they are right, and the till has nothing for that shift. Every other line is looked at by itself. */
+  function pickEasy() {
+    var out = [];
+    ((S.list && S.list.people) || []).forEach(function (p) {
+      if (!p.decides || p.own || S.mHold[p.emp]) return;
+      p.decides.rows.forEach(function (r) { if (r.line && r.state === 'open' && r.source !== 'log' && !r.till && !r.pick && r.app && /^העובד אישר\./.test(str(r.why)) && !S.pHold[pKey(p.emp, r.line)]) out.push([p, r]); });
+    });
+    return out;
   }
   function find(emp) {
     var ps = (S.list && S.list.people) || [];
@@ -1109,6 +1141,14 @@
     if (a === 'mgrReload') loadList();
     else if (a === 'mgrMonth') { if (keys(S.mHold).length) return; S.mHold = {}; S.lmonth = str(t.getAttribute('data-month')); S.list = null; S.listMsg = null; S.rowOpen = ''; S.rowNote = {}; S.rowMsg = {}; S.bulkAsk = false; loadList(); }
     else if (a === 'gaps') { S.gaps = !S.gaps; drawMgr(); }
+    else if (a === 'gapsAsk') { S.gapsAsk = true; S.gapsList = pickEasy().map(function (x) { return pKey(x[0].emp, x[1].line) + '|' + x[1].print; }).join('\n'); drawMgr(); }
+    else if (a === 'gapsNo') { S.gapsAsk = false; drawMgr(); }
+    else if (a === 'gapsYes') {
+      var easy = pickEasy(), same = easy.map(function (x) { return pKey(x[0].emp, x[1].line) + '|' + x[1].print; }).join('\n') === S.gapsList;
+      S.gapsAsk = false;
+      if (!same) { S.listMsg = { ok: false, text: 'הרשימה התעדכנה. לעבור עליה שוב לפני שמאשרים.' }; drawMgr(); return; }      // what was read is what is approved
+      easy.forEach(function (x) { pick(x[0], str(x[1].line), 'app'); });
+    }
     else if (a === 'pick' && p) pick(p, str(t.getAttribute('data-line')), str(t.getAttribute('data-v')));
     else if (a === 'bulkAsk') { S.bulkAsk = true; drawMgr(); }
     else if (a === 'bulkNo') { S.bulkAsk = false; drawMgr(); }
@@ -1160,5 +1200,5 @@
   }
   function reset() { clearAll(); }
 
-  root.FreakMyMonth = { mount: mount, mountManager: mountManager, mountFixes: mountFixes, mountLead: mountLead, openFixes: openFixes, fixCount: fixCount, waiting: waiting, open: open, openManager: openManager, reset: reset };
+  root.FreakMyMonth = { mount: mount, mountManager: mountManager, mountFixes: mountFixes, mountLead: mountLead, openFixes: openFixes, fixCount: fixCount, lead: drawLead, waiting: waiting, open: open, openManager: openManager, reset: reset };
 })(typeof window !== 'undefined' ? window : this);

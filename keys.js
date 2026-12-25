@@ -85,7 +85,7 @@
     if (e.key === 'Escape') {
       if (!p) return;
       e.preventDefault(); e.stopPropagation();
-      b = p.querySelector(CLOSE[p.id] || (p.classList.contains('trn-sheet') ? CLOSE.trnSheet : p.classList.contains('gd-help') ? '[data-h="x"]' : '.mgr-sheet-h .mgr-x'));
+      b = closer(p);
       if (b && !b.disabled) b.click();
       return soon();
     }
@@ -96,6 +96,30 @@
     if (i < 0) { e.preventDefault(); return go(find(stack[stack.length - 1].last) || all[0]); }
     if (e.shiftKey ? i === 0 : i === all.length - 1) { e.preventDefault(); go(all[e.shiftKey ? all.length - 1 : 0]); }
   }, true);
+
+  /** The button that closes a pop-up: its own. */
+  function closer(p) { return p.querySelector(CLOSE[p.id] || (p.classList.contains('trn-sheet') ? CLOSE.trnSheet : p.classList.contains('gd-help') ? '[data-h="x"]' : '.mgr-sheet-h .mgr-x')); }
+
+  /* ---- the Back key of a phone (25/12, APP-79): with a pop-up open it closes the pop-up, and does not leave the app. An open pop-up is one step in the history; closed by its
+     own button, the step is taken back quietly. The history of the groups (guides.js) is not touched: a step of a pop-up is never told to it. ---- */
+  var step = false, quiet = false;
+  function trail() {
+    if (!matchMedia('(pointer: coarse)').matches) return;
+    var p = top();
+    if (p && !step) { step = true; try { history.pushState({ freakPop: 1 }, ''); } catch (e) { step = false; } }
+    else if (!p && step) { step = false; if (history.state && history.state.freakPop) { quiet = true; history.back(); } }
+  }
+  window.addEventListener('popstate', function (e) {
+    if (quiet) { quiet = false; e.stopImmediatePropagation(); return; }
+    if (!step) return;
+    step = false;
+    var p = top(), b = p && closer(p);
+    if (!p) return;
+    e.stopImmediatePropagation();
+    if (b && !b.disabled) b.click();
+    setTimeout(trail, 60);        // one more is open under it, or it did not close: the next Back is for it
+  }, true);
+  document.addEventListener('click', function () { setTimeout(trail, 0); setTimeout(trail, 500); });
 
   mark();
   var box = document.getElementById('mgrAssign');

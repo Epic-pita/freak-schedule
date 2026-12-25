@@ -223,7 +223,7 @@
       h += '<div class="gd-tabs gm-tabs" role="tablist" aria-label="חוגים">' + TABS.map(function (t, i) {
         var n = t[0] === 'place' ? d.waiting.length : t[0] === 'gigs' ? d.gigs.open : 0;
         return '<button type="button" role="tab" class="' + (i >= FIRST ? 'gm-far' : '') + '" aria-selected="' + (M.tab === t[0]) + '" data-a="mTab" data-id="' + t[0] + '">' + t[1] + (n ? ' <i>' + n + '</i>' : '') + '</button>';
-      }).join('') + '<button type="button" role="tab" class="gm-more" aria-selected="' + (M.tab === 'more' || TABS.slice(FIRST).some(function (t) { return t[0] === M.tab; })) + '" data-a="mTab" data-id="more">עוד</button></div>';
+      }).join('') + '<button type="button" role="tab" class="gm-more" aria-selected="' + (M.tab === 'more' || TABS.slice(FIRST).some(function (t) { return t[0] === M.tab; })) + '" data-a="mTab" data-id="more">מנחים, גיגים</button></div>';
       if (M.err) h += '<div class="gd-stuck" role="alert"><b>לא התעדכן</b><span>' + esc(M.err) + ' מה שכתוב כאן נכון ל-' + esc(M.old || d.at) + '.</span></div>';
       else if (M.old) h += '<p class="gd-dim" role="status">מתעדכן. מה שכתוב כאן נכון ל-' + esc(M.old) + '.</p>';
       if (d.bad.length) h += '<div class="gd-stuck" role="alert"><b>לא הצלחנו לקרוא: ' + esc(d.bad.join(', ')) + '</b><span>שאר המסך מעודכן.</span></div>';
@@ -553,7 +553,7 @@
         '<p class="gd-dim">בונוס למנחה קובעים באפליקציית השיבוץ.</p>'],
       ['links', 'קישורים', '<ol><li>הקבצים והדפים שכל המנחים רואים. "להציג" מסנן לפי קטגוריה.</li>' +
         '<li>קישור חדש: כותרת, כתובת, הערה וקטגוריה ואז "להוסיף".</li>' +
-        '<li>ב"עוד" יש גם את "גיליון החוגים ↗" ואת "אפליקציית השיבוץ ↗" לגבייה, לתשלומים, למחירים, לקבוצה חדשה ולמנחה חדש.</li></ol>']
+        '<li>ב"מנחים, גיגים" יש גם את "גיליון החוגים ↗" ואת "אפליקציית השיבוץ ↗" לגבייה, לתשלומים, למחירים, לקבוצה חדשה ולמנחה חדש.</li></ol>']
     ];
     function helpList() {
       var out = HELP.slice(), g = K.helpPart && K.helpPart('group'), q = K.helpPart && K.helpPart('queue');
