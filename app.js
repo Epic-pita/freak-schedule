@@ -6721,8 +6721,8 @@ function renderWeekList(container, res, tableMissing) {
           var row = document.createElement('div');
           row.className = 'wk-row' + (e.isMine ? ' mine' : '') + (e.unstaffed ? ' open' : '');
           row.innerHTML =
-            '<span class="wk-lbl">' + hoursWhole(esc(e.label)) + '</span>' +
-            '<span class="wk-val">' + esc(e.value) + '</span>';
+            '<span class="wk-lbl">' + shiftHtml(e.label) + '</span>' +
+            '<span class="wk-val">' + hoursWhole(esc(e.value)) + '</span>';
           box.appendChild(row);
         });
 
