@@ -306,7 +306,6 @@
   #openSwapsContainer:not(:has(> .card > .empty-state)):has(> .card) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
   #openSwapsContainer > .card { margin: 0; }
   .empty-state { padding: 40px 20px; line-height: 1.7; font-size: 15px; text-align: center; }
-  .mm-acts.mm-saving { min-height: 44px; }
   .mm-open { width: fit-content; min-height: 44px; line-height: 26px; }
 
   /* constraints: the six days beside each other */

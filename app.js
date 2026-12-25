@@ -619,11 +619,6 @@ var monthWhat = {
 function askLogout() { openAppModal('להתנתק מהמכשיר הזה?', 'כדי לחזור צריך להיכנס שוב.', false, 'כן, להתנתק', function () { setTimeout(doLogout, 0); }); }
 
 function doLogout(sure) {
-  // 25/12: answers about hours that are on their way (mymonth.js): a few seconds, they are kept nowhere on the phone. Asked first; the other questions still come after it
-  if (!sure && (Object.keys(mgrClkHold).some(function (k) { return mgrClkHold[k].st !== 'ok'; }) || (window.FreakMyMonth && window.FreakMyMonth.waiting && window.FreakMyMonth.waiting()))) {
-    openAppModal('⏳ אישור שעות שעוד נשמר', 'יש אישור של שעות שעוד לא נשמר. מחכים כמה שניות עד שכתוב "נשמר" ואז מתנתקים.', false, 'להתנתק בכל זאת', function () { doLogout('hours'); });
-    return;
-  }
   // stage 10: a clock tap the server has not answered is said before a logout (the app's own modal, iron rule 4) — from the store read
   // again NOW (OQ-1: another window's taps too). Nothing is deleted (FIX_ROUND2): the stored taps stay this person's, and go at their next
   // login on this phone; only what the phone could not store (OQ-2 / OQ-4) is lost, and the warning says so
@@ -993,7 +988,7 @@ function openManagerTab() {
   renderMgrCheckButton();
   mgrStaffHook();   // stage 9: the fold "👥 צוות" asks for the staff cards on its first open, never before
   mgrClockHook();   // stage 10: the same for the fold "⏱ נוכחות"
-  if (mgrCanEdit() && (!mgrClkLoaded || Object.keys(mgrClkHold).some(function (k) { return mgrClkHold[k].st === 'ok'; }))) loadMgrClock();   // 25/12 (APP-79): how many corrections wait is said at the head of the tab, so the list is read when the tab opens
+  if (mgrCanEdit() && !mgrClkLoaded) loadMgrClock();   // 25/12 (APP-79): how many corrections wait is said at the head of the tab, so the list is read when the tab opens
 }
 
 /** Right after a manager is in: both answers are asked for, nothing is drawn until the tab is opened. */
@@ -5597,15 +5592,6 @@ function clockFixBody(dr, p, choices) {
   return { body: body };
 }
 
-/** A shift of the schedule that was pressed says its hours in its name ("בוקר 09:30-16:00"): empty fields are filled from it (25/12, APP-79). What was typed stays. */
-function clockFillHours(dr, c) {
-  var m = c && c.from && c.to ? ['', String(c.from), String(c.to)] : /(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})/.exec(String(c && c.label || ''));
-  var now = String(dr.from || '').trim() + '|' + String(dr.to || '').trim();
-  if (now !== '|' && now !== dr.filled) return;          // typed by the person
-  dr.from = m ? ('0' + m[1]).slice(-5) : ''; dr.to = m ? ('0' + m[2]).slice(-5) : '';      // empty, or the hours of the shift that was pressed before this one
-  dr.filled = m ? dr.from + '|' + dr.to : '';
-}
-
 /** A forgotten shift (kind add) from a form's draft: the date inside the window [from, to], the hours, the purpose, the reason. */
 function clockAddBody(dr, win, choices) {
   var date = String(dr.date || '').trim(), from = String(dr.from || '').trim(), to = String(dr.to || '').trim();
@@ -5949,7 +5935,7 @@ function clockAddFormEl(parent, dr, win, choices, busy, err, onGo, redraw, own) 
   parent.appendChild(mgrEl('div', 'mgr-sub', 'על מה?'));
   if (own && /^(event|oneshot):/.test(dr.pick)) parent.appendChild(mgrEl('div', 'mgr-note clock-game', 'לאירוע רושמים מתחילת המשחק עד סופו. ההגעה לפני המשחק לא נספרת.'));
   clockChoicesEl(parent, choices, { first: own ? 'events' : '', reports: own ? clockList(clockData && clockData.choicesAny && clockData.choicesAny.chugs).filter(clockIsReported) : [], sel: dr.pick, noteFor: clockNeedsNote(clockChoiceOf(choices, dr.pick)) ? dr.pick : '', dr: dr, noteGo: null,
-    onPick: function (c) { dr.pick = clockKey(c); clockFillHours(dr, c); redraw(); } });
+    onPick: function (c) { dr.pick = clockKey(c); redraw(); } });
   clockReasonEl(parent, dr);
   clockGoEl(parent, busy, err, onGo, days.length ? 'לשלוח לאישור: ' + (days.length + (dr.date ? 1 : 0) === 1 ? 'יום אחד' : days.length + (dr.date ? 1 : 0) + ' ימים') : '');
   if (many) {
@@ -6080,9 +6066,6 @@ var mgrClkErr = '';          // the last failed read, said at the top of the fol
 var mgrClkWriteErr = '';     // the last failed write (the server's words), said in the fold and in the open sheet
 var mgrClkSeq = 0;           // only the latest read is drawn
 var mgrClkLoaded = false;    // the fold asked once since the login: opening it again does not ask again (↻ does)
-var mgrClkHold = {};         // 25/12 (APP-79): reqId -> {approve, reason, st: 'wait' | 'sent' | 'ok'}: a decision that was pressed and is on its way; its row says so and every other row can be pressed
-var mgrClkGo = false;        // one of them is at the server now
-var mgrClkRowErr = {};       // reqId -> why it was not saved, in the row itself
 var mgrClkBusy = '';         // the tag of the write on its way ('' = none): its button shows the hourglass, every write button is disabled
 var mgrClkAll = null;        // "approve all" is open: the requests as they were on the screen when it opened. These are shown in it and these are sent
 var mgrClkLeft = [];         // what the last "approve all" did not approve, and why
@@ -6106,7 +6089,7 @@ mgrClkDraft = mgrClkDraftNew();
 
 /** Login / logout: the screen, the sheet and the fold belong to the previous user. The fold is closed, so the next open asks again. */
 function mgrClockReset() {
-  mgrClk = null; mgrClkState = ''; mgrClkErr = ''; mgrClkWriteErr = ''; mgrClkSeq++; mgrClkLoaded = false; mgrClkBusy = ''; mgrClkHold = {}; mgrClkGo = false; mgrClkRowErr = {}; swapTaken = [];
+  mgrClk = null; mgrClkState = ''; mgrClkErr = ''; mgrClkWriteErr = ''; mgrClkSeq++; mgrClkLoaded = false; mgrClkBusy = ''; swapTaken = [];
   mgrClkInline = null; mgrClkAll = null; mgrClkLeft = []; mgrClkCtx = null; mgrClkP = null; mgrClkPState = ''; mgrClkPErr = ''; mgrClkPSeq++; mgrClkForm = null;
   mgrClkDraft = mgrClkDraftNew(); mgrClkTap = null;
   var fold = document.getElementById('mgrDetClock');
@@ -6123,7 +6106,7 @@ function mgrClockHook() {
 }
 
 function loadMgrClock() {
-  if (mgrClkBusy || mgrClkGo || Object.keys(mgrClkHold).some(function (k) { return mgrClkHold[k].st !== 'ok'; })) return;   // a write is on its way: its answer asks again
+  if (mgrClkBusy) return;   // a write is on its way: its answer asks again
   var gen = loginGen, seq = ++mgrClkSeq;
   mgrClkLoaded = true; mgrClkState = 'loading';
   renderMgrClock();
@@ -6131,7 +6114,6 @@ function loadMgrClock() {
     if (gen !== loginGen || seq !== mgrClkSeq) return;   // logged out meanwhile (shared phone), or a newer answer is coming
     if (r && r.success) {
       mgrClk = r; mgrClkState = ''; mgrClkErr = '';
-      Object.keys(mgrClkHold).forEach(function (k) { if (mgrClkHold[k].st === 'ok') delete mgrClkHold[k]; });   // the new list holds the truth of what was saved
       if (mgrClkAll && mgrClkEasy().map(mgrClkKey).join('\n') !== mgrClkAll.map(mgrClkKey).join('\n')) {   // another list is on the screen now: nobody approves it with the old question
         mgrClkAll = null;
         showToast('הרשימה התעדכנה. לעבור עליה שוב לפני שמאשרים.', 'error');
@@ -6203,15 +6185,7 @@ function mgrClkDiff(total, caspit) {
 function mgrClkDndTotal(x) { return x && typeof x === 'object' ? x.total : x; }
 
 /* ---- the fold ---- */
-/** Drawn again, also while a reason is being typed: the field that holds the cursor holds it again, at the same letter. */
 function renderMgrClock() {
-  var a = document.activeElement, b = document.getElementById('mgrClock'), cls = b && a && a.tagName === 'INPUT' && b.contains && b.contains(a) ? ['mgr-clk-reason', 'mgr-clk-time'].filter(function (c) { return a.classList.contains(c); })[0] : '', at = 0;
-  if (cls) try { at = a.selectionStart; } catch (e) { at = null; }
-  drawMgrClock();
-  var f = cls && b.querySelector('.' + cls);
-  if (f) { f.focus({ preventScroll: true }); if (at != null) try { f.setSelectionRange(at, at); } catch (e) { /* a time field has no cursor */ } }
-}
-function drawMgrClock() {
   var box = document.getElementById('mgrClock');
   if (!box) return;
   box.innerHTML = '';
@@ -6248,11 +6222,10 @@ function drawMgrClock() {
   if (!stale.length) s2.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין ✓'));
   stale.forEach(function (p) { s2.appendChild(mgrClkStaleEl(p)); });
 
-  var reqs = clockList(d.requests), done = reqs.filter(function (q) { return mgrClkHold[q.reqId] && mgrClkHold[q.reqId].st === 'ok'; }).length, s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + (reqs.length - done) + ')', 'mgr-clk-reqs');
+  var reqs = clockList(d.requests), s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + reqs.length + ')', 'mgr-clk-reqs');
   if (!reqs.length) s3.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין בקשות ✓'));
   reqs.forEach(function (q) { s3.appendChild(mgrClkReqEl(q)); });
   mgrClkAllEl(s3, reqs);
-  if (done) s3.appendChild(mgrEl('div', 'mgr-legend mgr-clk-fresh', 'מה שענית עליו נשאר כאן עד הרענון. הסכומים למטה מתעדכנים ברענון.'));
   if (mgrClkLeft.length) {
     var lf = mgrEl('div', 'mgr-note mgr-clk-left', 'לא אושרו:');
     mgrClkLeft.forEach(function (x) { lf.appendChild(mgrEl('div', '', [x.name, x.day].filter(Boolean).map(esc).join(', ') + ': ' + esc(x.text))); });
@@ -6268,7 +6241,6 @@ function drawMgrClock() {
   }
 }
 
-/** The orange mark "a swap waits" leads to it. */
 /** The two lists of hours corrections: of the clock ("נוכחות") and of the till's hours (in "משימות"). */
 function mgrGoClock() {
   switchTab('tabManager');
@@ -6282,6 +6254,7 @@ function mgrGoWaits() {
   else if (window.FreakMyMonth && window.FreakMyMonth.fixCount && window.FreakMyMonth.fixCount()) mgrGoFixes();
   else { switchTab('tabManager'); mgrGoSwaps(); }
 }
+/** The orange mark "a swap waits" leads to it. */
 function mgrGoSwaps() { var el = document.getElementById('mgrSwaps'); if (!el) return; var f = el.closest('details'); if (f) f.open = true; el.scrollIntoView({ block: 'center' }); }
 
 function mgrClkYm(m) { return m && typeof m === 'object' && m.ym ? String(m.ym) : ''; }
@@ -6337,17 +6310,14 @@ function mgrClkReqEl(q) {
   if (q.stop === true) w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-stop', 'את הבקשה הזאת בודקים בנפרד. ״לאשר הכול״ לא כולל אותה.'));
   if (mgrFold(q.reason)) w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-why', 'סיבה: ' + esc(q.reason)));
   if (q.own === true) { w.appendChild(mgrEl('div', 'mgr-legend mgr-clk-own', 'שלך — מנהל אחר מאשר')); return w; }
-  var hold = mgrClkHold[id];
-  if (hold) {
-    w.classList.add('mgr-clk-held-row');
-    w.appendChild(mgrEl('div', 'mgr-line mgr-clk-saving' + (hold.st === 'ok' && hold.approve ? ' ok' : ''), hold.st !== 'ok' ? 'נשמר…' : hold.approve ? '✓ אושר' : 'נדחה. העובד יראה את הסיבה.'));
-    return w;
-  }
-  if (mgrClkRowErr[id]) w.appendChild(mgrEl('div', 'mgr-note mgr-clk-rowerr', esc(mgrClkRowErr[id])));
   var on = !!mgrClkInline && mgrClkInline.kind === 'reject' && mgrClkInline.id === id;
   var acts = mgrEl('div', 'mgr-acts');
   if (!on) {
-    acts.appendChild(mgrClkBtn('btn btn-sm mgr-clk-ok', '✓ אשר', '', function () { mgrClkDecide(id, true, ''); }));   // no question: who, before and after stand in the row, and the first record is kept
+    acts.appendChild(mgrClkBtn('btn btn-sm mgr-clk-ok', '✓ אשר', 'ok:' + id, function () {
+      openAppModal('✓ אישור בקשה', String(q.name || '') + ' — ' + (CLOCK_KIND_LABEL[k] || k) + '.\nלאשר? הרישום המקורי נשמר, והתיקון נרשם בשמך.', false, 'אשר', function () {
+        mgrClkRun('ok:' + id, 'mgrClockDecide', { reqId: id, approve: true, reason: '' }, 'אושר ✓');
+      });
+    }));
     acts.appendChild(mgrClkBtn('btn btn-sm btn-secondary mgr-clk-no', '✖ דחה', '', function () { mgrClkInlineOpen('reject', id); }));
     w.appendChild(acts);
     return w;
@@ -6357,49 +6327,15 @@ function mgrClkReqEl(q) {
   acts.appendChild(mgrClkBtn('btn btn-sm mgr-clk-no-go', 'דחה', 'no:' + id, function () {
     var reason = mgrFold(dr.reason), rp = clockReasonProblem(reason);
     if (rp) { mgrClkFail(rp); return; }
-    mgrClkDecide(id, false, reason);
+    mgrClkRun('no:' + id, 'mgrClockDecide', { reqId: id, approve: false, reason: reason }, 'נדחה');
   }));
   acts.appendChild(mgrClkBtn('btn btn-sm btn-secondary mgr-clk-cancel', 'ביטול', '', function () { mgrClkInline = null; renderMgrClock(); }));
   w.appendChild(acts);
   return w;
 }
 
-/**
- * A decision on one request (25/12, APP-79): the row is marked at once and the next one can be pressed. They go to the server one after the other, in the order
- * they were pressed. A decided row stays in its place, marked, until the person refreshes or opens the tab again: a list that moves by itself puts another person's
- * button under the finger. A refusal or no answer brings the row's buttons back with the reason in the row.
- */
-function mgrClkDecide(id, approve, reason) {
-  if (!id || mgrClkHold[id]) return;
-  mgrClkHold[id] = { approve: approve, reason: reason, st: 'wait' };
-  delete mgrClkRowErr[id];
-  mgrClkSeq++; if (mgrClkState === 'loading') mgrClkState = '';   // a reading that began before this press does not know of it: its answer is not drawn
-  mgrClkAll = null; mgrClkLeft = []; mgrClkWriteErr = '';
-  if (mgrClkInline && mgrClkInline.id === id) mgrClkInline = null;
-  renderMgrClock(); mgrWaitShow();
-  mgrClkDecideNext();
-}
-function mgrClkDecideNext() {
-  if (mgrClkGo || mgrClkBusy) return;
-  var id = Object.keys(mgrClkHold).filter(function (k) { return mgrClkHold[k].st === 'wait'; })[0], gen = loginGen, h = mgrClkHold[id];
-  if (!id) return;
-  h.st = 'sent'; mgrClkGo = true;
-  api('mgrClockDecide', { reqId: id, approve: h.approve, reason: h.reason }, { post: true, ms: 60000 }).then(function (r) {
-    if (gen !== loginGen) return;   // logged out meanwhile (shared phone)
-    mgrClkGo = false;
-    if (r && r.success) h.st = 'ok';
-    else {
-      delete mgrClkHold[id];
-      mgrClkRowErr[id] = r && r.transport ? 'לא התקבלה תשובה. ללחוץ שוב. אם זה כבר נשמר, יהיה כתוב שהבקשה כבר הוחלטה.' : r && r.retry ? clockAgainWords(r.error) : String(r && r.error ? r.error : 'לא נשמר.');
-      if (!h.approve && !mgrClkInline) { mgrClkInline = { kind: 'reject', id: id }; mgrClkDraft.inline = { time: '', reason: h.reason }; }   // the reason that was typed is not lost
-    }
-    renderMgrClock();
-    mgrClkDecideNext();
-  });
-}
-
 /** How many corrections of the clock wait for this manager; the other kind is counted in mymonth.js. */
-function mgrClkWaits() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.own !== true && !mgrClkHold[q.reqId]; }).length; }
+function mgrClkWaits() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.own !== true; }).length; }
 /** What waits in "נוכחות" and in "תיקוני שעות" is said together at the head of "ניהול" and in the line at the top of the screen (25/12, APP-79). */
 function mgrWaitShow() {
   if (window.FreakMyMonth && window.FreakMyMonth.lead) window.FreakMyMonth.lead();
@@ -6407,7 +6343,7 @@ function mgrWaitShow() {
 }
 
 /** The requests that go together: not the manager's own, and nothing is recorded on their hours (stop; a server that does not say it gives no print, and there is no button). */
-function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return !mgrClkHold[q.reqId] && q.stop === false && q.own !== true && typeof q.print === 'string'; }); }
+function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.stop === false && q.own !== true && typeof q.print === 'string'; }); }
 function mgrClkKey(q) { return String(q.reqId) + '|' + q.print; }
 /** One request in one line: who, the day, from-to, the hours, the reason. */
 function mgrClkShort(q) {
@@ -6693,7 +6629,6 @@ function mgrClkFail(msg) {
  */
 function mgrClkRun(tag, action, body, okText) {
   if (mgrClkBusy) return;
-  if (mgrClkGo) { showToast('עוד שומר את האישורים. לנסות שוב בעוד רגע.', 'error'); return; }
   var gen = loginGen, b = body;
   if (action === 'mgrClockFix') {
     var key = JSON.stringify(body);
