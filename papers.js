@@ -75,7 +75,7 @@
     rows.forEach(function (p) {
       var b = mgrEl('button', 'mgr-cand mgr-staff-row' + (works(p) ? ' warn' : '')); b.type = 'button';
       b.innerHTML = '<div class="mgr-staff-rowh"><b>' + esc(p.name) + '</b></div><div class="mgr-staff-badges">' + (NAMES.every(function (n) { return kindOf(p.papers[n[0]] || {}, n[0]) === 'ok'; }) ? '<em class="mgr-staff-b ok">הכול אצלנו</em>' :
-        NAMES.map(function (n) { var x = p.papers[n[0]] || {}, k = kindOf(x, n[0]); return k === 'ok' ? '' : '<em class="mgr-staff-b ' + (k === 'act' ? 'info' : 'no') + '">' + (n[0] === '101' ? 'טופס 101' : n[1]) + ': ' + (n[0] === 'contract' && x.state === 'done' ? 'לאמת את השכר' : say(x.state)[1]) + '</em>'; }).join('')) + '</div>';
+        NAMES.map(function (n) { var x = p.papers[n[0]] || {}, k = kindOf(x, n[0]); return k === 'ok' ? '' : '<em class="mgr-staff-b ' + (k === 'act' ? 'info' : 'no') + '">' + (n[0] === '101' ? 'טופס 101' : n[1]) + ': ' + (n[0] === 'contract' && x.state === 'done' ? 'נחתם, לבדוק' : say(x.state)[1]) + '</em>'; }).join('')) + '</div>';
       b.onclick = function () { open = p.empId; sheet(); };
       box.appendChild(b);
     });
@@ -98,7 +98,7 @@
       if (q.note) sec.appendChild(mgrEl('div', 'pp-n', (q.state === 'talk' ? 'העובד כתב: ' : '') + esc(q.note)));
       if (q.at) sec.appendChild(mgrEl('div', 'mgr-legend', esc(q.at) + ' · ' + esc(q.by)));
       var btn = function (t, st, main) { var b = mgrEl('button', 'btn btn-sm ' + (main ? '' : 'btn-secondary'), t); b.type = 'button'; b.disabled = busy; b.onclick = function () { set(p, n[0], st); }; row.appendChild(b); };
-      if (n[0] !== '101' && q.state !== 'received' && q.state !== 'none') btn(n[0] === 'police' ? 'האישור התקבל' : q.state === 'done' ? 'השכר נבדק' : 'נחתם בדרך אחרת', 'received', k === 'act' && q.state !== 'talk');
+      if (n[0] !== '101' && q.state !== 'received' && q.state !== 'none') btn(n[0] === 'police' ? 'האישור התקבל' : q.state === 'done' ? 'נבדק' : 'נחתם בדרך אחרת', 'received', k === 'act' && q.state !== 'talk');
       if (q.state !== 'asked') btn(q.state === 'talk' ? 'דיברנו, לשלוח לחתימה' : !q.state || k === 'no' ? 'לבקש למלא' : 'לבקש למלא שוב', 'asked', q.state === 'talk');
       if (row.childNodes.length) sec.appendChild(row);
       s.appendChild(sec);
