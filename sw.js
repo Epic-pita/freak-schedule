@@ -61,6 +61,11 @@ const SHELL = [
   './guide/g-help.jpg',
   './guide/g-manager.jpg',
   './guide/g-folds.jpg',
+  './guide/g-line.jpg',
+  './guide/g-more.jpg',
+  './guide/g-report.jpg',
+  './guide/g-fault.jpg',
+  './guide/g-team.jpg',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png'
