@@ -3,15 +3,16 @@
  *
  * The worker: a card on "שלי" with the three papers of the year and one button. The button asks the server for a ticket (papersOpen) and goes to the page of the
  * forms with it; the papers are filled and signed there. What is missing also stands in the line at the top (oneline.js), and that line opens the same page.
+ * Form 101 ends with a signed paper (APP-95): "הטופס החתום התקבל" goes to the forms' page, which takes its photo (mgrPaperScan).
  * The manager: the fold "טפסים שנתיים" on "ניהול": who is missing what, what a worker wrote about the contract, "לבקש למלא" and "התקבל" (mgrPapers, mgrPaperSet).
  * Loaded after oneline.js. The card is drawn from the answer of oneLineMe, so it costs no request. A server that says nothing of papers: no card and no fold.
- * No link to a file, no number of a person and no wage is here: the server does not send them.
+ * No number of a person and no wage is here: the server does not send them; the filled form is linked only for whoever may open the folders.
  */
 (function () {
   'use strict';
   var NAMES = [['101', 'טופס 101 וחשבון בנק'], ['police', 'אישור משטרה'], ['contract', 'הסכם עבודה']];
   // [what the worker reads, what a manager reads, kind]. ok = nothing is asked of the worker; act = a manager has something to do
-  var SAY = { '': ['עוד לא מולא', 'עוד לא מולא', 'no'], done: ['הושלם', 'הושלם', 'ok'], sent: ['נחתם', 'נחתם, לבקש מהמשטרה', 'act'], none: ['לא צריך', 'לא עובדים עם קטינים', 'ok'], has: ['מנהל בודק', 'כבר נמסר, לבדוק', 'act'], received: ['התקבל', 'התקבל', 'ok'],
+  var SAY = { '': ['עוד לא מולא', 'עוד לא מולא', 'no'], done: ['הושלם', 'הושלם', 'ok'], print: ['להדפיס ולחתום', 'מולא, לחתום בעט', 'no'], sent: ['נחתם', 'נחתם, לבקש מהמשטרה', 'act'], none: ['לא צריך', 'לא עובדים עם קטינים', 'ok'], has: ['מנהל בודק', 'כבר נמסר, לבדוק', 'act'], received: ['התקבל', 'התקבל', 'ok'],
     later: ['נדחה', 'נדחה על ידי העובד', 'no'], self: ['מחכה לאישור שתביאו', 'העובד יביא אישור', 'no'], talk: ['מחכה לשיחה עם מנהל', 'רוצה לדבר עם מנהל', 'act'], asked: ['התבקש למלא', 'התבקש למלא', 'no'] };
   var team = null, state = '', err = '', asked = false, gen = -1, open = '', busy = false, going = false, mineHtml = null;
   function $(id) { return document.getElementById(id); }
@@ -60,6 +61,15 @@
       if (r && r.success) showToast(st === 'asked' ? 'נרשם. התזכורת מופיעה אצל העובד באפליקציה.' : 'נרשם שהתקבל.', 'success');
     });
   }
+  function scan(p) {
+    if (busy) return;
+    var g = loginGen; busy = true; sheet();
+    api('mgrPaperScan', { empId: p.empId }, { post: true, ms: 60000 }).then(function (r) {
+      if (g !== loginGen) return; r = r || {}; busy = false;
+      if (r.success && /^https?:\/\//.test(String(r.url))) { window.location.assign(r.url); return; }
+      err = r.transport ? 'אין קליטה. לנסות שוב.' : (r.error || 'לא נפתח. לנסות שוב.'); sheet();
+    });
+  }
   function works(p) { return NAMES.filter(function (n) { return kindOf(p.papers[n[0]] || {}, n[0]) === 'act'; }).length; }
   function lacks(p) { return NAMES.filter(function (n) { return kindOf(p.papers[n[0]] || {}, n[0]) === 'no'; }).length; }
   function draw() {
@@ -98,6 +108,10 @@
       if (q.note) sec.appendChild(mgrEl('div', 'pp-n', (q.state === 'talk' ? 'העובד כתב: ' : '') + esc(q.note)));
       if (q.at) sec.appendChild(mgrEl('div', 'mgr-legend', esc(q.at) + ' · ' + esc(q.by)));
       var btn = function (t, st, main) { var b = mgrEl('button', 'btn btn-sm ' + (main ? '' : 'btn-secondary'), t); b.type = 'button'; b.disabled = busy; b.onclick = function () { set(p, n[0], st); }; row.appendChild(b); };
+      if (n[0] === '101' && q.state === 'print') {
+        if (/^https:\/\/drive\.google\.com\//.test(q.print || '')) { var pa = mgrEl('a', 'btn btn-sm btn-secondary pp-a', 'לפתוח להדפסה'); pa.href = q.print; pa.target = '_blank'; pa.rel = 'noopener noreferrer'; row.appendChild(pa); }
+        var sb = mgrEl('button', 'btn btn-sm', 'הטופס החתום התקבל'); sb.type = 'button'; sb.disabled = busy; sb.onclick = function () { scan(p); }; row.appendChild(sb);
+      }
       if (n[0] !== '101' && q.state !== 'received' && q.state !== 'none') btn(n[0] === 'police' ? 'האישור התקבל' : q.state === 'done' ? 'נבדק' : 'נחתם בדרך אחרת', 'received', k === 'act' && q.state !== 'talk');
       if (q.state !== 'asked') btn(q.state === 'talk' ? 'דיברנו, לשלוח לחתימה' : !q.state || k === 'no' ? 'לבקש למלא' : 'לבקש למלא שוב', 'asked', q.state === 'talk');
       if (row.childNodes.length) sec.appendChild(row);
@@ -110,7 +124,7 @@
     if ($('ppStyle')) return;
     var st = document.createElement('style'); st.id = 'ppStyle';
     st.textContent = '.pp-card{margin-top:12px}.pp-card h3{font-size:16px;margin-bottom:6px}.pp-card ul{list-style:none;margin:0 0 12px;padding:0}.pp-card li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);font-size:15px}.pp-card li:first-child{border-top:0}' +
-      '.pp-t{font-style:normal;font-size:13.5px;font-weight:600;white-space:nowrap}.pp-t.ok{color:#34d399}.pp-t.no{color:#fbbf24}.pp-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.pp-b .btn{width:auto;min-height:44px;margin:0}.pp-n{background:var(--card-inner);border-radius:8px;padding:9px 12px;margin:6px 0;font-size:14.5px;overflow-wrap:anywhere}' +
+      '.pp-t{font-style:normal;font-size:13.5px;font-weight:600;white-space:nowrap}.pp-t.ok{color:#34d399}.pp-t.no{color:#fbbf24}.pp-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.pp-b .btn{width:auto;min-height:44px;margin:0;display:inline-grid;place-items:center;text-decoration:none}.pp-n{background:var(--card-inner);border-radius:8px;padding:9px 12px;margin:6px 0;font-size:14.5px;overflow-wrap:anywhere}' +
       '.pp-sec .mgr-sub{display:flex;justify-content:space-between;align-items:center;gap:8px}.pp-l{margin-top:14px}.pp-l label{font-size:14px;color:var(--text)}.pp-l label span{color:var(--text-muted)}.pp-l input{width:100%;min-height:44px;padding:9px 12px;border-radius:8px;border:1px solid var(--border);background:#0b0f19;color:var(--text);font-size:16px}#papersRoot,#mgrDetPapers{scroll-margin-top:70px}';
     document.head.appendChild(st);
   }
