@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p50';
+const BUILD = 'p53';
 
 /* ==================================================================
    The key (personal link)
@@ -5390,7 +5390,7 @@ function clockBtn(cls, html, fn) {
 /**
  * Whoever guides a group today: straight to the report of its session, whose hours are written by the report (24/12/2026, APP-59). Only for a person with the
  * guides' tab. An own group is reported and not clocked (APP-61): the server takes it out of the lists of the clock and sends it in `reports`, so the button is
- * what is left of it here. On a day with a shift it stays in both. list = choices; main = the button is the card's main one. How many buttons were drawn.
+ * what is left of it here, on a day with a shift too (APP-63). list = choices; main = the button is the card's main one. How many buttons were drawn.
  */
 function clockReportEl(card, list, main) {
   var nav = document.getElementById('navGuides'), n = 0;
