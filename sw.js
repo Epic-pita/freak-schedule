@@ -30,6 +30,7 @@ const SHELL = [
   './tasks.js?v=p55', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
   './training.js?v=p55', // S-TRN: the procedure cards and approvals — the same ?v= as app.js
   './alerts.js?v=p55', // 22/12: the alerts strip — the same ?v= as app.js
+  './papers.js?v=p55', // 26/12: the yearly papers
   './oneline.js?v=p55', // 24/12: the line at the top, and the team's fold — the same ?v= as app.js
   './guides.js?v=p55', // 21/12: the guides' tab — the same ?v= as app.js
   './guides-en.js?v=p55', // 23/12: its English — the same ?v= as app.js

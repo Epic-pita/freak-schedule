@@ -43,7 +43,7 @@ function olnLoad() {
     if (gen !== loginGen || seq !== olnSeq) return;
     r = r || {};
     olnAt = Date.now();
-    if (r.success) { olnData = r; olnGot = olnAt; olnState = 'ok'; }
+    if (r.success) { olnData = r; olnGot = olnAt; olnState = 'ok'; if (window.FreakPapers) window.FreakPapers.mine(r.papers || null); }
     else if (/^פעולה לא מוכרת/.test(olnStr(r.error))) { olnData = null; olnState = 'off'; }
     else olnState = r.transport ? 'net' : 'err';
     olnRender();
@@ -51,7 +51,7 @@ function olnLoad() {
 }
 /** A press reached the server: what is missing may have changed. */
 function olnTouched(action) {
-  if (!/^(clock|task|alertSeen|hours|mgrClock|mgrRunningFix|mgrPublish)/.test(olnStr(action)) || olnTimer) return;
+  if (!/^(clock|task|alertSeen|hours|mgrClock|mgrRunningFix|mgrPublish|mgrPaper)/.test(olnStr(action)) || olnTimer) return;
   var gen = loginGen;
   olnTimer = setTimeout(function () {
     olnTimer = 0;
@@ -164,6 +164,7 @@ function olnGo(m) {
   else if (m.kind === 'list') tskOpenList(olnStr(m.list));   // APP-59: the opening or the closing list
   else if (m.kind === 'task') { switchTab('tabTasks'); olnScroll('tskMine'); }
   else if (m.kind === 'alert') olnScroll('alrBox');
+  else if (m.kind === 'paper') { if (window.FreakPapers) window.FreakPapers.go(); }
   else if (m.kind === 'hours') { switchTab('tabMyShifts'); olnScroll('myMonthRoot'); }
   else {
     switchTab('tabMyShifts');

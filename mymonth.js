@@ -736,10 +736,14 @@
   }
 
   /* ---------- screen 3: reading ---------- */
-  function loadDocs() {
+  function loadDocs(again) {
+    var my = gen;
     S.docsAsked = true; S.docsState = 'load'; drawCard();
-    return ask('myDocs').then(function (r) {
+    return ask('myDocs', null, false, !again).then(function (r) {      // the first time a refusal clears nothing: one failed answer used to clear the hours of the month too
       if (dead(r)) return;
+      if ((r.lost || !r.success) && !again) {      // 26/12: the first answer after the page opened sometimes failed and the box said "refused" until it read again by itself: it is asked once more before anything is said
+        return new Promise(function (ok) { setTimeout(ok, 2500); }).then(function () { return my === gen ? loadDocs(true) : null; });
+      }
       if (r.lost) S.docsState = 'net';
       else if (!r.success) S.docsState = 'refused';
       else { S.docs = r; S.docsState = 'ok'; }
