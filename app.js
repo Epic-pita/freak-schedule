@@ -6218,11 +6218,13 @@ function renderMgrClock() {
     s1.appendChild(b);
   });
 
-  var stale = clockList(d.stale), s2 = mgrClkSec(box, '⚠️ חסרה יציאה (' + stale.length + ')', 'mgr-clk-stale');
+  // what belongs to a month that is closed: nobody can put it right any more, so it is not counted and stands folded at the end
+  var shut = [], live = function (list, f) { return list.filter(function (x) { if (x[f] !== true) return true; shut.push(x); return false; }); };
+  var stale = live(clockList(d.stale), 'locked'), s2 = mgrClkSec(box, '⚠️ חסרה יציאה (' + stale.length + ')', 'mgr-clk-stale');
   if (!stale.length) s2.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין ✓'));
   stale.forEach(function (p) { s2.appendChild(mgrClkStaleEl(p)); });
 
-  var reqs = clockList(d.requests), s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + reqs.length + ')', 'mgr-clk-reqs');
+  var reqs = live(clockList(d.requests), 'closed'), s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + reqs.length + ')', 'mgr-clk-reqs');
   if (!reqs.length) s3.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין בקשות ✓'));
   reqs.forEach(function (q) { s3.appendChild(mgrClkReqEl(q)); });
   mgrClkAllEl(s3, reqs);
@@ -6232,6 +6234,7 @@ function renderMgrClock() {
     s3.appendChild(lf);
   }
 
+  if (shut.length) box.appendChild(mgrClkShutEl(shut));
   if (d.month && typeof d.month === 'object') box.appendChild(mgrClkMonthEl(d.month, '📊 החודש'));
   if (d.prevMonth && typeof d.prevMonth === 'object') box.appendChild(mgrClkMonthEl(d.prevMonth, '📊 החודש הקודם'));
   if (mgrCanEdit() && clockList(d.people).length) {   // view only: "act in a person's name" would be refused, so it is not drawn
@@ -6303,6 +6306,17 @@ function mgrClkStaleEl(p) {
 }
 
 /** A correction request: before → after, the reason; approve (one confirm) or reject (a reason). The manager's own: another manager decides. */
+/** Requests and missing exits of a closed month, one line for each shift: to read, with nothing to press. */
+function mgrClkShutEl(list) {
+  var seen = {}, rows = list.filter(function (x) { return x.reqId; }).concat(list.filter(function (x) { return !x.reqId; })).filter(function (x) { var k = String(x.pairId); if (seen[k]) return false; seen[k] = true; return true; });
+  var f = mgrEl('details', 'mgr-clk-shut', '<summary>מחודש שנסגר (' + rows.length + ')</summary><div class="mgr-legend">החודש סגור ואי אפשר לשנות בו שעות. אין כאן מה לעשות.</div>');
+  rows.forEach(function (x) {
+    var q = !!x.reqId, a = q ? x.after || {} : x;
+    f.appendChild(mgrEl('div', 'mgr-line', '<b>' + esc(x.name) + '</b> · ' + (q ? 'ביקש: ' : 'חסרה יציאה: ') + (a.start || a.end ? mgrClkSide({ start: a.start || '', end: a.end || '', label: a.label || '' }) : 'לבטל את המשמרת')));
+  });
+  return f;
+}
+
 function mgrClkReqEl(q) {
   var id = String(q.reqId || ''), k = String(q.kind || '');
   var w = mgrEl('div', 'mgr-clk-row mgr-clk-req');
@@ -6337,7 +6351,7 @@ function mgrClkReqEl(q) {
 }
 
 /** How many corrections of the clock wait for this manager; the other kind is counted in mymonth.js. */
-function mgrClkWaits() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.own !== true; }).length; }
+function mgrClkWaits() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.own !== true && q.closed !== true; }).length; }
 /** What waits in "נוכחות" and in "תיקוני שעות" is said together at the head of "ניהול" and in the line at the top of the screen (25/12, APP-79). */
 function mgrWaitShow() {
   if (window.FreakMyMonth && window.FreakMyMonth.lead) window.FreakMyMonth.lead();
@@ -6345,7 +6359,7 @@ function mgrWaitShow() {
 }
 
 /** The requests that go together: not the manager's own, and nothing is recorded on their hours (stop; a server that does not say it gives no print, and there is no button). */
-function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.stop === false && q.own !== true && typeof q.print === 'string'; }); }
+function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.stop === false && q.own !== true && q.closed !== true && typeof q.print === 'string'; }); }
 function mgrClkKey(q) { return String(q.reqId) + '|' + q.print; }
 /** One request in one line: who, the day, from-to, the hours, the reason. */
 function mgrClkShort(q) {
