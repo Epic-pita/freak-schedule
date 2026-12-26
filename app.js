@@ -668,6 +668,7 @@ function doLogout(sure) {
   appOutMark();        // p29: whoever signed out here is not signed in again by the app's session at the next opening
   SafeStorage.remove('freak_emp_id');
   SafeStorage.remove('freak_user');
+  awayTold = {};
   loginGen++;        // תשובה מאוחרת של השרת מהכניסה הקודמת לא נכתבת לטופס (ביקורת 10/10)
   fixedCarry = [];
   AppState.currentUser = null;
@@ -745,6 +746,34 @@ function updateSwapsBadge() {
 /** "27/12/2026" of this year is "27/12"; another year keeps its year. */
 function yearOff(v) { var y = String(new Date().getFullYear()); return String(v == null ? '' : v).replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, function (m, d, o, z) { return ('0' + d).slice(-2) + '/' + ('0' + o).slice(-2) + (z === y ? '' : '/' + z); }); }
 var swapAsked = {};   // the shifts a swap was asked for since the sign-in: their card says so instead of asking again
+/** Is this day of the schedule ("ראשון (27/12)") today or tomorrow? Then the managers can be told from the card that the person cannot come. */
+function dayIsNear(text) {
+  var m = /(\d{1,2})\/(\d{1,2})/.exec(String(text || '')), now = new Date();
+  return !!m && [0, 1].some(function (n) { var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n); return d.getDate() === +m[1] && d.getMonth() === +m[2] - 1; });
+}
+var awayTold = {};   // the shifts the managers were told about since the sign-in
+/** "I cannot come": one press and one question. No reason is asked for. */
+function triggerAway(sh, box) {
+  openAppModal('לא אגיע למשמרת', sh.day + ' · ' + sh.shiftType + '.\nהמנהלים יקבלו הודעה עכשיו. המשמרת נשארת שלך בסידור עד שמנהל מסדר מחליף.', false, 'להודיע למנהלים', function () {
+    var gen = loginGen, btn = box.querySelector ? box.querySelector('button') : null; if (btn) btn.disabled = true;
+    api('awayTell', { day: sh.day, shiftType: sh.shiftType }, { post: true }).then(function (r) {
+      if (gen !== loginGen) return;
+      if (btn) btn.disabled = false;
+      if (!r || !r.success) { showToast(String((r && r.error) || 'ההודעה לא נשלחה.') + ' אם זה דחוף, להתקשר למנהל.', 'error'); return; }
+      awayTold[sh.day + '|' + sh.shiftType] = true;
+      awayDraw(sh, box);
+      showToast('ההודעה נשלחה למנהלים.', 'success');
+    });
+  });
+}
+function awayDraw(sh, box) {
+  box.innerHTML = '';
+  if (awayTold[sh.day + '|' + sh.shiftType]) { box.className = 'scr-p'; box.textContent = 'ההודעה שלא תגיעו נשלחה למנהלים. אם משהו השתנה, לכתוב להם.'; return; }
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn btn-sm btn-secondary btn-away'; b.style.marginTop = '8px'; b.textContent = 'לא אגיע למשמרת הזאת';
+  b.onclick = function () { triggerAway(sh, box); };
+  box.appendChild(b);
+}
 /** A day of the week on the screen ("ראשון (20/12)") that is over. A day the text does not hold is never over. */
 function dayIsOver(text) {
   var m = /(\d{1,2})\/(\d{1,2})/.exec(String(text || ''));
@@ -885,6 +914,7 @@ function loadMyShifts() {
             noteC.textContent = 'חוג קבוע — החלפה מתואמת מול מערך החוגים.';
             card.appendChild(noteC);
           }
+          if (dayIsNear(sh.day)) { var away = document.createElement('div'); awayDraw(sh, away); card.appendChild(away); }
           box.appendChild(card);
         });
 
