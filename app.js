@@ -76,7 +76,7 @@ var TAB_ASKED = '', PLACE_ASKED = false;
 /** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?fault=push": the report of a fault, from the page of the phone's alerts or from another page. */
 var TASKS_ASKED = '';
 /** Where a report may be asked from ("?fault=…", the link "דיווח תקלה" of the other pages): the system and the name of the screen. */
-var FAULT_FROM = { push: ['S-WS', 'התראות לטלפון'], home: ['S-APP', 'FREAK צוות'], till: ['S-POS', 'קופת הדוכן'], cards: ['S-CARD', 'הצעות קלפים'], event: ['S-EVT', 'כרטיס אירוע'],
+var FAULT_FROM = { push: ['S-WS', 'התראות לטלפון'], home: ['S-APP', 'FREAK צוות'], till: ['S-POS', 'קופת הדוכן'], cards: ['S-CARD', 'הצעות קלפים'], event: ['S-EVT', 'כרטיס אירוע'], report: ['S-EVT', 'סיכום האירוע'],
   requests: ['S-REQ', 'הזמנות לקוחות'], shop: ['S-MGR', 'מסך הבית'], manage: ['S-MGR', 'ניהול'], numbers: ['S-MGR', 'מספרים'], owner: ['S-MGR', 'בעלים'], board: ['S-MGR', 'לוח הבקרה'], suppliers: ['S-ORD', 'משימות ספקים'], order: ['S-ORD', 'הזמנה מספק'] };
 (function readTasks() {
   try {
