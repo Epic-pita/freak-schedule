@@ -56,9 +56,9 @@
   function set(p, paper, st) {
     if (busy) return;
     var g = loginGen, note = $('ppNote'); busy = true; sheet();
-    api('mgrPaperSet', { empId: p.empId, paper: paper, state: st, note: note ? note.value : '' }, { post: true, ms: 60000 }).then(function (r) {
+    api('mgrPaperSet', { empId: p.empId, paper: paper, state: st, note: note ? note.value : '', mark: (p.papers[paper] || {}).undo }, { post: true, ms: 60000 }).then(function (r) {
       if (g !== loginGen) return; take(r, 'לא התקבלה תשובה. לרענן ולבדוק אם זה נרשם.');
-      if (r && r.success) showToast(st === 'undo' ? 'הסימון בוטל. הטופס חזר למצב הקודם.' : st === 'sent' ? 'נרשם שטופס 5 החתום אצלנו.' : st === 'asked' ? 'נרשם. התזכורת מופיעה אצל העובד באפליקציה.' : 'נרשם שהתקבל.', 'success');
+      if (r && r.success) showToast(st === 'undo' ? 'בוטל. הטופס חזר למצב הקודם.' : st === 'sent' ? 'נרשם שטופס 5 החתום אצלנו.' : st === 'asked' ? 'נרשם. התזכורת מופיעה אצל העובד באפליקציה.' : 'נרשם שהתקבל.', 'success');
     });
   }
   function scan(p, paper) {
@@ -114,7 +114,7 @@
       }
       if (n[0] !== '101' && q.state !== 'received' && q.state !== 'none') btn(n[0] === 'police' ? 'האישור התקבל' : q.state === 'done' ? 'נבדק' : 'נחתם בדרך אחרת', 'received', k === 'act' && q.state !== 'talk');
       if (n[0] === 'police' && q.state !== 'print' && k === 'no') btn('טופס 5 חתום אצלנו', 'sent');
-      if (q.undo) btn('לבטל את הסימון', 'undo');
+      if (q.undo) btn(q.state === 'asked' ? 'לבטל את הבקשה' : 'לבטל את הסימון', 'undo');
       if (q.state !== 'asked') btn(q.state === 'talk' ? 'דיברנו, לשלוח לחתימה' : !q.state || k === 'no' ? 'לבקש למלא' : 'לבקש למלא שוב', 'asked', q.state === 'talk');
       if (row.childNodes.length) sec.appendChild(row);
       s.appendChild(sec);
