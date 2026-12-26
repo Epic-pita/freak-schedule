@@ -664,6 +664,7 @@ function doLogout(sure) {
   if (window.FreakMyMonth) window.FreakMyMonth.reset();
   var navGuidesOut = document.getElementById('navGuides');
   if (navGuidesOut) navGuidesOut.style.display = 'none';
+  if (awayId()) SafeStorage.remove(AWAY_STORE + awayId()); awayTold = {};
   mgrForgetStored();   // stage 7: the stored screen and the unsent build plan carry the key in their names - they go before the key does
   // בקישור אישי: המפתח יורד מהמכשיר, והמסך חוזר להודעת הקישור עם הדבקה (טלפון משותף)
   var hadKey = !!KEY;
@@ -671,7 +672,6 @@ function doLogout(sure) {
   appOutMark();        // p29: whoever signed out here is not signed in again by the app's session at the next opening
   SafeStorage.remove('freak_emp_id');
   SafeStorage.remove('freak_user');
-  awayTold = null; SafeStorage.remove(AWAY_STORE);
   loginGen++;        // תשובה מאוחרת של השרת מהכניסה הקודמת לא נכתבת לטופס (ביקורת 10/10)
   fixedCarry = [];
   AppState.currentUser = null;
@@ -754,8 +754,9 @@ function dayIsNear(text) {
   var m = /(\d{1,2})\/(\d{1,2})/.exec(String(text || '')), now = new Date();
   return !!m && [0, 1].some(function (n) { var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n); return d.getDate() === +m[1] && d.getMonth() === +m[2] - 1; });
 }
-var AWAY_STORE = 'freak_away_told', awayTold = null;   // the shifts the managers were told about: kept on the phone until the sign-out, so that a reopened app does not ask again
-function awayRead() { if (!awayTold) { awayTold = SafeStorage.get(AWAY_STORE); if (!awayTold || typeof awayTold !== 'object') awayTold = {}; } return awayTold; }
+var AWAY_STORE = 'freak_away_told:', awayTold = {};   // the shifts the managers were told about, of the person who is in now: kept on the phone until the sign-out, so that a reopened app does not ask again
+function awayId() { return AppState.currentUserId || ''; }
+function awayRead() { var id = awayId(), v = (id && SafeStorage.get(AWAY_STORE + id)) || awayTold[id]; return v && typeof v === 'object' ? v : {}; }
 function awayKey(sh) { return sh.day + '|' + sh.shiftType; }
 /** "I cannot come": one press and one question. No reason is asked for. */
 function triggerAway(sh, box) {
@@ -765,7 +766,7 @@ function triggerAway(sh, box) {
       if (gen !== loginGen) return;
       if (btn) btn.disabled = false;
       if (!r || !r.success) { showToast(String((r && r.error) || 'ההודעה לא נשלחה.') + ' אם זה דחוף, להתקשר למנהל.', 'error'); return; }
-      var told = {}; Object.keys(awayRead()).slice(-9).forEach(function (x) { told[x] = true; }); told[awayKey(sh)] = true; awayTold = told; SafeStorage.set(AWAY_STORE, told);
+      var told = {}; Object.keys(awayRead()).slice(-9).forEach(function (x) { told[x] = true; }); told[awayKey(sh)] = true; awayTold[awayId()] = told; if (awayId()) SafeStorage.set(AWAY_STORE + awayId(), told);
       awayDraw(sh, box);
       showToast('ההודעה נשלחה למנהלים.', 'success');
     });
@@ -7286,7 +7287,7 @@ function triggerTrainingRequest(sk) {
         .then(function(res) {
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
-            showToast(String(res.error || 'אין קליטה.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
+            showToast(String(res.error || 'אין קליטה.').replace(/: [A-Za-z].*$/, '.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
             return;
           }
           if (res && res.success) {
@@ -7406,7 +7407,7 @@ function triggerShiftSwapPrompt(shift) {
         .then(function(res) {
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
-            showToast(String(res.error || 'אין קליטה.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
+            showToast(String(res.error || 'אין קליטה.').replace(/: [A-Za-z].*$/, '.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
             return;
           }
           if (res && res.success) {
