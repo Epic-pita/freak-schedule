@@ -297,6 +297,8 @@
         a += todo(esc(m.group), m.state === 'late' ? mark('bad', 'חסר דיווח על השלמה') : m.state === 'closed' && m.due ? mark('bad', 'השלמה של חודש שנסגר') : mark(m.state === 'closed' ? 'bad' : 'now', 'חסר תאריך להשלמה'),
           dot(['המפגש שבוטל: ' + esc(m.date), m.due && 'ההשלמה נקבעה ל-' + esc(m.due), m.state === 'closed' && 'החודש נסגר. לברר עם המנחה אם ההשלמה התקיימה', m.group.indexOf(m.dm) < 0 && esc(m.dm)]), '', 'groups|' + m.gid);
       });
+      if ((d.notes || []).length) a += '<span data-seek="notes"></span>';
+      (d.notes || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'הערה של מנחה'), dot([esc(x.note), esc(x.group), x.group.indexOf(x.dm) < 0 && esc(x.dm), x.since && (days(x.since) < 1 ? 'היום' : esc(x.since.slice(8) + '/' + x.since.slice(5, 7)))]), act ? K.two('mNoteDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', x.gid ? 'groups|' + x.gid : ''); });
       if ((d.applies || []).length) a += '<span data-seek="applies"></span>';
       (d.applies || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'נרשם להנחיה'), dot([x.since && (days(x.since) < 1 ? 'היום' : esc(x.since.slice(8) + '/' + x.since.slice(5, 7))), tel(x.phone), esc(x.mail)]), act ? K.two('mApplyDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', ''); });
       (d.guests || []).forEach(function (x) { a += todo(esc(x.name), mark('now', 'הגיע ולא ברשימה'), dot([esc(x.group), esc(x.days), esc(x.note), esc(x.dm)]), act ? K.two('mGuestDone', x.id, 'טופל', 'להוריד מהרשימה?') : '', x.gid ? 'groups|' + x.gid : ''); });
@@ -518,7 +520,7 @@
     /* ---------- the "?" (SCR-26, 22/12/2026): the steps of each part, from the buttons on this screen. Text only ---------- */
     var HELP = [
       ['today', 'היום', '<ol><li>למעלה השבוע: כל קבוצה, השעה שלה ואם המפגש דווח. בטלפון רואים יום אחד ולוחצים על אות כדי לעבור יום.</li>' +
-        '<li>"מחכה לטיפול" אוסף את מה שמחכה למישהו: דיווח חסר, מפגש ראשון היום, למי לחזור היום, ניסיון שצריך להחליט עליו, שעון שנשאר פתוח, גיג דחוף ומי שמחכה לשיבוץ.</li>' +
+        '<li>"מחכה לטיפול" אוסף את מה שמחכה למישהו: דיווח חסר, הערה של מנחה על שחקן, מפגש ראשון היום, למי לחזור היום, ניסיון שצריך להחליט עליו, שעון שנשאר פתוח, גיג דחוף ומי שמחכה לשיבוץ.</li>' +
         '<li>ליד דיווח חסר: "לתזכר" פותח וואטסאפ למנחה עם הודעה מוכנה ו"לדווח" פותח את הקבוצה לדיווח.</li>' +
         '<li>לחיצה על שם פותחת אותו במקום שלו: קבוצה, ממתין או שחקן בניסיון.</li>' +
         '<li>"מקום בקבוצות": כמה מקומות פנויים יש בכל קבוצה. "כמעט ריקות" הן קבוצות שחצי מהמקומות בהן או יותר פנויים.</li></ol>'],
@@ -596,6 +598,7 @@
       /* one session's own report: from the list of contradictions, or a manager who is also a guide from their own alert */
       mFix: function (id) { report(id); },
       mApplyDone: function (id) { var x = by(M.d.applies, 'id', id); if (x) K.act('mApplyDone', { id: id }, done(), x.name); },
+      mNoteDone: function (id) { var x = by(M.d.notes, 'id', id); if (x) K.act('mNoteDone', { id: id }, done(), x.name); },
       mGuestDone: function (id) { var x = by(M.d.guests, 'id', id); if (x) K.act('mGuestDone', { id: id, v: x.v }, done(), x.name); },
       mMissing: function () { go('groups'); M.filter = 'miss'; K.draw(); },
       /* who waits */

@@ -246,7 +246,7 @@ function alrRow(o) {
   else if (o.a.list) h += '<div class="alr-acts"><button type="button" data-alr="list" data-id="' + esc(o.a.id) + '">לרשימה</button></div>';   // APP-59
   else {
     h += '<div class="alr-acts">' + (o.a.clock ? '<button type="button" data-alr="clock">לשעון</button>' : '') + '<button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
-         (o.a.go === 'tasks' || ((o.a.go === 'guides' || o.a.go === 'place') && alrHasGuides()) ? '<button type="button" data-alr="go" data-id="' + esc(o.a.id) + '">לטפל</button>' : ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
+         (o.a.go === 'tasks' || ((o.a.go === 'guides' || o.a.go === 'place' || o.a.go === 'notes') && alrHasGuides()) ? '<button type="button" data-alr="go" data-id="' + esc(o.a.id) + '">לטפל</button>' : ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
   }
   return h + '</div>';
 }
@@ -333,6 +333,7 @@ function alrBox() {
       alrSeen(id);
       switchTab(to && to.go === 'tasks' ? 'tabTasks' : 'tabGuides');
       if (to && to.go === 'guides') alrSeek('applies', 20);
+      if (to && to.go === 'notes') alrSeek('notes', 20);
       if (to && to.go === 'place' && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place();
       window.scrollTo(0, 0);
     }

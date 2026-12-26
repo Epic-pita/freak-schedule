@@ -73,13 +73,16 @@ var TAB_ASKED = '', PLACE_ASKED = false;
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
-/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?fault=push": the report of a fault from the page of the phone's alerts. */
+/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?fault=push": the report of a fault, from the page of the phone's alerts or from another page. */
 var TASKS_ASKED = '';
+/** Where a report may be asked from ("?fault=…", the link "דיווח תקלה" of the other pages): the system and the name of the screen. */
+var FAULT_FROM = { push: ['S-WS', 'התראות לטלפון'], home: ['S-APP', 'FREAK צוות'], till: ['S-POS', 'קופת הדוכן'], cards: ['S-CARD', 'הצעות קלפים'], event: ['S-EVT', 'כרטיס אירוע'], report: ['S-EVT', 'סיכום האירוע'],
+  requests: ['S-REQ', 'הזמנות לקוחות'], shop: ['S-MGR', 'מסך הבית'], manage: ['S-MGR', 'ניהול'], numbers: ['S-MGR', 'מספרים'], owner: ['S-MGR', 'בעלים'], board: ['S-MGR', 'לוח הבקרה'], suppliers: ['S-ORD', 'משימות ספקים'], arrived: ['S-ORD', 'משלוחים שהגיעו'], order: ['S-ORD', 'הזמנה מספק'] };
 (function readTasks() {
   try {
     var q = new URLSearchParams(window.location.search), list = q.get('list'), fault = q.get('fault');
     if (!list && !fault) return;
-    if (/^(opening|closing|late)$/.test(list) || fault === 'push') { TASKS_ASKED = list || 'fault'; openAgain(list ? '?list=' + list : '?fault=push'); }
+    if (/^(opening|closing|late)$/.test(list) || Object.prototype.hasOwnProperty.call(FAULT_FROM, fault)) { TASKS_ASKED = list || 'fault:' + fault; openAgain(list ? '?list=' + list : '?fault=' + fault); }
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
@@ -376,6 +379,15 @@ function showToast(msg, type) {
 }
 
 var modalCallback = null;
+var modalLast = null;        // the window that was sent last, with what was typed in it: a request that did not reach the server opens it again (modalAgain)
+/** The request did not arrive: the same window again, with the words that were typed. Not over another window that is open by now. */
+function modalAgain(l) {   // l = modalLast as it was when this window was sent. Returns whether the words are on the screen again
+  var box = document.getElementById('portalModal');
+  if (!l || l.gen !== loginGen || (box && box.style.display === 'flex')) return false;
+  openAppModal.apply(null, l.args);
+  document.getElementById('modalInput').value = l.val;
+  return true;
+}
 var MODAL_INPUT_PH = 'פרט כאן...';   // the shared field's own hint, as in index.html (every open puts it back)
 function openAppModal(title, desc, showInput, confirmText, callback, need, red) {   // red: the press deletes and cannot be taken back
     // need: what is said under the field when it was left empty; the window stays open
@@ -404,6 +416,7 @@ function openAppModal(title, desc, showInput, confirmText, callback, need, red) 
     // התוצאה: כל לחיצת אישור בפורטל הייתה no-op — בקשת החלפה ולקיחת
     // משמרת לא עשו דבר, בלי שגיאה ובלי הודעה. מאז הגרסה הראשונה.
     var cb = modalCallback;
+    modalLast = showInput ? { args: [title, desc, showInput, confirmText, callback, need, red], val: val, gen: loginGen } : null;
     closeAppModal();
     if (cb) cb(val);
   };
@@ -541,7 +554,7 @@ function performLogin(empId, me) {
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
   if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
   if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
-  if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask === 'fault') tskReportOpen('S-WS', 'התראות לטלפון'); else tskOpenList(ask); }
+  if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask.indexOf('fault:') === 0) tskReportOpen.apply(null, FAULT_FROM[ask.slice(6)]); else tskOpenList(ask); }
 }
 
 /** The guides' tab (21/12, guides.js): only for a person the server marks, entered with a personal key, once the groups are connected (init: guides). */
@@ -658,6 +671,7 @@ function doLogout(sure) {
   appOutMark();        // p29: whoever signed out here is not signed in again by the app's session at the next opening
   SafeStorage.remove('freak_emp_id');
   SafeStorage.remove('freak_user');
+  awayTold = {};
   loginGen++;        // תשובה מאוחרת של השרת מהכניסה הקודמת לא נכתבת לטופס (ביקורת 10/10)
   fixedCarry = [];
   AppState.currentUser = null;
@@ -735,6 +749,34 @@ function updateSwapsBadge() {
 /** "27/12/2026" of this year is "27/12"; another year keeps its year. */
 function yearOff(v) { var y = String(new Date().getFullYear()); return String(v == null ? '' : v).replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, function (m, d, o, z) { return ('0' + d).slice(-2) + '/' + ('0' + o).slice(-2) + (z === y ? '' : '/' + z); }); }
 var swapAsked = {};   // the shifts a swap was asked for since the sign-in: their card says so instead of asking again
+/** Is this day of the schedule ("ראשון (27/12)") today or tomorrow? Then the managers can be told from the card that the person cannot come. */
+function dayIsNear(text) {
+  var m = /(\d{1,2})\/(\d{1,2})/.exec(String(text || '')), now = new Date();
+  return !!m && [0, 1].some(function (n) { var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n); return d.getDate() === +m[1] && d.getMonth() === +m[2] - 1; });
+}
+var awayTold = {};   // the shifts the managers were told about since the sign-in
+/** "I cannot come": one press and one question. No reason is asked for. */
+function triggerAway(sh, box) {
+  openAppModal('לא אגיע למשמרת', sh.day + ' · ' + sh.shiftType + '.\nהמנהלים יקבלו הודעה. המשמרת נשארת שלך בסידור עד שמנהל מסדר מחליף. אם זה ממש עכשיו או בלילה, גם להתקשר.', false, 'להודיע למנהלים', function () {
+    var gen = loginGen, btn = box.querySelector ? box.querySelector('button') : null; if (btn) btn.disabled = true;
+    api('awayTell', { day: sh.day, shiftType: sh.shiftType }, { post: true }).then(function (r) {
+      if (gen !== loginGen) return;
+      if (btn) btn.disabled = false;
+      if (!r || !r.success) { showToast(String((r && r.error) || 'ההודעה לא נשלחה.') + ' אם זה דחוף, להתקשר למנהל.', 'error'); return; }
+      awayTold[sh.day + '|' + sh.shiftType] = true;
+      awayDraw(sh, box);
+      showToast('ההודעה נשלחה למנהלים.', 'success');
+    });
+  });
+}
+function awayDraw(sh, box) {
+  box.innerHTML = '';
+  if (awayTold[sh.day + '|' + sh.shiftType]) { box.className = 'scr-p'; box.textContent = 'ההודעה שלא תגיעו נשלחה למנהלים. אם משהו השתנה, לכתוב להם.'; return; }
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn btn-sm btn-secondary btn-away'; b.style.marginTop = '8px'; b.textContent = 'לא אגיע למשמרת הזאת';
+  b.onclick = function () { triggerAway(sh, box); };
+  box.appendChild(b);
+}
 /** A day of the week on the screen ("ראשון (20/12)") that is over. A day the text does not hold is never over. */
 function dayIsOver(text) {
   var m = /(\d{1,2})\/(\d{1,2})/.exec(String(text || ''));
@@ -875,6 +917,7 @@ function loadMyShifts() {
             noteC.textContent = 'חוג קבוע — החלפה מתואמת מול מערך החוגים.';
             card.appendChild(noteC);
           }
+          if (dayIsNear(sh.day)) { var away = document.createElement('div'); awayDraw(sh, away); card.appendChild(away); }
           box.appendChild(card);
         });
 
@@ -6218,11 +6261,13 @@ function renderMgrClock() {
     s1.appendChild(b);
   });
 
-  var stale = clockList(d.stale), s2 = mgrClkSec(box, '⚠️ חסרה יציאה (' + stale.length + ')', 'mgr-clk-stale');
+  // what belongs to a month that is closed: nobody can put it right any more, so it is not counted and stands folded at the end
+  var shut = [], live = function (list, f) { return list.filter(function (x) { if (x[f] !== true) return true; shut.push(x); return false; }); };
+  var stale = live(clockList(d.stale), 'locked'), s2 = mgrClkSec(box, '⚠️ חסרה יציאה (' + stale.length + ')', 'mgr-clk-stale');
   if (!stale.length) s2.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין ✓'));
   stale.forEach(function (p) { s2.appendChild(mgrClkStaleEl(p)); });
 
-  var reqs = clockList(d.requests), s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + reqs.length + ')', 'mgr-clk-reqs');
+  var reqs = live(clockList(d.requests), 'closed'), s3 = mgrClkSec(box, '✏️ בקשות תיקון (' + reqs.length + ')', 'mgr-clk-reqs');
   if (!reqs.length) s3.appendChild(mgrEl('div', 'mgr-line mgr-none', 'אין בקשות ✓'));
   reqs.forEach(function (q) { s3.appendChild(mgrClkReqEl(q)); });
   mgrClkAllEl(s3, reqs);
@@ -6232,6 +6277,7 @@ function renderMgrClock() {
     s3.appendChild(lf);
   }
 
+  if (shut.length) box.appendChild(mgrClkShutEl(shut));
   if (d.month && typeof d.month === 'object') box.appendChild(mgrClkMonthEl(d.month, '📊 החודש'));
   if (d.prevMonth && typeof d.prevMonth === 'object') box.appendChild(mgrClkMonthEl(d.prevMonth, '📊 החודש הקודם'));
   if (mgrCanEdit() && clockList(d.people).length) {   // view only: "act in a person's name" would be refused, so it is not drawn
@@ -6247,6 +6293,8 @@ function mgrGoClock() {
   var f = document.getElementById('mgrDetClock'), q = f && f.querySelector('.mgr-clk-req');
   if (f) { f.open = true; if (q) q.scrollIntoView({ block: 'center' }); else f.scrollIntoView({ block: 'start' }); }   // the first request itself, under the bar of the phone
 }
+/** The approver's list of the month (41): the managers' tab with its fold open. */
+function mgrGoHoursOk() { switchTab('tabManager'); var f = document.getElementById('mgrDetHoursOk'); if (f) { f.open = true; f.scrollIntoView({ block: 'start' }); } }
 function mgrGoFixes() { switchTab('tabTasks'); var el = document.getElementById('tskFixes'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }
 /** The line at the top "... מחכה לאישור שלך": one press to the list itself, not to the board (APP-87). The clock's corrections first, then the till's, then the swaps. */
 function mgrGoWaits() {
@@ -6301,6 +6349,17 @@ function mgrClkStaleEl(p) {
 }
 
 /** A correction request: before → after, the reason; approve (one confirm) or reject (a reason). The manager's own: another manager decides. */
+/** Requests and missing exits of a closed month, one line for each shift: to read, with nothing to press. */
+function mgrClkShutEl(list) {
+  var seen = {}, rows = list.filter(function (x) { return x.reqId; }).concat(list.filter(function (x) { return !x.reqId; })).filter(function (x) { var k = String(x.pairId); if (seen[k]) return false; seen[k] = true; return true; });
+  var f = mgrEl('details', 'mgr-clk-shut', '<summary>מחודש שנסגר (' + rows.length + ')</summary><div class="mgr-legend">החודש סגור ואי אפשר לשנות בו שעות. אין כאן מה לעשות.</div>');
+  rows.forEach(function (x) {
+    var q = !!x.reqId, a = q ? x.after || {} : x;
+    f.appendChild(mgrEl('div', 'mgr-line', '<b>' + esc(x.name) + '</b> · ' + (q ? 'ביקש: ' : 'חסרה יציאה: ') + (a.start || a.end ? mgrClkSide({ start: a.start || '', end: a.end || '', label: a.label || '' }) : 'לבטל את המשמרת')));
+  });
+  return f;
+}
+
 function mgrClkReqEl(q) {
   var id = String(q.reqId || ''), k = String(q.kind || '');
   var w = mgrEl('div', 'mgr-clk-row mgr-clk-req');
@@ -6335,7 +6394,7 @@ function mgrClkReqEl(q) {
 }
 
 /** How many corrections of the clock wait for this manager; the other kind is counted in mymonth.js. */
-function mgrClkWaits() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.own !== true; }).length; }
+function mgrClkWaits() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.own !== true && q.closed !== true; }).length; }
 /** What waits in "נוכחות" and in "תיקוני שעות" is said together at the head of "ניהול" and in the line at the top of the screen (25/12, APP-79). */
 function mgrWaitShow() {
   if (window.FreakMyMonth && window.FreakMyMonth.lead) window.FreakMyMonth.lead();
@@ -6343,7 +6402,7 @@ function mgrWaitShow() {
 }
 
 /** The requests that go together: not the manager's own, and nothing is recorded on their hours (stop; a server that does not say it gives no print, and there is no button). */
-function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.stop === false && q.own !== true && typeof q.print === 'string'; }); }
+function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.stop === false && q.own !== true && q.closed !== true && typeof q.print === 'string'; }); }
 function mgrClkKey(q) { return String(q.reqId) + '|' + q.print; }
 /** One request in one line: who, the day, from-to, the hours, the reason. */
 function mgrClkShort(q) {
@@ -7220,11 +7279,12 @@ function triggerTrainingRequest(sk) {
     // מהפורטל מעולם לא נשלחה. נתפס על ידי בדיקת הלקוח של G-2.
     'שלח בקשה',
     function(note) {
+      var sent = modalLast;
       api('requestTraining', { skillId: sk.id, wantLevel: sk.need, reason: note }, { post: true })
         .then(function(res) {
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
-            showToast('כשל בתקשורת מול השרת. ' + res.error, 'error');
+            showToast(String(res.error || 'אין קליטה.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
             return;
           }
           if (res && res.success) {
@@ -7338,12 +7398,13 @@ function triggerShiftSwapPrompt(shift) {
     'לפרסם בלוח',
     function(reason) {
       if (!reason || reason.trim() === '') return;   // the window itself asks for it and stays open
+      var sent = modalLast;
 
       api('requestSwap', { shiftDetails: shift, reason: reason }, { post: true })
         .then(function(res) {
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
-            showToast('כשל תקשורת: ' + res.error, 'error');
+            showToast(String(res.error || 'אין קליטה.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
             return;
           }
           if (res && res.success) {
