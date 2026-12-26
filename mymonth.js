@@ -414,7 +414,7 @@
   /* ---------- screen 3: the documents card ---------- */
   function docsCard() {
     var d = S.docs, h = '<div class="card mm-card"><div class="mm-h"><b>המסמכים שלי</b>' + helpBtn('mydocs') + reload('docs') + '</div>';
-    if (S.docsState === 'load') return h + '<div class="mm-skel">' + T.LOADING + '</div></div>';
+    if (S.docsState === 'load' || !S.docsState) return h + '<div class="mm-skel">' + T.LOADING + '</div></div>';
     if (S.docsState === 'net') return h + '<div class="mm-msg no">' + T.NET + '</div></div>';
     if (S.docsState === 'refused' || !d) return h + '<div class="mm-msg no">' + T.REFUSED + '</div></div>';
     var link = d.has ? docsUrl(d.url) : '';

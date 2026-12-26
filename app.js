@@ -376,6 +376,14 @@ function showToast(msg, type) {
 }
 
 var modalCallback = null;
+var modalLast = null;        // the window that was sent last, with what was typed in it: a request that did not reach the server opens it again (modalAgain)
+/** The request did not arrive: the same window again, with the words that were typed. Not over another window that is open by now. */
+function modalAgain() {
+  var l = modalLast, box = document.getElementById('portalModal');
+  if (!l || (box && box.style.display === 'flex')) return;
+  openAppModal.apply(null, l.args);
+  document.getElementById('modalInput').value = l.val;
+}
 var MODAL_INPUT_PH = 'פרט כאן...';   // the shared field's own hint, as in index.html (every open puts it back)
 function openAppModal(title, desc, showInput, confirmText, callback, need, red) {   // red: the press deletes and cannot be taken back
     // need: what is said under the field when it was left empty; the window stays open
@@ -404,6 +412,7 @@ function openAppModal(title, desc, showInput, confirmText, callback, need, red) 
     // התוצאה: כל לחיצת אישור בפורטל הייתה no-op — בקשת החלפה ולקיחת
     // משמרת לא עשו דבר, בלי שגיאה ובלי הודעה. מאז הגרסה הראשונה.
     var cb = modalCallback;
+    modalLast = showInput ? { args: [title, desc, showInput, confirmText, callback, need, red], val: val } : null;
     closeAppModal();
     if (cb) cb(val);
   };
@@ -7240,7 +7249,8 @@ function triggerTrainingRequest(sk) {
         .then(function(res) {
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
-            showToast('כשל בתקשורת מול השרת. ' + res.error, 'error');
+            showToast(String(res.error || 'אין קליטה.') + ' מה שכתבת נשאר כאן.', 'error');
+            modalAgain();
             return;
           }
           if (res && res.success) {
@@ -7359,7 +7369,8 @@ function triggerShiftSwapPrompt(shift) {
         .then(function(res) {
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
-            showToast('כשל תקשורת: ' + res.error, 'error');
+            showToast(String(res.error || 'אין קליטה.') + ' מה שכתבת נשאר כאן.', 'error');
+            modalAgain();
             return;
           }
           if (res && res.success) {
