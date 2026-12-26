@@ -13,7 +13,7 @@
   var NAMES = [['101', 'טופס 101 וחשבון בנק'], ['police', 'אישור משטרה'], ['contract', 'הסכם עבודה']];
   // [what the worker reads, what a manager reads, kind]. ok = nothing is asked of the worker; act = a manager has something to do
   var SAY = { '': ['עוד לא מולא', 'עוד לא מולא', 'no'], done: ['הושלם', 'הושלם', 'ok'], print: ['להדפיס ולחתום', 'מולא, לחתום בעט', 'no'], sent: ['נחתם, החנות מבקשת', 'טופס 5 חתום אצלנו, לבקש מהמשטרה', 'act'], none: ['לא צריך', 'לא עובדים עם קטינים', 'ok'], has: ['מנהל בודק', 'כבר נמסר, לבדוק', 'act'], received: ['התקבל', 'התקבל', 'ok'],
-    later: ['נדחה', 'נדחה על ידי העובד', 'no'], self: ['מחכה לאישור שתביאו', 'העובד יביא אישור', 'no'], talk: ['מחכה לשיחה עם מנהל', 'רוצה לדבר עם מנהל', 'act'], asked: ['התבקש למלא', 'התבקש למלא', 'no'] };
+    later: ['לטפל מאוחר יותר', 'העובד יטפל בזה מאוחר יותר', 'no'], self: ['מחכה לאישור שתביאו', 'העובד יביא אישור', 'no'], talk: ['מחכה לשיחה עם מנהל', 'רוצה לדבר עם מנהל', 'act'], asked: ['התבקש למלא', 'התבקש למלא', 'no'] };
   var team = null, state = '', err = '', asked = false, gen = -1, open = '', busy = false, going = false, mineHtml = null;
   function $(id) { return document.getElementById(id); }
   function say(s) { return SAY[Object.prototype.hasOwnProperty.call(SAY, s) ? s : '']; }
