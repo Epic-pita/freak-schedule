@@ -710,10 +710,17 @@ async function tskWhoGet(id) {
     const j = r.ok ? await r.json() : null;
     if (!j || !j.ok) return put({ err: j && j.error === 'NO_ORDER' ? 'ההזמנה לא נמצאה באתר. לפנות למנהל.' : 'פרטי הלקוח לא נטענו. ללחוץ שוב.' });
     put({ name: tskStr(j.name), phone: tskStr(j.phone), wa: /^\d{9,15}$/.test(tskStr(j.wa)) ? j.wa : '', pickup: j.pickup === true });
-    setTimeout(() => { if (gen === loginGen && tskWho[id]) { delete tskWho[id]; tasksRender(); } }, TSK_WHO_KEEP);
+    const mine = tskWho[id]; setTimeout(() => { if (tskWho[id] === mine) tskWhoHide(id); }, TSK_WHO_KEEP);
   } catch (e) { put({ err: 'אין קליטה. ללחוץ שוב כשיש.' }); }
 }
-function tskWhoHide(id) { delete tskWho[id]; tasksRender(); }
+/** out of the memory and off the screen at once: a redraw waits while somebody types in the same part */
+function tskWhoHide(id) {
+  delete tskWho[id];
+  document.querySelectorAll('.tsk-who').forEach(e => { if (e.dataset.id === id) e.remove(); });
+  tasksRender();
+}
+/** "it is ready" is said only on the two ordinary tasks of a pick-up, by their own words (05_OrderTasks.js of the site orders): never on a cancelled order, a task for the managers or goods that did not all arrive */
+function tskWhoReady(text) { return /^🛒 הזמנה מהאתר \d{3,10} · (להוריד מהמדף|למסור ללקוח): /.test(tskStr(text)) && !/מראש|לא הגיע|בוטל/.test(tskStr(text)); }
 /** the words the person sends by hand, for a pick-up only (SIT-32, SIT-41); the person reads and presses Send in WhatsApp */
 function tskWhoText(name, n) {
   const first = tskStr(name).split(' ')[0];
@@ -725,8 +732,8 @@ function tskWhoHtml(t) {
   if (!w || w.err) return (w ? '<div class="tsk-mark late" role="alert">' + esc(w.err) + '</div>' : '') + '<div class="tsk-acts"><button class="btn btn-action" type="button" onclick="tskWhoGet(\'' + t.id + '\')">פרטי הלקוח</button></div>';
   if (w.busy) return '<div class="tsk-acts"><button class="btn btn-action" type="button" disabled>פרטי הלקוח נטענים…</button></div>';
   const tel = w.phone.replace(/[^\d+]/g, '');
-  return '<div class="tsk-who"><div class="tsk-items-h">הלקוח:</div><div>' + (esc(w.name) || 'אין שם בהזמנה') + '</div><div>' + (tel ? '<a href="tel:' + esc(tel) + '"><bdi dir="ltr">' + esc(w.phone) + '</bdi></a>' : 'אין טלפון בהזמנה') + '</div>' +
-    '<div class="tsk-acts">' + (w.pickup && w.wa ? '<a class="btn tsk-yes" target="_blank" rel="noopener noreferrer" href="https://wa.me/' + w.wa + '?text=' + encodeURIComponent(tskWhoText(w.name, n)) + '">לכתוב ללקוח בוואטסאפ</a>' : '') +
+  return '<div class="tsk-who" data-id="' + t.id + '"><div class="tsk-items-h">הלקוח:</div><div>' + (esc(w.name) || 'אין שם בהזמנה') + '</div><div>' + (tel ? '<a href="tel:' + esc(tel) + '"><bdi dir="ltr">' + esc(w.phone) + '</bdi></a>' : 'אין טלפון בהזמנה') + '</div>' +
+    '<div class="tsk-acts">' + (w.pickup && w.wa && tskWhoReady(t.text) ? '<a class="btn tsk-yes" target="_blank" rel="noopener noreferrer" href="https://wa.me/' + w.wa + '?text=' + encodeURIComponent(tskWhoText(w.name, n)) + '">לכתוב ללקוח בוואטסאפ</a>' : '') +
     '<button class="btn btn-action" type="button" onclick="tskWhoHide(\'' + t.id + '\')">להסתיר</button></div></div>';
 }
 function tskTaskHtml(t, opt) {
