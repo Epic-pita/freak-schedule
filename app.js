@@ -754,7 +754,7 @@ function dayIsNear(text) {
 var awayTold = {};   // the shifts the managers were told about since the sign-in
 /** "I cannot come": one press and one question. No reason is asked for. */
 function triggerAway(sh, box) {
-  openAppModal('לא אגיע למשמרת', sh.day + ' · ' + sh.shiftType + '.\nהמנהלים יקבלו הודעה עכשיו. המשמרת נשארת שלך בסידור עד שמנהל מסדר מחליף.', false, 'להודיע למנהלים', function () {
+  openAppModal('לא אגיע למשמרת', sh.day + ' · ' + sh.shiftType + '.\nהמנהלים יקבלו הודעה. המשמרת נשארת שלך בסידור עד שמנהל מסדר מחליף. אם זה ממש עכשיו או בלילה, גם להתקשר.', false, 'להודיע למנהלים', function () {
     var gen = loginGen, btn = box.querySelector ? box.querySelector('button') : null; if (btn) btn.disabled = true;
     api('awayTell', { day: sh.day, shiftType: sh.shiftType }, { post: true }).then(function (r) {
       if (gen !== loginGen) return;
