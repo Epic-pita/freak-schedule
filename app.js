@@ -73,13 +73,16 @@ var TAB_ASKED = '', PLACE_ASKED = false;
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
-/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?fault=push": the report of a fault from the page of the phone's alerts. */
+/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?fault=push": the report of a fault, from the page of the phone's alerts or from another page. */
 var TASKS_ASKED = '';
+/** Where a report may be asked from ("?fault=…", the link "דיווח תקלה" of the other pages): the system and the name of the screen. */
+var FAULT_FROM = { push: ['S-WS', 'התראות לטלפון'], home: ['S-APP', 'FREAK צוות'], till: ['S-POS', 'קופת הדוכן'], cards: ['S-CARD', 'הצעות קלפים'], event: ['S-EVT', 'כרטיס אירוע'],
+  requests: ['S-REQ', 'הזמנות לקוחות'], shop: ['S-MGR', 'מסך הבית'], manage: ['S-MGR', 'ניהול'], numbers: ['S-MGR', 'מספרים'], owner: ['S-MGR', 'בעלים'], board: ['S-MGR', 'לוח הבקרה'], suppliers: ['S-ORD', 'משימות ספקים'], order: ['S-ORD', 'הזמנה מספק'] };
 (function readTasks() {
   try {
     var q = new URLSearchParams(window.location.search), list = q.get('list'), fault = q.get('fault');
     if (!list && !fault) return;
-    if (/^(opening|closing|late)$/.test(list) || fault === 'push') { TASKS_ASKED = list || 'fault'; openAgain(list ? '?list=' + list : '?fault=push'); }
+    if (/^(opening|closing|late)$/.test(list) || Object.prototype.hasOwnProperty.call(FAULT_FROM, fault)) { TASKS_ASKED = list || 'fault:' + fault; openAgain(list ? '?list=' + list : '?fault=' + fault); }
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
@@ -551,7 +554,7 @@ function performLogin(empId, me) {
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
   if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
   if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
-  if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask === 'fault') tskReportOpen('S-WS', 'התראות לטלפון'); else tskOpenList(ask); }
+  if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask.indexOf('fault:') === 0) tskReportOpen.apply(null, FAULT_FROM[ask.slice(6)]); else tskOpenList(ask); }
 }
 
 /** The guides' tab (21/12, guides.js): only for a person the server marks, entered with a personal key, once the groups are connected (init: guides). */

@@ -962,7 +962,7 @@ function tskReportOpen(system, screen) {
   var r = tskDraft.report, at = tskScreenNow();
   if (!tskStr(r.text).trim() && !r.pic) {
     r.screen = screen || at.name;
-    r.system = system || { tabTasks: 'S-TSK', tabSkills: 'S-TRN', tabGuides: 'OTHER' }[at.tab] || 'S-WS';
+    r.system = system || { tabTasks: 'S-TSK', tabSkills: 'S-TRN', tabGuides: 'S-GRP' }[at.tab] || 'S-WS';
     if (tskData && tskData.report && !tskReportSystemOk(r.system)) r.system = 'OTHER';
   }
   tskReportErr = ''; tskReportTap = '';
