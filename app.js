@@ -671,7 +671,7 @@ function doLogout(sure) {
   appOutMark();        // p29: whoever signed out here is not signed in again by the app's session at the next opening
   SafeStorage.remove('freak_emp_id');
   SafeStorage.remove('freak_user');
-  awayTold = {};
+  awayTold = null; SafeStorage.remove(AWAY_STORE);
   loginGen++;        // תשובה מאוחרת של השרת מהכניסה הקודמת לא נכתבת לטופס (ביקורת 10/10)
   fixedCarry = [];
   AppState.currentUser = null;
@@ -754,7 +754,9 @@ function dayIsNear(text) {
   var m = /(\d{1,2})\/(\d{1,2})/.exec(String(text || '')), now = new Date();
   return !!m && [0, 1].some(function (n) { var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n); return d.getDate() === +m[1] && d.getMonth() === +m[2] - 1; });
 }
-var awayTold = {};   // the shifts the managers were told about since the sign-in
+var AWAY_STORE = 'freak_away_told', awayTold = null;   // the shifts the managers were told about: kept on the phone until the sign-out, so that a reopened app does not ask again
+function awayRead() { if (!awayTold) { awayTold = SafeStorage.get(AWAY_STORE); if (!awayTold || typeof awayTold !== 'object') awayTold = {}; } return awayTold; }
+function awayKey(sh) { return sh.day + '|' + sh.shiftType; }
 /** "I cannot come": one press and one question. No reason is asked for. */
 function triggerAway(sh, box) {
   openAppModal('לא אגיע למשמרת', sh.day + ' · ' + sh.shiftType + '.\nהמנהלים יקבלו הודעה. המשמרת נשארת שלך בסידור עד שמנהל מסדר מחליף. אם זה ממש עכשיו או בלילה, גם להתקשר.', false, 'להודיע למנהלים', function () {
@@ -763,7 +765,7 @@ function triggerAway(sh, box) {
       if (gen !== loginGen) return;
       if (btn) btn.disabled = false;
       if (!r || !r.success) { showToast(String((r && r.error) || 'ההודעה לא נשלחה.') + ' אם זה דחוף, להתקשר למנהל.', 'error'); return; }
-      awayTold[sh.day + '|' + sh.shiftType] = true;
+      var told = {}; Object.keys(awayRead()).slice(-9).forEach(function (x) { told[x] = true; }); told[awayKey(sh)] = true; awayTold = told; SafeStorage.set(AWAY_STORE, told);
       awayDraw(sh, box);
       showToast('ההודעה נשלחה למנהלים.', 'success');
     });
@@ -771,7 +773,7 @@ function triggerAway(sh, box) {
 }
 function awayDraw(sh, box) {
   box.innerHTML = '';
-  if (awayTold[sh.day + '|' + sh.shiftType]) { box.className = 'scr-p'; box.textContent = 'ההודעה שלא תגיעו נשלחה למנהלים. אם משהו השתנה, לכתוב להם.'; return; }
+  if (awayRead()[awayKey(sh)] === true) { box.className = 'scr-p'; box.textContent = 'ההודעה שלא תגיעו נשלחה למנהלים. אם משהו השתנה, לכתוב להם.'; return; }
   var b = document.createElement('button');
   b.type = 'button'; b.className = 'btn btn-sm btn-secondary btn-away'; b.style.marginTop = '8px'; b.textContent = 'לא אגיע למשמרת הזאת';
   b.onclick = function () { triggerAway(sh, box); };
