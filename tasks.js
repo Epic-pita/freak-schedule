@@ -309,6 +309,7 @@ try { window.addEventListener('online', function () { tskQ.forEach(function (x) 
 /* ---- reading ---- */
 function tasksReset() {
   if (typeof tspReset === 'function') tspReset();
+  tskWho = {};
   tskData = null; tskAt = 0; tskState = ''; tskErr = ''; tskSeq++; tskQ = []; tskRefused = []; tskSending = ''; tskMsg = null;
   tskReportBtn(false); tskReportErr = ''; tskReportTap = '';
   tskFold = {}; tskWant = ''; tskPick = ''; tskEdit = ''; tskSumErr = false; tskNf = ''; tskSeenOrders = null; tskDraft = tskDraftNew(); tskMgrData = null; tskMgrState = ''; tskMgrErr = ''; tskMgrSeq++;
@@ -695,6 +696,39 @@ function tskQueueHtml() {
   });
   return h;
 }
+/* ---- A10: the customer of a site order, at a press only. In memory of the open page, never stored on the phone; gone after TEN minutes, at a sign-out and with the task. ---- */
+const TSK_WHO_DOOR = 'https://script.google.com/macros/s/AKfycbwaPesMvNhcVo7B4NXsboUhtA5P-8ZMZVkKVmWnm16o_s_S28Vz9MQ06ollCUasQ0Y/exec', TSK_WHO_KEEP = 600000;
+let tskWho = {};
+async function tskWhoGet(id) {
+  if (!TSK_TASK_RE.test(tskStr(id)) || (tskWho[id] && tskWho[id].busy)) return;
+  const gen = loginGen, put = x => { if (gen === loginGen) { tskWho[id] = x; tasksRender(); } };
+  put({ busy: true });
+  try {
+    const a = await api('orderWho', { id: id }, { post: true });
+    if (!a || !a.success) return put({ err: tskStr(a && a.error) || 'פרטי הלקוח לא נטענו. ללחוץ שוב.' });
+    const r = await fetchT(TSK_WHO_DOOR, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: 'who', t: a.ticket }) }, 45000);
+    const j = r.ok ? await r.json() : null;
+    if (!j || !j.ok) return put({ err: j && j.error === 'NO_ORDER' ? 'ההזמנה לא נמצאה באתר. לפנות למנהל.' : 'פרטי הלקוח לא נטענו. ללחוץ שוב.' });
+    put({ name: tskStr(j.name), phone: tskStr(j.phone), wa: /^\d{9,15}$/.test(tskStr(j.wa)) ? j.wa : '', pickup: j.pickup === true });
+    setTimeout(() => { if (gen === loginGen && tskWho[id]) { delete tskWho[id]; tasksRender(); } }, TSK_WHO_KEEP);
+  } catch (e) { put({ err: 'אין קליטה. ללחוץ שוב כשיש.' }); }
+}
+function tskWhoHide(id) { delete tskWho[id]; tasksRender(); }
+/** the words the person sends by hand, for a pick-up only (SIT-32, SIT-41); the person reads and presses Send in WhatsApp */
+function tskWhoText(name, n) {
+  const first = tskStr(name).split(' ')[0];
+  return 'היי' + (first ? ' ' + first : '') + ', ההזמנה שלך מהאתר (מספר ' + n + ') מוכנה ומחכה לך ב-FREAK TLV בדיזנגוף סנטר. כשמגיעים לאסוף, מראים את מספר ההזמנה או את הקבלה.';
+}
+function tskWhoHtml(t) {
+  const n = (/הזמנה מהאתר (\d{3,10})(?!\d)/.exec(tskStr(t.text)) || [])[1], w = tskWho[t.id];
+  if (t.src !== 'ORD' || !n || !t.canDone || !TSK_TASK_RE.test(tskStr(t.id))) return '';
+  if (!w || w.err) return (w ? '<div class="tsk-mark late" role="alert">' + esc(w.err) + '</div>' : '') + '<div class="tsk-acts"><button class="btn btn-action" type="button" onclick="tskWhoGet(\'' + t.id + '\')">פרטי הלקוח</button></div>';
+  if (w.busy) return '<div class="tsk-acts"><button class="btn btn-action" type="button" disabled>פרטי הלקוח נטענים…</button></div>';
+  const tel = w.phone.replace(/[^\d+]/g, '');
+  return '<div class="tsk-who"><div class="tsk-items-h">הלקוח:</div><div>' + (esc(w.name) || 'אין שם בהזמנה') + '</div><div>' + (tel ? '<a href="tel:' + esc(tel) + '"><bdi dir="ltr">' + esc(w.phone) + '</bdi></a>' : 'אין טלפון בהזמנה') + '</div>' +
+    '<div class="tsk-acts">' + (w.pickup && w.wa ? '<a class="btn tsk-yes" target="_blank" rel="noopener noreferrer" href="https://wa.me/' + w.wa + '?text=' + encodeURIComponent(tskWhoText(w.name, n)) + '">לכתוב ללקוח בוואטסאפ</a>' : '') +
+    '<button class="btn btn-action" type="button" onclick="tskWhoHide(\'' + t.id + '\')">להסתיר</button></div></div>';
+}
 function tskTaskHtml(t, opt) {
   opt = opt || {};
   var pend = tskPendingOf('task', '', t.id), closed = t.state !== TSK_ST.OPEN;
@@ -704,6 +738,7 @@ function tskTaskHtml(t, opt) {
           (t.dueLabel ? ' · ' + esc(t.dueLabel) : '') + (t.overdue ? ' · <b>באיחור</b>' : '') + '</div>';
   if (!closed && Array.isArray(t.items) && t.items.length) h += '<div class="tsk-items-h">המוצרים בהזמנה:</div><ul class="tsk-items">' + t.items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>';   // SIT-288: all of them
   if (!closed && Array.isArray(t.steps) && t.steps.length) h += '<ol class="tsk-steps">' + t.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>';   // SIT-287: what to do, in order
+  if (!closed) h += tskWhoHtml(t);   // A10: who ordered
   var pics = Array.isArray(t.need) && (t.need.length || t.ask) && typeof tspFormHtml === 'function';   // APP-53: a task that asks for pictures (taskpics.js)
   if (pics && !closed && (opt.noPics || !(t.canDone && t.mine))) h += tspNeedHtml(t);
   if (closed) h += '<div class="tsk-task-s">' + esc(t.state) + (t.stateBy ? ' · ' + esc(t.stateBy) : '') + (t.stateAt ? ' · ' + esc(t.stateAt) : '') + '</div>' +
