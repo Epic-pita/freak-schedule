@@ -3,8 +3,8 @@
  *
  * The worker: a card on "שלי" with the three papers of the year and one button. The button asks the server for a ticket (papersOpen) and goes to the page of the
  * forms with it; the papers are filled and signed there. What is missing also stands in the line at the top (oneline.js), and that line opens the same page.
- * Form 101 ends with a signed paper (APP-95): "הטופס החתום התקבל" goes to the forms' page, which takes its photo (mgrPaperScan).
- * The manager: the fold "טפסים שנתיים" on "ניהול": who is missing what, what a worker wrote about the contract, "לבקש למלא" and "התקבל" (mgrPapers, mgrPaperSet).
+ * Form 101 (APP-95) and the police's form 5 (APP-102) are signed by pen: "הטופס החתום התקבל" goes to the forms' page, which takes a photo of the paper (mgrPaperScan).
+ * The manager: the fold "טפסים שנתיים" on "ניהול": who is missing what, what a worker wrote about the contract, "לבקש למלא", "התקבל" and "לבטל את הסימון" (mgrPapers, mgrPaperSet).
  * Loaded after oneline.js. The card is drawn from the answer of oneLineMe, so it costs no request. A server that says nothing of papers: no card and no fold.
  * No number of a person and no wage is here: the server does not send them; the filled form is linked only for whoever may open the folders.
  */
@@ -12,7 +12,7 @@
   'use strict';
   var NAMES = [['101', 'טופס 101 וחשבון בנק'], ['police', 'אישור משטרה'], ['contract', 'הסכם עבודה']];
   // [what the worker reads, what a manager reads, kind]. ok = nothing is asked of the worker; act = a manager has something to do
-  var SAY = { '': ['עוד לא מולא', 'עוד לא מולא', 'no'], done: ['הושלם', 'הושלם', 'ok'], print: ['להדפיס ולחתום', 'מולא, לחתום בעט', 'no'], sent: ['נחתם', 'נחתם, לבקש מהמשטרה', 'act'], none: ['לא צריך', 'לא עובדים עם קטינים', 'ok'], has: ['מנהל בודק', 'כבר נמסר, לבדוק', 'act'], received: ['התקבל', 'התקבל', 'ok'],
+  var SAY = { '': ['עוד לא מולא', 'עוד לא מולא', 'no'], done: ['הושלם', 'הושלם', 'ok'], print: ['להדפיס ולחתום', 'מולא, לחתום בעט', 'no'], sent: ['נחתם, החנות מבקשת', 'טופס 5 חתום אצלנו, לבקש מהמשטרה', 'act'], none: ['לא צריך', 'לא עובדים עם קטינים', 'ok'], has: ['מנהל בודק', 'כבר נמסר, לבדוק', 'act'], received: ['התקבל', 'התקבל', 'ok'],
     later: ['נדחה', 'נדחה על ידי העובד', 'no'], self: ['מחכה לאישור שתביאו', 'העובד יביא אישור', 'no'], talk: ['מחכה לשיחה עם מנהל', 'רוצה לדבר עם מנהל', 'act'], asked: ['התבקש למלא', 'התבקש למלא', 'no'] };
   var team = null, state = '', err = '', asked = false, gen = -1, open = '', busy = false, going = false, mineHtml = null;
   function $(id) { return document.getElementById(id); }
@@ -58,13 +58,13 @@
     var g = loginGen, note = $('ppNote'); busy = true; sheet();
     api('mgrPaperSet', { empId: p.empId, paper: paper, state: st, note: note ? note.value : '' }, { post: true, ms: 60000 }).then(function (r) {
       if (g !== loginGen) return; take(r, 'לא התקבלה תשובה. לרענן ולבדוק אם זה נרשם.');
-      if (r && r.success) showToast(st === 'asked' ? 'נרשם. התזכורת מופיעה אצל העובד באפליקציה.' : 'נרשם שהתקבל.', 'success');
+      if (r && r.success) showToast(st === 'undo' ? 'הסימון בוטל. הטופס חזר למצב הקודם.' : st === 'sent' ? 'נרשם שטופס 5 החתום אצלנו.' : st === 'asked' ? 'נרשם. התזכורת מופיעה אצל העובד באפליקציה.' : 'נרשם שהתקבל.', 'success');
     });
   }
-  function scan(p) {
+  function scan(p, paper) {
     if (busy) return;
     var g = loginGen; busy = true; sheet();
-    api('mgrPaperScan', { empId: p.empId }, { post: true, ms: 60000 }).then(function (r) {
+    api('mgrPaperScan', { empId: p.empId, paper: paper }, { post: true, ms: 60000 }).then(function (r) {
       if (g !== loginGen) return; r = r || {}; busy = false;
       if (r.success && /^https?:\/\//.test(String(r.url))) { window.location.assign(r.url); return; }
       err = r.transport ? 'אין קליטה. לנסות שוב.' : (r.error || 'לא נפתח. לנסות שוב.'); sheet();
@@ -108,11 +108,13 @@
       if (q.note) sec.appendChild(mgrEl('div', 'pp-n', (q.state === 'talk' ? 'העובד כתב: ' : '') + esc(q.note)));
       if (q.at) sec.appendChild(mgrEl('div', 'mgr-legend', esc(q.at) + ' · ' + esc(q.by)));
       var btn = function (t, st, main) { var b = mgrEl('button', 'btn btn-sm ' + (main ? '' : 'btn-secondary'), t); b.type = 'button'; b.disabled = busy; b.onclick = function () { set(p, n[0], st); }; row.appendChild(b); };
-      if (n[0] === '101' && q.state === 'print') {
+      if (q.state === 'print') {
         if (/^https:\/\/drive\.google\.com\//.test(q.print || '')) { var pa = mgrEl('a', 'btn btn-sm btn-secondary pp-a', 'לפתוח להדפסה'); pa.href = q.print; pa.target = '_blank'; pa.rel = 'noopener noreferrer'; row.appendChild(pa); }
-        var sb = mgrEl('button', 'btn btn-sm', 'הטופס החתום התקבל'); sb.type = 'button'; sb.disabled = busy; sb.onclick = function () { scan(p); }; row.appendChild(sb);
+        var sb = mgrEl('button', 'btn btn-sm', n[0] === 'police' ? 'טופס 5 החתום התקבל' : 'הטופס החתום התקבל'); sb.type = 'button'; sb.disabled = busy; sb.onclick = function () { scan(p, n[0]); }; row.appendChild(sb);
       }
       if (n[0] !== '101' && q.state !== 'received' && q.state !== 'none') btn(n[0] === 'police' ? 'האישור התקבל' : q.state === 'done' ? 'נבדק' : 'נחתם בדרך אחרת', 'received', k === 'act' && q.state !== 'talk');
+      if (n[0] === 'police' && q.state !== 'print' && k === 'no') btn('טופס 5 חתום אצלנו', 'sent');
+      if (q.undo) btn('לבטל את הסימון', 'undo');
       if (q.state !== 'asked') btn(q.state === 'talk' ? 'דיברנו, לשלוח לחתימה' : !q.state || k === 'no' ? 'לבקש למלא' : 'לבקש למלא שוב', 'asked', q.state === 'talk');
       if (row.childNodes.length) sec.appendChild(row);
       s.appendChild(sec);
