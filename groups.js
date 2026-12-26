@@ -481,6 +481,17 @@
 
     /* ---------- gigs ---------- */
     function closed(g) { return g.status === 'בוטל' || g.status === 'הסתיים'; }
+    function gigPicker(g, r) {
+      if (!may() || closed(g) || g.past) return '';
+      if (g.dms.length >= g.slots) return dim('הגיג כבר מאויש במלואו.');
+      var names = (r.guides || []).filter(function (n) { return g.dms.indexOf(n) < 0; });
+      if (!names.length) return empty('אין עוד מנחים פעילים לשיבוץ.');
+      var key = 'gigIn:' + g.id, warning = M.f[key + ':warning'];
+      var choices = [['', 'בחרו מנחה']].concat(names.map(function (n) { return [n, n]; }));
+      return pick('מנחה לשיבוץ', key, '', choices) +
+        (warning ? '<p role="alert">' + esc(warning) + '</p>' : '') +
+        btn('mGigIn', g.id, warning ? 'לשבץ בכל זאת' : 'לשבץ', 'gd-b1');
+    }
     function gigDay(g) { return g.dateStr ? bare(g.dateStr.slice(0, 5).replace('/', '.')) : 'בלי תאריך קבוע'; }
     function span(g) { return g.from ? g.from + (g.to ? '-' + g.to : '') : ''; }
     function gigsHtml() {
@@ -497,7 +508,11 @@
       if (!g) return empty('לבחור גיג מהרשימה.');
       var act = may() && !closed(g);
       var h = '<section class="gd-card gm-head"><h4>' + esc(dot([g.type, g.name])) + (g.urgent ? ' <em class="gm-tag">דחוף</em>' : '') + '</h4><p>' + esc(dot([gigDay(g), span(g), g.loc])) + '</p>' + (g.req ? '<p class="gd-pre">' + esc(g.req) + '</p>' : '') + (g.reqSk.length ? '<p>כישורים נדרשים: ' + esc(g.reqSk.join(', ')) + '</p>' : '') + (g.note ? '<p class="gd-dim">הערה פנימית: ' + esc(g.note) + '</p>' : '') + '</section>';
-      h += card('מנחים', (g.dms.map(function (n) { return todo(esc(n), '', '', act ? K.two('mGigOut', g.id + '|' + n, 'להוריד', 'להוריד מהגיג?', 'gd-b3') : '', by(M.d.groups, 'dm', n) ? 'guides|' + n : ''); }).join('') || empty('עוד לא נרשמו.')) + (g.interested.length ? '<p class="gd-dim">ביקשו הכשרה: ' + esc(g.interested.join(', ')) + '</p>' : ''), g.dms.length + ' מתוך ' + g.slots);
+      var guides = g.dms.map(function (n) {
+        return todo(esc(n), '', '', act ? K.two('mGigOut', g.id + '|' + n, 'להוריד', 'להוריד מהגיג?', 'gd-b3') : '', by(M.d.groups, 'dm', n) ? 'guides|' + n : '');
+      }).join('') || empty('עוד לא נרשמו.');
+      if (g.interested.length) guides += '<p class="gd-dim">ביקשו הכשרה: ' + esc(g.interested.join(', ')) + '</p>';
+      h += card('מנחים', guides + gigPicker(g, r), g.dms.length + ' מתוך ' + g.slots);
       if (act) h += fold('gig' + g.id, 'לערוך את הגיג', function () { return gigForm(g, r); }) + '<div class="gd-row">' + K.two('mGigCancel', g.id, 'לבטל את הגיג', 'הוא יירד גם מהיומן. לבטל?', 'gd-b3') + '</div>';
       return h;
     }
@@ -550,6 +565,7 @@
         '<p class="gd-dim">מנחה חדש מוסיפים באפליקציית השיבוץ, כי צריך לקבוע לו תעריף.</p>'],
       ['gigs', 'גיגים', '<ol><li>"+ גיג חדש": סוג, שם, תאריך, שעות, כמה מנחים, מקום ומה צריך לדעת. כישורים שמסמנים כאן נדרשים מכל מי שנרשם.</li>' +
         '<li>"לפרסם למנחים" מציג את הגיג אצל כל המנחים.</li>' +
+        '<li>תחת "מנחים" בחרו מנחה ולחצו "לשבץ". אם חסרים כישורים, תוכלו ללחוץ "לשבץ בכל זאת".</li>' +
         '<li>בגיג קיים: "לערוך את הגיג", "לבטל את הגיג", שמוריד אותו גם מהיומן, או "להוריד" מנחה ושוב לאישור.</li>' +
         '<li>"גם גיגים שעברו או בוטלו" מראה את כל הגיגים.</li></ol>' +
         '<p class="gd-dim">בונוס למנחה קובעים באפליקציית השיבוץ.</p>'],
@@ -645,6 +661,18 @@
         K.act('mGigSave', o, done(k, function (r, here) { if (!here) return; if (id) delete M.fold['gig' + id]; else { M.open.gigs = ''; shut(); } }), 'הגיג');
       },
       mGigCancel: function (id) { K.act('mGigCancel', { id: id }, done(), 'ביטול הגיג'); },
+      mGigIn: function (id) {
+        var key = 'gigIn:' + id, name = M.f[key], warning = key + ':warning';
+        if (!name || M.parts.gigs.guides.indexOf(name) < 0) return sayNo('בחרו מנחה מהרשימה.', key);
+        var finish = done([key, warning]);
+        K.act('mGigIn', { id: id, dm: name, allowMissingSkills: !!M.f[warning] }, function (r) {
+          if (M.f[key] === name && !r.ok) {
+            if (r.code === 'MISSING_SKILLS') M.f[warning] = r.text;
+            else delete M.f[warning];
+          }
+          finish(r);
+        }, name);
+      },
       mGigOut: function (id) { var i = id.indexOf('|'); K.act('mGigOut', { id: id.slice(0, i), dm: id.slice(i + 1) }, done(), id.slice(i + 1)); }
     };
 
@@ -661,6 +689,7 @@
       guides: function () { return M.d ? M.d.guides : []; },
       input: function (f, x) {
         var k = f.slice(2);
+        if (k.indexOf('gigIn:') === 0) delete M.f[k + ':warning'];
         M.f[k] = x.type === 'checkbox' ? x.checked : x.value;
         if (k === 'q' || x.type === 'radio' || x.tagName === 'SELECT') K.draw();   // a choice that changes what the screen shows
       },
