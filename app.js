@@ -6247,6 +6247,8 @@ function mgrGoClock() {
   var f = document.getElementById('mgrDetClock'), q = f && f.querySelector('.mgr-clk-req');
   if (f) { f.open = true; if (q) q.scrollIntoView({ block: 'center' }); else f.scrollIntoView({ block: 'start' }); }   // the first request itself, under the bar of the phone
 }
+/** The approver's list of the month (41): the managers' tab with its fold open. */
+function mgrGoHoursOk() { switchTab('tabManager'); var f = document.getElementById('mgrDetHoursOk'); if (f) { f.open = true; f.scrollIntoView({ block: 'start' }); } }
 function mgrGoFixes() { switchTab('tabTasks'); var el = document.getElementById('tskFixes'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }
 /** The line at the top "... מחכה לאישור שלך": one press to the list itself, not to the board (APP-87). The clock's corrections first, then the till's, then the swaps. */
 function mgrGoWaits() {

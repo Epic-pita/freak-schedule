@@ -161,10 +161,11 @@ function olnGo(m) {
     olnScroll('clockDetHours'); olnRender();
   }
   else if (m.kind === 'boss') mgrGoWaits();
+  else if (m.kind === 'approve') mgrGoHoursOk();                 // the approver's list of the month
   else if (m.kind === 'list') tskOpenList(olnStr(m.list));   // APP-59: the opening or the closing list
   else if (m.kind === 'task') { switchTab('tabTasks'); olnScroll('tskMine'); }
   else if (m.kind === 'alert') olnScroll('alrBox');
-  else if (m.kind === 'hours') { switchTab('tabMyShifts'); olnScroll('myMonthRoot'); }
+  else if (m.kind === 'hours' || m.kind === 'month') { switchTab('tabMyShifts'); olnScroll('myMonthRoot'); }
   else {
     switchTab('tabMyShifts');
     olnScroll('clockCard');

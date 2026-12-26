@@ -285,12 +285,12 @@
     });
     L.forEach(function (l) {
       var on = openId(l.id);
-      if (l.boss || l.state === 'till') {      // an approver decided: there is nothing to answer here
+      if (l.boss || (l.state === 'till' && !l.alone)) {      // an approver decided: there is nothing to answer here
         h += '<div class="mm-day"><span class="mm-d">' + esc(dayName(l.date)) + '</span><span class="mm-t">' + range(l.tin, l.tout) + '</span><b>' + (!l.boss ? '' : l.was ? signed(num(l.hours) - num(l.was.hours)) : esc(hrs(l.hours))) + '</b><i class="mm-mk' + (l.boss ? ' ok">מנהל החליט לפי האפליקציה' : l.was ? '">מנהל החליט לפי הקופה' : '">מנהל החליט לא לספור') + '</i>' + (l.was ? '<i class="mm-mk">בקופה ' + range(l.was.tin, l.was.tout) + '</i>' : '') + '</div>';
         return;
       }
       h += '<button type="button" class="mm-day' + (on ? ' on' : '') + '" data-act="rdyFix" data-id="' + esc(l.id) + '" aria-expanded="' + on + '"><span class="mm-d">' + esc(dayName(l.date)) + '</span><span class="mm-t">' + range(l.tin, l.tout) + '</span><b>' + (l.state !== 'ok' ? '' : l.was ? signed(num(l.hours) - num(l.was.hours)) : esc(hrs(l.hours))) + '</b>' +
-           '<i class="mm-mk ' + (l.state === 'ok' ? 'ok">' + (l.asked ? 'ביקשת ומנהל אישר' : 'אישרת') : '">לא נספרת') + '</i>' + (l.state === 'ok' && l.was ? '<i class="mm-mk">בקופה ' + range(l.was.tin, l.was.tout) + '</i>' : '') + '</button>' + (on ? readyPanel(l) : '');
+           '<i class="mm-mk ' + (l.state === 'ok' ? 'ok">' + (l.alone ? 'מנהל החליט, כי לא ענית' : l.asked ? 'ביקשת ומנהל אישר' : 'אישרת') : l.alone ? '">מנהל החליט, כי לא ענית: ' + (l.was ? 'לפי הקופה' : 'לא לספור') : '">לא נספרת') + '</i>' + (l.state === 'ok' && l.was ? '<i class="mm-mk">בקופה ' + range(l.was.tin, l.was.tout) + '</i>' : '') + '</button>' + (on ? readyPanel(l) : '');
     });
     return h + '</div>';
   }
@@ -382,7 +382,7 @@
     } else if (rdy().open && !done) {
       h += '<div class="mm-small">את כל החודש מאשרים אחרי שעונים על המשמרות שמחכות לך למעלה.</div>';
     } else if (done) {
-      h += '<div class="mm-msg ok">השעות של ' + esc(mn) + ' אושרו.</div>';
+      h += '<div class="mm-msg ok">השעות של ' + esc(mn) + ' אושרו' + (st.final && st.final.alone ? ' על ידי מנהל, כי לא ענית. אם משהו לא נכון, לכתוב כאן' : '') + '.</div>';
     } else if (mine === 'ok') {
       h += '<div class="mm-msg ok">אישרת את השעות ב-' + esc(day(self.at)) + '. תודה.</div>';
       if (self.plus) h += '<div class="mm-small">אחרי האישור נוספו השעות של ' + esc(dm(self.plus)) + '. אם הן לא נכונות, לוחצים על המשמרת ומתקנים.</div>';
@@ -793,7 +793,7 @@
       p.decides.rows.forEach(function (r) {
         if (r.state !== 'counted' && r.state !== 'out') n++;
         h += '<div class="mm-own"><b>' + esc(p.name) + '</b>, ' + esc(dayName(r.date)) + (r.small ? ' <i class="mm-mk">הפרש קטן</i>' : '') + '<br>' + (r.source === 'log' ? '' : 'בקופה: ' + (r.till ? hoursOf(r.till) : 'לא רשום') + '.<br>') + (r.source === 'log' ? 'בחוגים' + (r.what ? ', ' + esc(r.what) : '') : 'באפליקציה') + ': ' + (r.app ? (r.app.tin || r.app.tout ? hoursOf(r.app) : esc(hrs(r.app.hours)) + ' שעות') : 'לא רשום') +
-             '.<br>' + (r.source === 'log' ? '' : 'ההפרש: <b>' + signed(r.diff) + '</b>. ') + '<span class="mm-from">' + esc(r.why) + '</span>' + (r.line && L.role === 'final' && !p.own ? '<div class="mm-acts">' + (r.source === 'log' ? [['app', r.part ? 'לספור רק ' + (r.part === 1 ? 'דקה אחת' : 'את ' + num(r.part) + ' הדקות') : r.beside ? 'נספר בנפרד' : 'לספור'], ['till', r.beside ? 'כבר כלול במשמרת' : 'לא לספור']] : [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']]).map(function (b) {
+             '.<br>' + (r.source === 'log' ? '' : 'ההפרש: <b>' + signed(r.diff) + '</b>. ') + '<span class="mm-from">' + esc(r.why) + '</span>' + (r.line && r.waits && L.role === 'final' && !p.own && L.decide ? alone(p, r) : r.line && L.role === 'final' && !p.own ? '<div class="mm-acts">' + (r.source === 'log' ? [['app', r.part ? 'לספור רק ' + (r.part === 1 ? 'דקה אחת' : 'את ' + num(r.part) + ' הדקות') : r.beside ? 'נספר בנפרד' : 'לספור'], ['till', r.beside ? 'כבר כלול במשמרת' : 'לא לספור']] : [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']]).map(function (b) {
                return r.pick === b[0] || (r.source === 'log' && b[0] === 'app' && (r.part === 0 || !(r.app.hours > 0))) ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-act="pick" data-emp="' + esc(p.emp) + '" data-line="' + esc(r.line) + '" data-v="' + b[0] + '"' + (S.mbusy ? ' disabled' : '') + '>' + b[1] + '</button>'; }).join('') + '</div>' : '') + '</div>';
       });
     });
@@ -801,6 +801,15 @@
     if (!on || !h) return '';
     return '<div class="mm-rdy"><div class="mm-rh">אי התאמות בין הקופה לאפליקציה' + (n ? ' (' + n + ')' : '') + '</div>' + (n ? '<div class="mm-line">עד ' + esc(hrs(sum)) + ' שעות עוד לא הוכרעו.</div>' : '') +
       '<button type="button" class="mm-link" data-act="gaps" aria-expanded="' + !!S.gaps + '">' + (S.gaps ? 'לסגור את הרשימה' : 'לרשימה') + '</button>' + (S.gaps ? h : '') + '</div>';
+  }
+  /** The worker does not answer: the approver writes why, and decides. key = the person, or the person and the line. The words stay when the screen is drawn again (S.rowNote). */
+  function alone(p, r) {
+    var key = str(p.emp) + (r ? '|' + str(r.line) : ''), at = ' data-emp="' + esc(p.emp) + '" data-line="' + esc(r ? r.line : '') + '"', d = S.mbusy ? ' disabled' : '';
+    if (S.rowOpen !== key) return '<div class="mm-acts"><button type="button" class="btn btn-secondary btn-sm" data-act="aloneOpen"' + at + d + '>' + (r ? 'העובד לא ענה, להחליט במקומו' : 'העובד לא ענה, לאשר במקומו') + '</button></div>';
+    var id = 'mmRow_' + esc(key);
+    return '<label class="mm-lab" for="' + id + '">למה לא מחכים לתשובה? העובד יראה שמנהל החליט.</label><textarea id="' + id + '" class="mm-note" rows="2" maxlength="200" data-emp="' + esc(key) + '"' + d + '>' + esc(S.rowNote[key] || '') + '</textarea>' +
+      '<div class="mm-acts">' + (r ? [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']] : [['ok', 'לאשר את החודש']]).map(function (b) { return '<button type="button" class="btn btn-sm" data-act="aloneSend"' + at + ' data-v="' + b[0] + '"' + d + '>' + b[1] + '</button>'; }).join('') +
+      '<button type="button" class="btn btn-secondary btn-sm" data-act="rowCancel"' + d + '>ביטול</button></div>' + (r && S.rowMsg[key] ? '<div class="mm-msg no">' + esc(S.rowMsg[key]) + '</div>' : '');
   }
   function mgrView() {
     var L = S.list, h = '';
@@ -831,12 +840,13 @@
       if (self.moved) h += '<div class="mm-small">השעות השתנו מאז שהעובד כתב.</div>';
       if (self.plus) h += '<div class="mm-small">השעות של ' + esc(dm(self.plus)) + ' נוספו אחרי שהעובד אישר.</div>';
       h += appLines(p);
+      if (st2.final && st2.final.alone && st2.final.note) h += '<div class="mm-small">אושר בלי תשובה של העובד. ' + esc(str(st2.final.note).replace(/^[^:]*:\s*/, '')) + '</div>';
       if (S.rowMsg[p.emp] && S.rowMsg[p.emp] !== p.wait) h += '<div class="mm-msg no">' + esc(S.rowMsg[p.emp]) + '</div>';
       var done = st2.overall === 'approved', back = done ? L.role === 'final' : myStep(p) === 'ok';   // back: my own approval stands and may be taken back
       if (early) {
         h += '';
       } else if (p.wait) {
-        h += '<div class="mm-small">' + esc(p.wait) + '</div>';
+        h += '<div class="mm-small">' + esc(p.wait) + '</div>' + (p.instead ? alone(p) : '');
       } else if (done && !back) {
         h += '';
       } else if (S.rowOpen === str(p.emp)) {
@@ -912,16 +922,18 @@
     });
   }
   /** A final approver decides one line, by the app or by the till. */
-  function pick(p, line, verdict) {
-    var r = p.decides.rows.filter(function (x) { return x.line === line; })[0], key = JSON.stringify([p.emp, line, verdict]), tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
+  function pick(p, line, verdict, why) {
+    var r = p.decides.rows.filter(function (x) { return x.line === line; })[0], key = JSON.stringify([p.emp, line, verdict, why || '']), tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
     if (!r || S.mbusy) return;
     S.lastM = { key: key, tap: tap }; S.mbusy = true; S.listMsg = null; S.rowMsg = {}; drawMgr();
-    ask('hoursReadyPick', { month: S.list.month, emp: p.emp, line: line, print: r.print, verdict: verdict, tap: tap }, true).then(function (x) {
+    var send = { month: S.list.month, emp: p.emp, line: line, print: r.print, verdict: verdict, tap: tap };
+    if (why) send.instead = why;
+    ask('hoursReadyPick', send, true).then(function (x) {
       if (dead(x)) return;
       S.mbusy = false;
       if (x.lost) S.listMsg = { ok: false, text: 'לא ידוע אם זה נשמר. ללחוץ שוב.' };
       else if (!x.success) S.listMsg = { ok: false, text: x.code === 'CHANGED' ? 'השעות של העובד השתנו. הרשימה התעדכנה.' : x.code === 'CLOSED' ? 'אישור השעות של ' + monthName(S.list.month) + ' נסגר.' : x.code === 'BUSY' ? T.BUSY : T.FAIL };
-      else S.lastM = null;
+      else { S.lastM = null; if (why) { S.rowOpen = ''; delete S.rowNote[str(p.emp) + '|' + line]; } }
       drawMgr();
       if (x.success || x.code === 'CHANGED') loadList(true);
     });
@@ -931,7 +943,7 @@
     for (var i = 0; i < ps.length; i++) if (str(ps[i].emp) === str(emp)) return ps[i];
     return null;
   }
-  function item(p, verdict, note) { var x = { emp: p.emp, verdict: verdict, note: note || '', print: p.print }; if (p.app) x.app = str(p.app.print); return x; }
+  function item(p, verdict, note, why) { var x = { emp: p.emp, verdict: verdict, note: note || '', print: p.print }; if (why) x.instead = why; if (p.app) x.app = str(p.app.print); return x; }
 
   /* ---------- events ---------- */
   /** True when the person on this phone is not the one this view was made for (any credential changed, also in another tab): the view is cleared. */
@@ -990,6 +1002,12 @@
     else if (a === 'bulkYes') decide(bulkItems().map(function (x) { return item(x, 'ok'); }));
     else if (a === 'rowOk' && p) decide([item(p, 'ok')]);
     else if (a === 'rowNo' && p) { S.rowOpen = str(p.emp); S.rowMsg = {}; drawMgr(); }
+    else if (a === 'aloneOpen' && p) { S.rowOpen = str(p.emp) + (t.getAttribute('data-line') ? '|' + t.getAttribute('data-line') : ''); S.rowMsg = {}; drawMgr(); }
+    else if (a === 'aloneSend' && p) {
+      var ln = str(t.getAttribute('data-line')), k = str(p.emp) + (ln ? '|' + ln : ''), why = str(S.rowNote[k]).replace(/^\s+|\s+$/g, '');
+      if (why.length < NOTE_MIN) { S.rowMsg = {}; S.rowMsg[k] = 'צריך לכתוב למה.'; drawMgr(); return; }
+      if (ln) pick(p, ln, str(t.getAttribute('data-v')), why); else decide([item(p, 'ok', '', why)]);
+    }
     else if (a === 'rowCancel') { S.rowOpen = ''; drawMgr(); }
     else if (a === 'rowSendNo' && p) {
       var note = str(S.rowNote[p.emp]).replace(/^\s+|\s+$/g, '');
