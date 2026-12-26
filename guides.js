@@ -492,7 +492,7 @@
     ['groups', 'קבוצות', '<ol><li>"חסר דיווח": כרטיס כתום עם המפגשים שלך שעוד לא דווחו. לוחצים "לדווח", מסמנים מי הגיע, בוחרים מה היה ושומרים.</li>' +
       '<li>"היום" מראה את הקבוצות שלך שנפגשות היום. מתחת יש את שאר הקבוצות שלך.</li>' +
       '<li>לוחצים על קבוצה כדי לדווח עליה.</li>' +
-      '<li>מחליפים מנחה אחר? פותחים "החלפה של מנחה אחר", לוחצים "להחליף" ליד הקבוצה ואז "לאשר החלפה". ההחלפה נרשמת על שמך ופתוחה עד שמדווחים על המפגש.</li>' +
+      '<li>מחליפים מנחה אחר? פותחים "החלפה של מנחה אחר", לוחצים "להחליף" ליד הקבוצה ואז "לאשר החלפה". ההחלפה היא למפגש הקרוב ביותר להיום, נרשמת על שמך ופתוחה עד שמדווחים עליו. התחרטת? "לבטל את ההחלפה" בתוך הקבוצה.</li>' +
       '<li>התראה מההנהלה מופיעה ככרטיס. קוראים ולוחצים "ראיתי".</li>' +
       '<li>"חסרים לנו פרטים שלך": ממלאים טלפון או מייל ולוחצים "לשמור", כדי שנוכל לעדכן אותך על גיגים.</li>' +
       '<li>הכפתור "EN" ליד סימן השאלה מחליף את הלשונית לאנגלית. עוד לחיצה מחזירה לעברית.</li></ol>'],
@@ -609,7 +609,7 @@
     var g = S.g, d = S.d, w = g.week;
     h += '<div class="gd-card gd-head"><div><b class="gd-h">' + esc(g.name) + '</b><p class="gd-dim">' + esc(sub(g)) + '</p>' +
       '<p>מפגש ' + w + (g.dates[w - 1] ? ' · ' + esc(g.dates[w - 1]) : '') + ' · ' + (mine().some(function (x) { return x.body.gid === g.gid && x.body.week === w; }) ? 'הדיווח עוד לא נשמר' : g.statuses[w - 1] ? 'דווח: ' + esc(g.statuses[w - 1]) : 'עוד לא דווח') + '</p>' +
-      (g.cover ? '<p class="gd-tagline">החלפה. השעות יירשמו על שמך.</p>' : '') + '</div>' +
+      (g.cover ? '<p class="gd-tagline">החלפה. השעות יירשמו על שמך.</p>' + (g.coverDay && !g.statuses[w - 1] ? '<div class="gd-row">' + two('coverOff', g.gid, 'לבטל את ההחלפה', 'לבטל? המפגש חוזר למנחה הקבוע', 'gd-b2') + '</div>' : '') : '') + '</div>' +
       (g.code ? '<div class="gd-code"><span>קוד Companion להיום</span><b dir="ltr">' + esc(g.code) + '</b>' + (g.codeNote ? '<span>' + esc(g.codeNote) + '</span>' : '') + '</div>' : '') + '</div>';
     if (S.stale) h += '<div class="gd-stuck" role="alert"><b>הסימונים של ' + esc(g.dates[w - 1] || 'מפגש ' + w) + ' עוד לא נשמרו</b><span>' +
       (S.newDate ? 'מאז היה מפגש חדש, ' + esc(S.newDate) + '. קודם מחליטים מה עושים עם הסימונים האלה.' : 'קודם מחליטים מה עושים איתם.') + '</span><div class="gd-row">' +
@@ -797,6 +797,7 @@
     },
     qForce: function (id) { DO.qAgain(id, true); },
     qDrop: function (id) { qSet(id, function () { return null; }); draw(); if (S.gid) openGroup(S.gid, true); },
+    coverOff: function (id) { act('coverOff', { gid: id }, function (r) { if (r.ok) closeGroup(); }); },
     cover: function (id) { act('cover', { gid: id }, function (r) { if (r.ok) openGroup(id); }); },
     gone: function (id) { act('gone', { gid: S.g.gid, pid: id }, function (r) {
       if (!r.ok || !S.g) return;
