@@ -470,6 +470,8 @@ function performLogin(empId, me) {
   var emp = me ? { id: me.key, name: me.name } : empById(empId);
   if (!emp) return;
   loginGen++;
+  swapAsked = {};
+  lastMyShifts = null;
   var btnOut = document.getElementById('btnLogout');
   // גם בקישור אישי יש יציאה: טלפון משותף בחנות — הקישור האחרון שנפתח היה נשאר מחובר לכולם (ביקורת ה-PWA 10)
   if (btnOut) { btnOut.style.display = ''; btnOut.textContent = me ? 'התנתק מהמכשיר הזה' : 'החלף משתמש / התנתק'; }
@@ -550,7 +552,6 @@ function performLogin(empId, me) {
   guidesMount();
   if (typeof trnReset === 'function') { trnReset(); trnPrefetch(); }   // S-TRN: the previous person's cards leave; the new person's are read in the background
   loadMyShifts();
-  loadOpenSwaps();
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
   if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
   if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
@@ -677,6 +678,7 @@ function doLogout(sure) {
   AppState.currentUser = null;
   AppState.currentUserId = null;
   swapAsked = {};
+  lastMyShifts = null;
   AppState.isManager = false; AppState.isViewer = false; AppState.canEdit = true;
   clockReset();   // stage 10: the card, the timers and the queue in memory leave with the person — their stored taps stay theirs (FIX_ROUND2)
   if (typeof tasksReset === 'function') tasksReset();   // S-TSK: the same for the tasks — their stored presses stay theirs
@@ -748,7 +750,13 @@ function updateSwapsBadge() {
 
 /** "27/12/2026" of this year is "27/12"; another year keeps its year. */
 function yearOff(v) { var y = String(new Date().getFullYear()); return String(v == null ? '' : v).replace(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, function (m, d, o, z) { return ('0' + d).slice(-2) + '/' + ('0' + o).slice(-2) + (z === y ? '' : '/' + z); }); }
-var swapAsked = {};   // the shifts a swap was asked for since the sign-in: their card says so instead of asking again
+var swapAsked = {}, lastMyShifts = null, myShiftsSeq = 0, swapsSeq = 0;
+// The board header includes the weekday, while the swap sheet stores dd/MM.
+function swapKey(day, what) {
+  var date = /(\d{1,2})\/(\d{1,2})/.exec(day);
+  if (date) day = ('0' + date[1]).slice(-2) + '/' + ('0' + date[2]).slice(-2);
+  return day + '|' + what;
+}
 /** Is this day of the schedule ("ראשון (27/12)") today or tomorrow? Then the managers can be told from the card that the person cannot come. */
 function dayIsNear(text) {
   var m = /(\d{1,2})\/(\d{1,2})/.exec(String(text || '')), now = new Date();
@@ -803,10 +811,14 @@ function swapDay(text) {
 /* טעינת המשמרות */
 function loadMyShifts() {
   var container = document.getElementById('myShiftsContainer');
+  var gen = loginGen, seq = ++myShiftsSeq;
+  lastMyShifts = null;
   container.innerHTML = '<div class="loader">טוען משמרות עדכניות...</div>';
 
+  loadOpenSwaps();
   api('myShifts')
     .then(function(res) {
+      if (gen !== loginGen || seq !== myShiftsSeq) return;
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
         container.innerHTML = failHtml('המשמרות', 'loadMyShifts');
@@ -817,126 +829,132 @@ function loadMyShifts() {
         return;
       }
 
-      var karmaPill = document.getElementById('karmaPill');
-      karmaPill.textContent = '💎 ' + (res.karma || 0) + ' קארמה';
-      karmaPill.style.display = 'inline-block';
-
-      // Draft / published (15/10): while the next week is a draft the server answers with the published week, or "in progress"
-      var boardNote = boardNoticeHtml(res.board, 'shifts');
-      if (res.board && res.board.shown === 'none') { container.innerHTML = boardNote; return; }
-
-      if (!res.shifts || res.shifts.length === 0) {
-        // אזהרת התאים הדו-משמעיים ישבה **מתחת** ל-return הזה, ולכן היא
-        // לא הופיעה בדיוק במקרה שבו היא היחידה שיש: עובד שכל התאים שלו
-        // בלוח מכילים שם פרטי בלבד קיבל "שמך אינו משובץ", לא הגיע
-        // למשמרת, והעקבה היחידה הייתה שורת לוג שאיש לא קורא.
-        if (res.ambiguousCount > 0) {
-          container.innerHTML =
-            '<div class="card" style="border-color:#78350f">' +
-              '<div class="card-title" style="margin-bottom:6px;">לא הצלחנו לשייך אליך משמרות</div>' +
-              '<div class="card-desc">' + res.ambiguousCount + ' תאים בלוח מכילים שם פרטי בלבד, או שם ששייך ליותר מעובד אחד, ' +
-              'ולכן לא שויכו אליך בוודאות. <b>יכול להיות שבכל זאת יש לך משמרת</b>. לבדוק עם מנהל.</div>' +
-            '</div>';
-        } else {
-          container.innerHTML = boardNote +
-            '<div class="card">' +
-              '<div class="card-title" style="margin-bottom:6px;">אין משמרות רשומות עבורך השבוע</div>' +
-              '<div class="card-desc">אם זה לא נכון, לפנות למנהל.</div>' +
-            '</div>';
-        }
-        return;
-      }
-
-      // קיבוץ לפי יום: כל המשמרות של ראשון מופיעות תחת "ראשון".
-      // השרת מחזיר אותן כבר ממוינות לפי סדר העמודות והשורות בלוח.
-      container.innerHTML = boardNote;
-      var order = [];
-      var byDay = {};
-      res.shifts.forEach(function(sh) {
-        if (!byDay[sh.day]) { byDay[sh.day] = []; order.push(sh.day); }
-        byDay[sh.day].push(sh);
-      });
-
-      order.forEach(function(day) {
-        var list = byDay[day];
-        var box = document.createElement('div');
-        box.className = 'day-group';
-        box.innerHTML = '<div class="day-head"><span>' + esc(day) + '</span>' +
-                        '<span class="cnt">' + (list.length === 1 ? 'משמרת אחת' : list.length + ' משמרות') + '</span></div>';
-
-        list.forEach(function(sh) {
-          var card = document.createElement('div');
-          card.className = 'card';
-          card.innerHTML =
-            '<div class="card-header">' +
-              '<span class="card-title">' + shiftHtml(sh.shiftType) + '</span>' +
-            '</div>' +
-            '<div class="card-desc">' + esc(sh.details) + '</div>';
-
-          if (sh.skillGapText) {
-            // חוסר כישור אינו מסתיר את המשמרת ואינו מבטל אותה. העובד
-            // רואה מה חסר, ומבקש הכשרה מכאן — אותו מסלול כמו בטאב הכישורים.
-            var gapRow = document.createElement('div');
-            gapRow.className = 'card-desc skill-gap';
-            gapRow.style.cssText = 'margin-top:8px;color:var(--warning)';
-            gapRow.textContent = sh.skillGapText;
-            card.appendChild(gapRow);
-            (sh.skillGaps || []).forEach(function(gap) {
-              if (gap.trainingStatus) {
-                var st = document.createElement('div');
-                st.className = 'skill-gap-status';
-                st.style.cssText = 'color:var(--text-muted);margin-top:4px';
-                st.textContent = gap.name + ' - בקשת הכשרה: ' + gap.trainingStatus;
-                card.appendChild(st);
-                return;
-              }
-              var btnTrain = document.createElement('button');
-              btnTrain.type = 'button';
-              btnTrain.className = 'btn btn-sm btn-secondary btn-train';
-              btnTrain.style.marginTop = '8px';
-              btnTrain.textContent = 'בקש הכשרה: ' + gap.name + ' 🎓';
-              btnTrain.onclick = function() { triggerTrainingRequest(gap); };
-              card.appendChild(btnTrain);
-            });
-          }
-
-          if (sh.swappable && swapAsked[sh.day + '|' + sh.shiftType]) {
-            var asked = document.createElement('div');
-            asked.className = 'scr-p';
-            asked.textContent = 'ביקשת החלפה. עד שמנהל מאשר המשמרת נשארת שלך.';
-            card.appendChild(asked);
-          } else if (sh.swappable && !dayIsOver(sh.day)) {
-            var btnSwap = document.createElement('button');
-            btnSwap.type = 'button';
-            btnSwap.className = 'btn btn-sm btn-secondary';
-            btnSwap.style.marginTop = '10px';
-            btnSwap.textContent = 'בקש החלפה למשמרת זו 🔄';
-            btnSwap.onclick = function() { triggerShiftSwapPrompt(sh); };
-            card.appendChild(btnSwap);
-          } else if (sh.kind === 'chug') {
-            // כפתור שמחזיר שגיאה בכל לחיצה גרוע מכפתור שאינו קיים
-            var noteC = document.createElement('div');
-            noteC.style.cssText = 'margin-top:8px;font-size:12px;color:var(--muted)';
-            noteC.textContent = 'חוג קבוע — החלפה מתואמת מול מערך החוגים.';
-            card.appendChild(noteC);
-          }
-          if (dayIsNear(sh.day)) { var away = document.createElement('div'); awayDraw(sh, away); card.appendChild(away); }
-          box.appendChild(card);
-        });
-
-        container.appendChild(box);
-      });
-
-      if (res.ambiguousCount > 0) {
-        var note = document.createElement('div');
-        note.className = 'card';
-        note.style.borderColor = '#78350f';
-        note.innerHTML = '<div class="card-desc">⚠️ ' + res.ambiguousCount +
-          ' תאים בלוח מכילים שם פרטי בלבד, או שם ששייך ליותר מעובד אחד, ולכן לא שויכו אליך בוודאות. ' +
-          'אם חסרה לך משמרת, לפנות למנהל.</div>';
-        container.appendChild(note);
-      }
+      lastMyShifts = res;
+      renderMyShifts(res);
     });
+}
+
+function renderMyShifts(res) {
+  var container = document.getElementById('myShiftsContainer');
+  var karmaPill = document.getElementById('karmaPill');
+  karmaPill.textContent = '💎 ' + (res.karma || 0) + ' קארמה';
+  karmaPill.style.display = 'inline-block';
+
+  // Draft / published (15/10): while the next week is a draft the server answers with the published week, or "in progress"
+  var boardNote = boardNoticeHtml(res.board, 'shifts');
+  if (res.board && res.board.shown === 'none') { container.innerHTML = boardNote; return; }
+
+  if (!res.shifts || res.shifts.length === 0) {
+    // אזהרת התאים הדו-משמעיים ישבה **מתחת** ל-return הזה, ולכן היא
+    // לא הופיעה בדיוק במקרה שבו היא היחידה שיש: עובד שכל התאים שלו
+    // בלוח מכילים שם פרטי בלבד קיבל "שמך אינו משובץ", לא הגיע
+    // למשמרת, והעקבה היחידה הייתה שורת לוג שאיש לא קורא.
+    if (res.ambiguousCount > 0) {
+      container.innerHTML =
+        '<div class="card" style="border-color:#78350f">' +
+          '<div class="card-title" style="margin-bottom:6px;">לא הצלחנו לשייך אליך משמרות</div>' +
+          '<div class="card-desc">' + res.ambiguousCount + ' תאים בלוח מכילים שם פרטי בלבד, או שם ששייך ליותר מעובד אחד, ' +
+          'ולכן לא שויכו אליך בוודאות. <b>יכול להיות שבכל זאת יש לך משמרת</b>. לבדוק עם מנהל.</div>' +
+        '</div>';
+    } else {
+      container.innerHTML = boardNote +
+        '<div class="card">' +
+          '<div class="card-title" style="margin-bottom:6px;">אין משמרות רשומות עבורך השבוע</div>' +
+          '<div class="card-desc">אם זה לא נכון, לפנות למנהל.</div>' +
+        '</div>';
+    }
+    return;
+  }
+
+  // קיבוץ לפי יום: כל המשמרות של ראשון מופיעות תחת "ראשון".
+  // השרת מחזיר אותן כבר ממוינות לפי סדר העמודות והשורות בלוח.
+  container.innerHTML = boardNote;
+  var order = [];
+  var byDay = {};
+  res.shifts.forEach(function(sh) {
+    if (!byDay[sh.day]) { byDay[sh.day] = []; order.push(sh.day); }
+    byDay[sh.day].push(sh);
+  });
+
+  order.forEach(function(day) {
+    var list = byDay[day];
+    var box = document.createElement('div');
+    box.className = 'day-group';
+    box.innerHTML = '<div class="day-head"><span>' + esc(day) + '</span>' +
+                    '<span class="cnt">' + (list.length === 1 ? 'משמרת אחת' : list.length + ' משמרות') + '</span></div>';
+
+    list.forEach(function(sh) {
+      var card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML =
+        '<div class="card-header">' +
+          '<span class="card-title">' + shiftHtml(sh.shiftType) + '</span>' +
+        '</div>' +
+        '<div class="card-desc">' + esc(sh.details) + '</div>';
+
+      if (sh.skillGapText) {
+        // חוסר כישור אינו מסתיר את המשמרת ואינו מבטל אותה. העובד
+        // רואה מה חסר, ומבקש הכשרה מכאן — אותו מסלול כמו בטאב הכישורים.
+        var gapRow = document.createElement('div');
+        gapRow.className = 'card-desc skill-gap';
+        gapRow.style.cssText = 'margin-top:8px;color:var(--warning)';
+        gapRow.textContent = sh.skillGapText;
+        card.appendChild(gapRow);
+        (sh.skillGaps || []).forEach(function(gap) {
+          if (gap.trainingStatus) {
+            var st = document.createElement('div');
+            st.className = 'skill-gap-status';
+            st.style.cssText = 'color:var(--text-muted);margin-top:4px';
+            st.textContent = gap.name + ' - בקשת הכשרה: ' + gap.trainingStatus;
+            card.appendChild(st);
+            return;
+          }
+          var btnTrain = document.createElement('button');
+          btnTrain.type = 'button';
+          btnTrain.className = 'btn btn-sm btn-secondary btn-train';
+          btnTrain.style.marginTop = '8px';
+          btnTrain.textContent = 'בקש הכשרה: ' + gap.name + ' 🎓';
+          btnTrain.onclick = function() { triggerTrainingRequest(gap); };
+          card.appendChild(btnTrain);
+        });
+      }
+
+      if (sh.swappable && swapAsked[swapKey(sh.day, sh.shiftType)]) {
+        var asked = document.createElement('div');
+        asked.className = 'scr-p';
+        asked.textContent = 'ביקשת החלפה. עד שמנהל מאשר המשמרת נשארת שלך.';
+        card.appendChild(asked);
+      } else if (sh.swappable && !dayIsOver(sh.day)) {
+        var btnSwap = document.createElement('button');
+        btnSwap.type = 'button';
+        btnSwap.className = 'btn btn-sm btn-secondary';
+        btnSwap.style.marginTop = '10px';
+        btnSwap.textContent = 'בקש החלפה למשמרת זו 🔄';
+        btnSwap.onclick = function() { triggerShiftSwapPrompt(sh); };
+        card.appendChild(btnSwap);
+      } else if (sh.kind === 'chug') {
+        // כפתור שמחזיר שגיאה בכל לחיצה גרוע מכפתור שאינו קיים
+        var noteC = document.createElement('div');
+        noteC.style.cssText = 'margin-top:8px;font-size:12px;color:var(--muted)';
+        noteC.textContent = 'חוג קבוע — החלפה מתואמת מול מערך החוגים.';
+        card.appendChild(noteC);
+      }
+      if (dayIsNear(sh.day)) { var away = document.createElement('div'); awayDraw(sh, away); card.appendChild(away); }
+      box.appendChild(card);
+    });
+
+    container.appendChild(box);
+  });
+
+  if (res.ambiguousCount > 0) {
+    var note = document.createElement('div');
+    note.className = 'card';
+    note.style.borderColor = '#78350f';
+    note.innerHTML = '<div class="card-desc">⚠️ ' + res.ambiguousCount +
+      ' תאים בלוח מכילים שם פרטי בלבד, או שם ששייך ליותר מעובד אחד, ולכן לא שויכו אליך בוודאות. ' +
+      'אם חסרה לך משמרת, לפנות למנהל.</div>';
+    container.appendChild(note);
+  }
 }
 
 /* הלוח השבועי המלא — מסודר לפי ימים, לא כטבלה בת 7 עמודות */
@@ -7302,14 +7320,16 @@ function triggerTrainingRequest(sk) {
 }
 
 /* לוח החלפות */
-var swapTaken = [];   // 25/12 (APP-79): what this person took since the sign-in and waits for a manager
+var swapTaken = [];   // shifts this person took that still wait for a manager
 function swapTakenHtml() { return swapTaken.map(function (x) { return '<div class="card swap-taken"><b>' + esc(swapDay(x.day)) + ' · ' + shiftHtml(x.what) + '</b><div class="card-desc">לקחת את המשמרת. היא מחכה לאישור של מנהל ואז תופיע ב"שלי".</div></div>'; }).join(''); }
 function loadOpenSwaps() {
   var container = document.getElementById('openSwapsContainer');
+  var gen = loginGen, seq = ++swapsSeq;
   container.innerHTML = '<div class="loader">טוען לוח החלפות...</div>';
 
   api('openSwaps')
     .then(function(res) {
+      if (gen !== loginGen || seq !== swapsSeq) return;
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
         container.innerHTML = failHtml('ההחלפות', 'loadOpenSwaps');
@@ -7320,6 +7340,16 @@ function loadOpenSwaps() {
         return;
       }
 
+      if (res.own) {
+        var asked = {};
+        res.own.asked.forEach(function (x) { asked[swapKey(x.day, x.what)] = true; });
+        var changed = Object.keys(asked).length !== Object.keys(swapAsked).length ||
+          Object.keys(asked).some(function (key) { return !swapAsked[key]; });
+        swapAsked = asked;
+        swapTaken = res.own.taken;
+        // My Shifts may already be on screen when the swap answer arrives.
+        if (changed && lastMyShifts) renderMyShifts(lastMyShifts);
+      }
       AppState.openSwapsCount = res.swaps.length;
       updateSwapsBadge();
 
@@ -7368,6 +7398,7 @@ function loadOpenSwaps() {
 }
 
 function triggerTakeSwapConfirm(swapId, sw) {
+  var gen = loginGen;
   openAppModal(
     'לקחת את המשמרת?',
     (sw ? swapDay(sw.shiftDate) + ' · ' + sw.shiftType + ', במקום ' + sw.requester + '.\n' : '') + 'אחרי האישור שלך מנהל צריך לאשר. כשהוא מאשר מקבלים ' + KARMA_BOOST + ' נקודות קארמה.',
@@ -7376,6 +7407,7 @@ function triggerTakeSwapConfirm(swapId, sw) {
     function() {
       api('takeSwap', { swapId: swapId }, { post: true })
         .then(function(res) {
+          if (gen !== loginGen) return;
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
             showToast('כשל: ' + res.error, 'error');
@@ -7394,6 +7426,7 @@ function triggerTakeSwapConfirm(swapId, sw) {
 }
 
 function triggerShiftSwapPrompt(shift) {
+  var gen = loginGen;
   openAppModal(
     'בקשת החלפה',
     'למה צריך להחליף את המשמרת ביום ' + shift.day + ' (' + shift.shiftType + ')?',
@@ -7405,6 +7438,7 @@ function triggerShiftSwapPrompt(shift) {
 
       api('requestSwap', { shiftDetails: shift, reason: reason }, { post: true })
         .then(function(res) {
+          if (gen !== loginGen) return;
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
             showToast(String(res.error || 'אין קליטה.').replace(/: [A-Za-z].*$/, '.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
@@ -7422,7 +7456,7 @@ function triggerShiftSwapPrompt(shift) {
             }
             AppState.openSwapsCount++;
             updateSwapsBadge();
-            swapAsked[shift.day + '|' + shift.shiftType] = true;
+            swapAsked[swapKey(shift.day, shift.shiftType)] = true;
             loadMyShifts();
           } else {
             showToast('שגיאה: ' + (res ? res.error : ''), 'error');
