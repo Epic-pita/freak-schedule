@@ -378,11 +378,12 @@ function showToast(msg, type) {
 var modalCallback = null;
 var modalLast = null;        // the window that was sent last, with what was typed in it: a request that did not reach the server opens it again (modalAgain)
 /** The request did not arrive: the same window again, with the words that were typed. Not over another window that is open by now. */
-function modalAgain() {
-  var l = modalLast, box = document.getElementById('portalModal');
-  if (!l || (box && box.style.display === 'flex')) return;
+function modalAgain(l) {   // l = modalLast as it was when this window was sent. Returns whether the words are on the screen again
+  var box = document.getElementById('portalModal');
+  if (!l || l.gen !== loginGen || (box && box.style.display === 'flex')) return false;
   openAppModal.apply(null, l.args);
   document.getElementById('modalInput').value = l.val;
+  return true;
 }
 var MODAL_INPUT_PH = 'פרט כאן...';   // the shared field's own hint, as in index.html (every open puts it back)
 function openAppModal(title, desc, showInput, confirmText, callback, need, red) {   // red: the press deletes and cannot be taken back
@@ -412,7 +413,7 @@ function openAppModal(title, desc, showInput, confirmText, callback, need, red) 
     // התוצאה: כל לחיצת אישור בפורטל הייתה no-op — בקשת החלפה ולקיחת
     // משמרת לא עשו דבר, בלי שגיאה ובלי הודעה. מאז הגרסה הראשונה.
     var cb = modalCallback;
-    modalLast = showInput ? { args: [title, desc, showInput, confirmText, callback, need, red], val: val } : null;
+    modalLast = showInput ? { args: [title, desc, showInput, confirmText, callback, need, red], val: val, gen: loginGen } : null;
     closeAppModal();
     if (cb) cb(val);
   };
@@ -7245,12 +7246,12 @@ function triggerTrainingRequest(sk) {
     // מהפורטל מעולם לא נשלחה. נתפס על ידי בדיקת הלקוח של G-2.
     'שלח בקשה',
     function(note) {
+      var sent = modalLast;
       api('requestTraining', { skillId: sk.id, wantLevel: sk.need, reason: note }, { post: true })
         .then(function(res) {
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
-            showToast(String(res.error || 'אין קליטה.') + ' מה שכתבת נשאר כאן.', 'error');
-            modalAgain();
+            showToast(String(res.error || 'אין קליטה.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
             return;
           }
           if (res && res.success) {
@@ -7364,13 +7365,13 @@ function triggerShiftSwapPrompt(shift) {
     'לפרסם בלוח',
     function(reason) {
       if (!reason || reason.trim() === '') return;   // the window itself asks for it and stays open
+      var sent = modalLast;
 
       api('requestSwap', { shiftDetails: shift, reason: reason }, { post: true })
         .then(function(res) {
           // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
           if (res && res.success === false && res.transport) {
-            showToast(String(res.error || 'אין קליטה.') + ' מה שכתבת נשאר כאן.', 'error');
-            modalAgain();
+            showToast(String(res.error || 'אין קליטה.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
             return;
           }
           if (res && res.success) {
