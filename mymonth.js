@@ -809,7 +809,7 @@
     var id = 'mmRow_' + esc(key);
     return '<label class="mm-lab" for="' + id + '">למה לא מחכים לתשובה? העובד יראה שמנהל החליט.</label><textarea id="' + id + '" class="mm-note" rows="2" maxlength="200" data-emp="' + esc(key) + '"' + d + '>' + esc(S.rowNote[key] || '') + '</textarea>' +
       '<div class="mm-acts">' + (r ? [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']] : [['ok', 'לאשר את החודש']]).map(function (b) { return '<button type="button" class="btn btn-sm" data-act="aloneSend"' + at + ' data-v="' + b[0] + '"' + d + '>' + b[1] + '</button>'; }).join('') +
-      '<button type="button" class="btn btn-secondary btn-sm" data-act="rowCancel"' + d + '>ביטול</button></div>' + (r && S.rowMsg[key] ? '<div class="mm-msg no">' + esc(S.rowMsg[key]) + '</div>' : '');
+      '</div><div class="mm-acts"><button type="button" class="btn btn-secondary btn-sm" data-act="rowCancel"' + d + '>ביטול</button></div>' + (r && S.rowMsg[key] ? '<div class="mm-msg no">' + esc(S.rowMsg[key]) + '</div>' : '');
   }
   function mgrView() {
     var L = S.list, h = '';
