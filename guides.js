@@ -492,7 +492,7 @@
     ['groups', 'קבוצות', '<ol><li>"חסר דיווח": כרטיס כתום עם המפגשים שלך שעוד לא דווחו. לוחצים "לדווח", מסמנים מי הגיע, בוחרים מה היה ושומרים.</li>' +
       '<li>"היום" מראה את הקבוצות שלך שנפגשות היום. מתחת יש את שאר הקבוצות שלך.</li>' +
       '<li>לוחצים על קבוצה כדי לדווח עליה.</li>' +
-      '<li>מחליפים מנחה אחר? פותחים "החלפה של מנחה אחר", לוחצים "להחליף" ליד הקבוצה ואז "לאשר החלפה". ההחלפה היא למפגש הקרוב ביותר להיום, נרשמת על שמך ופתוחה עד שמדווחים עליו. התחרטת? "לבטל את ההחלפה" בתוך הקבוצה.</li>' +
+      '<li>מחליפים מנחה אחר? פותחים "החלפה של מנחה אחר", לוחצים "להחליף" ליד הקבוצה ואז "לאשר החלפה". ההחלפה היא למפגש אחד. אם יש שני מפגשים אפשריים, בוחרים תאריך. היא נרשמת על שמך ופתוחה עד שמדווחים עליו. התחרטת? "לבטל את ההחלפה" בתוך הקבוצה.</li>' +
       '<li>התראה מההנהלה מופיעה ככרטיס. קוראים ולוחצים "ראיתי".</li>' +
       '<li>"חסרים לנו פרטים שלך": ממלאים טלפון או מייל ולוחצים "לשמור", כדי שנוכל לעדכן אותך על גיגים.</li>' +
       '<li>הכפתור "EN" ליד סימן השאלה מחליף את הלשונית לאנגלית. עוד לחיצה מחזירה לעברית.</li></ol>'],
@@ -573,7 +573,7 @@
   function card(g) {
     var b = S.boot, inner = '<b>' + esc(g.name) + (g.cover ? ' <i class="gd-tag">החלפה</i>' : '') + '</b><span>' + esc(sub(g) + (!g.mine && g.dm ? ' · ' + g.dm : '')) + '</span>';
     return g.mine || g.cover || b.me.all ? '<button type="button" class="gd-grp" data-a="group" data-id="' + esc(g.gid) + '">' + inner + '</button>'
-      : '<div class="gd-grp gd-other"><div>' + inner + '</div>' + two('cover', g.gid, 'להחליף', 'לאשר החלפה', 'gd-b2 gd-yes') + '</div>';
+      : '<div class="gd-grp gd-other"><div>' + inner + '</div>' + (S.coverPick && S.coverPick.gid === g.gid ? '<div class="gd-row">' + S.coverPick.days.map(function (x) { return '<button type="button" class="gd-b2 gd-yes" data-a="coverDay" data-id="' + esc(g.gid + '|' + x.date) + '"' + off() + '>המפגש של ' + esc(x.say) + '</button>'; }).join('') + '</div>' : two('cover', g.gid, 'להחליף', 'לאשר החלפה', 'gd-b2 gd-yes')) + '</div>';
   }
   function cards(title, list) { return sec(title, list.map(card).join('')); }
   function groupsHtml() {
@@ -798,7 +798,8 @@
     qForce: function (id) { DO.qAgain(id, true); },
     qDrop: function (id) { qSet(id, function () { return null; }); draw(); if (S.gid) openGroup(S.gid, true); },
     coverOff: function (id) { act('coverOff', { gid: id }, function (r) { if (r.ok) closeGroup(); }); },
-    cover: function (id) { act('cover', { gid: id }, function (r) { if (r.ok) openGroup(id); }); },
+    cover: function (id) { S.coverPick = null; act('cover', { gid: id, pick: 1 }, function (r) { if (r.ok) openGroup(id); else if (r.code === 'CHOOSE' && r.more && Array.isArray(r.more.days)) S.coverPick = { gid: id, days: r.more.days.filter(function (x) { return x && /^\d{4}-\d{2}-\d{2}$/.test(x.date); }) }; }); },
+    coverDay: function (id) { var i = id.lastIndexOf('|'), gid = id.slice(0, i); S.coverPick = null; act('cover', { gid: gid, date: id.slice(i + 1) }, function (r) { if (r.ok) openGroup(gid); }); },
     gone: function (id) { act('gone', { gid: S.g.gid, pid: id }, function (r) {
       if (!r.ok || !S.g) return;
       delete S.d.t[id]; delete S.d.notes[id]; delete S.notes[id];
