@@ -290,7 +290,7 @@
         return;
       }
       h += '<button type="button" class="mm-day' + (on ? ' on' : '') + '" data-act="rdyFix" data-id="' + esc(l.id) + '" aria-expanded="' + on + '"><span class="mm-d">' + esc(dayName(l.date)) + '</span><span class="mm-t">' + range(l.tin, l.tout) + '</span><b>' + (l.state !== 'ok' ? '' : l.was ? signed(num(l.hours) - num(l.was.hours)) : esc(hrs(l.hours))) + '</b>' +
-           '<i class="mm-mk ' + (l.state === 'ok' ? 'ok">' + (l.alone ? 'מנהל החליט, כי לא ענית' : l.asked ? 'ביקשת ומנהל אישר' : 'אישרת') : l.alone ? '">מנהל החליט, כי לא ענית: ' + (l.was ? 'לפי הקופה' : 'לא לספור') : '">לא נספרת') + '</i>' + (l.state === 'ok' && l.was ? '<i class="mm-mk">בקופה ' + range(l.was.tin, l.was.tout) + '</i>' : '') + '</button>' + (on ? readyPanel(l) : '');
+           '<i class="mm-mk ' + (l.state === 'ok' ? 'ok">' + (l.alone ? 'מנהל החליט, כי לא ענית' : l.asked ? 'ביקשת ומנהל אישר' : 'אישרת') : l.alone ? '">מנהל החליט, כי לא ענית: ' + (l.was ? 'לפי הקופה' : 'לא לספור') : '">לא נספרת') + '</i>' + (typeof l.alone === 'string' && l.alone ? '<i class="mm-mk">הסיבה שנכתבה: ' + esc(l.alone) + '</i>' : '') + (l.state === 'ok' && l.was ? '<i class="mm-mk">בקופה ' + range(l.was.tin, l.was.tout) + '</i>' : '') + '</button>' + (on ? readyPanel(l) : '');
     });
     return h + '</div>';
   }
@@ -382,7 +382,7 @@
     } else if (rdy().open && !done) {
       h += '<div class="mm-small">את כל החודש מאשרים אחרי שעונים על המשמרות שמחכות לך למעלה.</div>';
     } else if (done) {
-      h += '<div class="mm-msg ok">השעות של ' + esc(mn) + ' אושרו' + (st.final && st.final.alone ? ' על ידי מנהל, כי לא ענית. אם משהו לא נכון, לכתוב כאן' : '') + '.</div>';
+      h += '<div class="mm-msg ok">השעות של ' + esc(mn) + ' אושרו' + (st.final && st.final.alone ? ' על ידי מנהל, כי לא ענית' : '') + '.' + (st.final && typeof st.final.alone === 'string' ? ' הסיבה שנכתבה: ' + esc(st.final.alone) + '.' : '') + (st.final && st.final.alone ? ' אם משהו לא נכון, לכתוב כאן.' : '') + '</div>';
     } else if (mine === 'ok') {
       h += '<div class="mm-msg ok">אישרת את השעות ב-' + esc(day(self.at)) + '. תודה.</div>';
       if (self.plus) h += '<div class="mm-small">אחרי האישור נוספו השעות של ' + esc(dm(self.plus)) + '. אם הן לא נכונות, לוחצים על המשמרת ומתקנים.</div>';
@@ -811,7 +811,7 @@
     var key = str(p.emp) + (r ? '|' + str(r.line) : ''), at = ' data-emp="' + esc(p.emp) + '" data-line="' + esc(r ? r.line : '') + '"', d = S.mbusy ? ' disabled' : '';
     if (S.rowOpen !== key) return '<div class="mm-acts"><button type="button" class="btn btn-secondary btn-sm" data-act="aloneOpen"' + at + d + '>' + (r ? 'העובד לא ענה, להחליט במקומו' : 'העובד לא ענה, לאשר במקומו') + '</button></div>';
     var id = 'mmRow_' + esc(key);
-    return '<label class="mm-lab" for="' + id + '">למה לא מחכים לתשובה? העובד יראה שמנהל החליט.</label><textarea id="' + id + '" class="mm-note" rows="2" maxlength="200" data-emp="' + esc(key) + '"' + d + '>' + esc(S.rowNote[key] || '') + '</textarea>' +
+    return '<label class="mm-lab" for="' + id + '">למה לא מחכים לתשובה? העובד יראה שמנהל החליט ואת מה שכתוב כאן.</label><textarea id="' + id + '" class="mm-note" rows="2" maxlength="200" data-emp="' + esc(key) + '"' + d + '>' + esc(S.rowNote[key] || '') + '</textarea>' +
       '<div class="mm-acts">' + (r ? [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']] : [['ok', 'לאשר את החודש']]).map(function (b) { return '<button type="button" class="btn btn-sm" data-act="aloneSend"' + at + ' data-v="' + b[0] + '"' + d + '>' + b[1] + '</button>'; }).join('') +
       '</div><div class="mm-acts"><button type="button" class="btn btn-secondary btn-sm" data-act="rowCancel"' + d + '>ביטול</button></div>' + (r && S.rowMsg[key] ? '<div class="mm-msg no">' + esc(S.rowMsg[key]) + '</div>' : '');
   }
