@@ -7273,8 +7273,14 @@ function availDraftSave() {
 function availDraftTouchMark(day, key, idx) {
   var k = day + '|' + key;
   var d = availDraftEnsure();
-  if (idx === UNSET) {
-    if (Object.prototype.hasOwnProperty.call(fixedWeeklyMarks, k) || Object.prototype.hasOwnProperty.call(sentWeeklyMarks, k)) {
+  if (idx === UNSET && Object.prototype.hasOwnProperty.call(sentWeeklyMarks, k)) {   // what was sent cannot be emptied, only changed: the circle goes back to it
+    delete d.marks[k];
+    delete weeklyTouched[k];
+    matrixData[day][key] = sentWeeklyMarks[k];
+    setPillState(matrixPills[day] && matrixPills[day][key], sentWeeklyMarks[k]);
+    showToast('המשמרת כבר נשלחה. כדי לשנות בוחרים סימון אחר.', 'info');
+  } else if (idx === UNSET) {
+    if (Object.prototype.hasOwnProperty.call(fixedWeeklyMarks, k)) {
       d.marks[k] = '';
     } else {
       delete d.marks[k];
@@ -7318,7 +7324,10 @@ function availDraftRestore() {
     var parts = k.split('|');
     if (parts.length !== 2) return;
     var day = parts[0], key = parts[1];
-    if (!matrixData[day] || !(key in matrixData[day])) return;
+    if (!matrixData[day] || !(key in matrixData[day])) {
+      if (Object.keys(matrixData[day] || {}).length) delete d.marks[k];   // the shift was taken off this day; with no shifts at all nothing is known yet
+      return;
+    }
     var v = d.marks[k];
     var idx = v === '' ? UNSET : statusIndexOf(v);
     if (v !== '' && idx < 0) return;
@@ -7351,7 +7360,9 @@ function availDraftLineEl() {
   return el;
 }
 function availStatusRender() {
-  var dl = availDraftLineEl(), pending = availDraftHasContent(availDraft);
+  // a fixed mark that was taken off for this week is remembered in the draft and is nothing to send
+  var d = availDraft, dl = availDraftLineEl();
+  var pending = !!d && (d.notesEdited || d.targetEdited || Object.keys(d.marks).some(function (k) { return d.marks[k]; }));
   if (dl) {
     dl.style.display = pending ? '' : 'none';
     dl.textContent = pending ? 'יש סימונים שלא נשלחו' : '';
