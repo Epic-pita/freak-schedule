@@ -524,11 +524,12 @@
       var act = may() && !closed(g);
       var h = '<section class="gd-card gm-head"><h4>' + esc(dot([g.type, g.name])) + (g.urgent ? ' <em class="gm-tag">דחוף</em>' : '') + '</h4><p>' + esc(dot([gigDay(g), span(g), g.loc])) + '</p>' + (g.req ? '<p class="gd-pre">' + esc(g.req) + '</p>' : '') + (g.reqSk.length ? '<p>כישורים נדרשים: ' + esc(g.reqSk.join(', ')) + '</p>' : '') + (g.note ? '<p class="gd-dim">הערה פנימית: ' + esc(g.note) + '</p>' : '') + '</section>';
       var guides = g.dms.map(function (n) {
-        return todo(esc(n), '', '', act ? K.two('mGigOut', g.id + '|' + n, 'להוריד', 'להוריד מהגיג?', 'gd-b3') : '', by(M.d.groups, 'dm', n) ? 'guides|' + n : '');
+        return todo(esc(n), '', '', act && !g.past ? K.two('mGigOut', g.id + '|' + n, 'להוריד', 'להוריד מהגיג?', 'gd-b3') : '', by(M.d.groups, 'dm', n) ? 'guides|' + n : '');
       }).join('') || empty('עוד לא נרשמו.');
       if (g.interested.length) guides += '<p class="gd-dim">ביקשו הכשרה: ' + esc(g.interested.join(', ')) + '</p>';
       h += card('מנחים', guides + gigPicker(g, r), g.dms.length + ' מתוך ' + g.slots);
-      if (act) h += fold('gig' + g.id, 'לערוך את הגיג', function () { return gigForm(g, r); }) + '<div class="gd-row">' + K.two('mGigCancel', g.id, 'לבטל את הגיג', 'הוא יירד גם מהיומן. לבטל?', 'gd-b3') + '</div>';
+      if (act) h += fold('gig' + g.id, 'לערוך את הגיג', function () { return gigForm(g, r); });
+      if (act && !g.past) h += '<div class="gd-row">' + K.two('mGigCancel', g.id, 'לבטל את הגיג', 'הוא יירד גם מהיומן. לבטל?', 'gd-b3') + '</div>';
       return h;
     }
     function blank(r) { return { type: r.types[0], name: '', date: '', from: '', to: '', slots: 1, req: '', reqSk: [], urgent: false, note: '', loc: r.loc }; }
@@ -680,9 +681,9 @@
         var key = 'gigIn:' + id, name = M.f[key], warning = key + ':warning';
         if (!name || M.parts.gigs.guides.indexOf(name) < 0) return sayNo('בחרו מנחה מהרשימה.', key);
         var finish = done([key, warning]);
-        K.act('mGigIn', { id: id, dm: name, allowMissingSkills: !!M.f[warning] }, function (r) {
+        K.act('mGigIn', { id: id, dm: name, overlapWarnings: true, allowMissingSkills: !!M.f[warning] }, function (r) {
           if (M.f[key] === name && !r.ok) {
-            if (r.code === 'MISSING_SKILLS') M.f[warning] = r.text;
+            if (r.code === 'MISSING_SKILLS' || r.code === 'GIG_OVERLAP') M.f[warning] = r.text;
             else delete M.f[warning];
           }
           finish(r);
