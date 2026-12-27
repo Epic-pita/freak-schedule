@@ -390,6 +390,7 @@ function modalAgain(l) {   // l = modalLast as it was when this window was sent.
 }
 var MODAL_INPUT_PH = 'פרט כאן...';   // the shared field's own hint, as in index.html (every open puts it back)
 function openAppModal(title, desc, showInput, confirmText, callback, need, red) {   // red: the press deletes and cannot be taken back
+  document.getElementById('modalBtnCancel').textContent = 'ביטול';   // a dialog that itself cancels something gives this button another word after it opens
     // need: what is said under the field when it was left empty; the window stays open
   document.getElementById('modalTitle').textContent = title;
   document.getElementById('modalDesc').textContent = desc;
@@ -7345,6 +7346,7 @@ function swapUndoButton(shift, cancel) {
             loadMyShifts();
           });
       });
+    if (cancel) document.getElementById('modalBtnCancel').textContent = 'להשאיר';
   };
   return button;
 }
