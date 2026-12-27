@@ -3794,7 +3794,7 @@ function mgrRunFixTidy(f) {
   var inCell = cell ? cell.people.map(function (p) { return p.id; }) : [];
   var outOk = cell ? cell.people.some(function (p) { return p.id === f.outId && !p.no; }) : false;
   if (!outOk) f.outId = '';   // the person is no longer in the cell, or cannot go out from here
-  if (!cell || inCell.indexOf(f.inId) !== -1 || ((d.candidates || {})[f.label] || []).indexOf(f.inId) === -1) f.inId = '';
+  if (!cell || (f.inId !== 'none' && (inCell.indexOf(f.inId) !== -1 || ((d.candidates || {})[f.label] || []).indexOf(f.inId) === -1))) f.inId = '';
   return cell;
 }
 
@@ -3861,6 +3861,10 @@ function mgrToolRunFix(sheet) {
   cell.people.forEach(function (p) { if (p.no) sheet.appendChild(mgrEl('div', 'mgr-legend mgr-runfix-outwhy', esc(p.name + ': ' + p.no))); });
   sheet.appendChild(mgrEl('div', 'mgr-sub', 'מי נכנס במקומו?'));
   var ins = mgrEl('div', 'mgr-days'), names = d.people || {};
+  var noneBtn = mgrEl('button', 'mgr-chip mgr-tool-chip mgr-runfix-none-in' + (f.inId === 'none' ? ' on' : '')); noneBtn.type = 'button';
+  noneBtn.textContent = 'אף אחד, המשמרת נשארת בלי מחליף';
+  noneBtn.onclick = pick(function () { f.inId = 'none'; });
+  ins.appendChild(noneBtn);
   var cands = ((d.candidates || {})[f.label] || []).filter(function (id) { return inCell.indexOf(id) === -1; });
   cands.sort(function (a, b) { return String(names[a] || a).localeCompare(String(names[b] || b), 'he'); });
   cands.forEach(function (id) {
@@ -3873,24 +3877,35 @@ function mgrToolRunFix(sheet) {
   var outName = '', outTime = '', dayText = '';
   cell.people.forEach(function (p) { if (p.id === f.outId) { outName = p.name; outTime = String(p.time || ''); } });
   (d.days || []).forEach(function (x) { if (x.short === f.day) dayText = x.name + ' ' + x.short; });
+  var loneHour = f.inId === 'none' && !!outTime;
   if (f.outId && f.inId) {
-    sheet.appendChild(mgrEl('div', 'mgr-note mgr-runfix-sum', 'במקום ' + esc(outName) + ' — ' + esc(names[f.inId] || f.inId) + ', יום ' + esc(dayText) + ', ' + esc(f.label) +
-      (outTime ? ' · השעה <bdi>' + esc(outTime) + '</bdi> עוברת אל ' + esc(names[f.inId] || f.inId) : '')));
+    if (loneHour) {
+      sheet.appendChild(mgrEl('div', 'mgr-legend mgr-runfix-outwhy', esc(outName + ': ליד השם כתובה שעה (' + outTime + ') — להוציא בגיליון, כדי שלא תימחק')));
+    } else if (f.inId === 'none') {
+      sheet.appendChild(mgrEl('div', 'mgr-note mgr-runfix-sum', 'מוציאים את ' + esc(outName) + ' בלי מחליף, יום ' + esc(dayText) + ', ' + esc(f.label)));
+    } else {
+      sheet.appendChild(mgrEl('div', 'mgr-note mgr-runfix-sum', 'במקום ' + esc(outName) + ' — ' + esc(names[f.inId] || f.inId) + ', יום ' + esc(dayText) + ', ' + esc(f.label) +
+        (outTime ? ' · השעה <bdi>' + esc(outTime) + '</bdi> עוברת אל ' + esc(names[f.inId] || f.inId) : '')));
+    }
   }
   var go = mgrEl('button', 'btn btn-sm mgr-day-go mgr-runfix-save'); go.type = 'button'; go.textContent = mgrToolBusy ? MGR_BUSY : '💾 שמור';
-  go.disabled = mgrToolBusy || !f.outId || !f.inId;
-  go.onclick = mgrRunFixSave;
+  go.disabled = mgrToolBusy || !f.outId || !f.inId || loneHour;
+  go.onclick = function () { mgrRunFixSave(false); };
   sheet.appendChild(go);
 }
 
 /** ONE POST. No automatic retry: a write that got no answer may have landed, so the week is read again to show the truth. */
-function mgrRunFixSave() {
+function mgrRunFixSave(sure) {
   var f = mgrRunFix;
   if (!mgrCanEdit()) return;
   if (mgrToolBusy) return;   // a save is on its way: a second tap sends nothing
   if (!f || f.state !== 'ready' || !f.data || !f.day || !f.label || !f.outId || !f.inId) return;
   var cell = mgrRunFixCell(f.data, f.label, f.day);
   if (!cell) return;
+  if (f.inId === 'none' && (cell.people || []).length === 1 && sure !== true) {
+    openAppModal('משמרת נשארת ריקה', 'אף אחד לא נשאר במשמרת הזאת. לשמור בכל זאת?', false, 'שמור בכל זאת', function () { mgrRunFixSave(true); });
+    return;
+  }
   var body = { week: String(f.data.week || ''), day: f.day, label: f.label, expect: String(cell.v == null ? '' : cell.v), outId: f.outId, inId: f.inId };
   mgrToolBusy = true; mgrToolBusyOn = 'runfix'; mgrToolErr = ''; f.done = '';
   renderMgrTool();
@@ -3910,6 +3925,9 @@ function mgrRunFixSave() {
       if (r.source === 'board') loadMgrBoard();
     } else if (r && r.transport) {
       mgrToolFail('לא התקבלה תשובה מהשרת. ייתכן שהתיקון נשמר — לבדוק את התא לפני שמנסים שוב.');
+      loadMgrRunFix(); renderMgrTool();
+    } else if (body.inId === 'none' && r && r.error === 'לא נבחר מי נכנס.') {
+      mgrToolFail('השרת עוד לא תומך בהוצאה בלי מחליף — בינתיים להוציא בגיליון.');
       loadMgrRunFix(); renderMgrTool();
     } else {
       mgrToolFail('לא תוקן: ' + (r ? r.error : ''));
