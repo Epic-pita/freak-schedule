@@ -919,11 +919,13 @@ function renderMyShifts(res) {
         });
       }
 
-      if (sh.swappable && swapAsked[swapKey(sh.day, sh.shiftType)]) {
+      var request = swapAsked[swapKey(sh.day, sh.shiftType)];
+      if (sh.swappable && request) {
         var asked = document.createElement('div');
         asked.className = 'scr-p';
         asked.textContent = 'ביקשת החלפה. עד שמנהל מאשר המשמרת נשארת שלך.';
         card.appendChild(asked);
+        if (request.swapId && request.status) card.appendChild(swapUndoButton(request, true));
       } else if (sh.swappable && !dayIsOver(sh.day)) {
         var btnSwap = document.createElement('button');
         btnSwap.type = 'button';
@@ -7321,7 +7323,43 @@ function triggerTrainingRequest(sk) {
 
 /* לוח החלפות */
 var swapTaken = [];   // shifts this person took that still wait for a manager
-function swapTakenHtml() { return swapTaken.map(function (x) { return '<div class="card swap-taken"><b>' + esc(swapDay(x.day)) + ' · ' + shiftHtml(x.what) + '</b><div class="card-desc">לקחת את המשמרת. היא מחכה לאישור של מנהל ואז תופיע ב"שלי".</div></div>'; }).join(''); }
+function swapUndoButton(shift, cancel) {
+  var button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-sm btn-secondary';
+  button.textContent = cancel ? 'לבטל את הבקשה' : 'להחזיר את המשמרת';
+  button.onclick = function () {
+    var gen = loginGen;
+    var text = cancel ? 'המשמרת נשארת שלך. המנהלים יקבלו הודעה.' : 'הבקשה תיפתח שוב לכולם.';
+    openAppModal(button.textContent + '?', swapDay(shift.day) + ' · ' + shift.what + '\n' + text,
+      false, button.textContent, function () {
+        if (gen !== loginGen) return;
+        api(cancel ? 'cancelSwap' : 'releaseSwap', { swapId: shift.swapId }, { post: true })
+          .then(function (res) {
+            if (gen !== loginGen) return;
+            if (res && res.success) {
+              showToast(cancel ? 'הבקשה בוטלה.' : 'הבקשה פתוחה שוב לכולם.', 'success');
+            } else {
+              showToast((res && res.error) || 'משהו לא עבד. לנסות שוב.', 'error');
+            }
+            loadMyShifts();
+          });
+      });
+  };
+  return button;
+}
+
+function renderTakenSwaps(container) {
+  container.innerHTML = '';
+  swapTaken.forEach(function (x) {
+    var card = document.createElement('div');
+    card.className = 'card swap-taken';
+    card.innerHTML = '<b>' + esc(swapDay(x.day)) + ' · ' + shiftHtml(x.what) + '</b>' +
+      '<div class="card-desc">לקחת את המשמרת. היא מחכה לאישור של מנהל ואז תופיע ב"שלי".</div>';
+    if (x.swapId && x.status === 'ממתין לאישור מנהל') card.appendChild(swapUndoButton(x, false));
+    container.appendChild(card);
+  });
+}
 function loadOpenSwaps() {
   var container = document.getElementById('openSwapsContainer');
   var gen = loginGen, seq = ++swapsSeq;
@@ -7342,9 +7380,12 @@ function loadOpenSwaps() {
 
       if (res.own) {
         var asked = {};
-        res.own.asked.forEach(function (x) { asked[swapKey(x.day, x.what)] = true; });
+        res.own.asked.forEach(function (x) { asked[swapKey(x.day, x.what)] = x; });
         var changed = Object.keys(asked).length !== Object.keys(swapAsked).length ||
-          Object.keys(asked).some(function (key) { return !swapAsked[key]; });
+          Object.keys(asked).some(function (key) {
+            return !swapAsked[key] || swapAsked[key].swapId !== asked[key].swapId ||
+              swapAsked[key].status !== asked[key].status;
+          });
         swapAsked = asked;
         swapTaken = res.own.taken;
         // My Shifts may already be on screen when the swap answer arrives.
@@ -7353,14 +7394,16 @@ function loadOpenSwaps() {
       AppState.openSwapsCount = res.swaps.length;
       updateSwapsBadge();
 
+      renderTakenSwaps(container);
       if (res.swaps.length === 0) {
-        container.innerHTML = swapTakenHtml() + '<div class="card"><div class="empty-state">אין כרגע בקשות החלפה פתוחות.<br>רוצים להחליף משמרת? במסך "שלי", ליד המשמרת, לוחצים "בקש החלפה".</div></div>';
+        if (!swapTaken.length) container.innerHTML = '<div class="card"><div class="empty-state">אין כרגע בקשות החלפה פתוחות.<br>רוצים להחליף משמרת? במסך "שלי", ליד המשמרת, לוחצים "בקש החלפה למשמרת זו 🔄".</div></div>';
         return;
       }
 
-      container.innerHTML = swapTakenHtml();
       res.swaps.forEach(function(sw) {
-        var isMySwap = (sw.requester === AppState.currentUser);
+        var own = swapAsked[swapKey(sw.shiftDate, sw.shiftType.trim())];
+        var isMySwap = own && own.swapId ? own.swapId === sw.swapId : sw.requester === AppState.currentUser;
+        var showReason = sw.notes && (AppState.isManager || (isMySwap && own));
         var card = document.createElement('div');
         card.className = 'card';
         card.innerHTML = 
@@ -7368,7 +7411,7 @@ function loadOpenSwaps() {
             '<span class="card-title">' + esc(swapDay(sw.shiftDate)) + ' · ' + shiftHtml(sw.shiftType) + '</span>' +
             '<span class="card-tag">מאת: ' + esc(sw.requester) + '</span>' +
           '</div>' +
-          '<div class="card-desc">סיבה: ' + esc(sw.notes || 'ללא פירוט') + '</div>';
+          (showReason ? '<div class="card-desc">סיבה: ' + esc(sw.notes) + '</div>' : '');
 
         if (isMySwap) {
           var myNote = document.createElement('div');
@@ -7429,7 +7472,7 @@ function triggerShiftSwapPrompt(shift) {
   var gen = loginGen;
   openAppModal(
     'בקשת החלפה',
-    'למה צריך להחליף את המשמרת ביום ' + shift.day + ' (' + shift.shiftType + ')?',
+    'למה צריך להחליף את המשמרת ביום ' + shift.day + ' (' + shift.shiftType + ')?\nהסיבה מוצגת רק למנהלים',
     true,
     'לפרסם בלוח',
     function(reason) {
@@ -7452,7 +7495,7 @@ function triggerShiftSwapPrompt(shift) {
             if (res.gridMarked === false) {
               showToast('הבקשה נרשמה, אך הלוח לא סומן. יש לוודא מול המנהל', 'error');
             } else {
-              showToast('בקשת ההחלפה פורסמה בלוח!', 'success');
+              showToast('בקשת ההחלפה פורסמה בלוח.', 'success');
             }
             AppState.openSwapsCount++;
             updateSwapsBadge();
