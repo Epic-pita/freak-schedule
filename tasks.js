@@ -329,11 +329,20 @@ function tasksOpen() {
   tskSendNext();
   if (!tskPollT) tskPollT = setInterval(tasksPoll, TSK_POLL_MS);   // runs until the logout (tasksReset); a hidden page does not read
 }
+// Older servers still put the whole pre-order in the regular lists.
+function tskWaiting(t) {
+  if (t.waiting !== undefined) return t.waiting;
+  return t.state === TSK_ST.OPEN && t.src === 'ORD' && /^🛒 הזמנה מהאתר [A-Za-z0-9_.-]+ · הזמנה מראש, הסחורה עוד לא הגיעה\. לשמור ללקוח כשהיא מגיעה: /.test(t.text);
+}
+function tskActive(list) {
+  return tskList(list).filter(function (t) { return !tskWaiting(t); });
+}
+
 /** The open orders in an answer: {task id: true} for the open tasks of a source (the order tasks), mine or the team's. */
 function tskOrderIds(d) {
   var out = {};
   if (!d || !d.tasks) return out;
-  tskList(d.tasks.mine).concat(tskList(d.tasks.team)).forEach(function (t) { if (t.state === TSK_ST.OPEN && tskStr(t.src) === 'ORD') out[t.id] = true; });
+  tskList(d.tasks.mine).concat(tskList(d.tasks.team)).forEach(function (t) { if (!tskWaiting(t) && t.state === TSK_ST.OPEN && tskStr(t.src) === 'ORD') out[t.id] = true; });
   return out;
 }
 /** A silent re-read (no "loading" flash): the screen is redrawn, and a NEW order task makes the sound when the person switched it on. */
@@ -449,6 +458,7 @@ function tskReason(list, id, key) {
 function tskTaskSet(id, state) {
   if (!TSK_TASK_RE.test(tskStr(id))) return;
   var t = tskTaskOf(id);
+  if (t && tskWaiting(t) && !tskData.isManager) return;
   var label = (state === TSK_ST.DONE ? '✓ ' : '· ') + state + ': ' + (t ? t.text : '');
   if (state === TSK_ST.CANCELLED) {
     openAppModal('לבטל את המשימה?', (t ? t.text + '\n' : '') + 'המשימה תיסגר לכולם, ויירשם שביטלת אותה.', false, 'לבטל', function () {
@@ -473,7 +483,7 @@ function tskNfItem(id, position, checked) {
 function tskNfPress(id, key) {
   if (!TSK_TASK_RE.test(tskStr(id)) || !TSK_KEY_RE.test(tskStr(key))) return;
   var chip = tskList(tskData && tskData.notFoundReasons).filter(function (c) { return c.key === key; })[0], t = tskTaskOf(id);
-  if (!chip || !t) return;
+  if (!chip || !t || (tskWaiting(t) && !tskData.isManager)) return;
   var p = { taskId: id, state: TSK_ST.NOT_FOUND, reason: key };
   if (Array.isArray(t.items) && t.items.length > 1) {
     if (tskNf !== id) return;
@@ -495,7 +505,7 @@ function tskNfPress(id, key) {
 }
 function tskTaskOf(id) {
   if (!tskData || !tskData.tasks) return null;
-  var all = tskList(tskData.tasks.mine).concat(tskList(tskData.tasks.team), tskList(tskData.tasks.opening), tskList(tskData.tasks.closing));
+  var all = tskList(tskData.tasks.mine).concat(tskList(tskData.tasks.team), tskList(tskData.tasks.opening), tskList(tskData.tasks.closing), tskList(tskData.tasks.waiting));
   return all.filter(function (t) { return t.id === id; })[0] || null;
 }
 /** The drafts: what is typed survives every redraw. */
@@ -619,7 +629,7 @@ function tskBadge() {
   if (!b) return;
   var n = 0;
   if (tskData) {
-    n += tskList(tskData.tasks && tskData.tasks.mine).filter(function (t) { return t.state === TSK_ST.OPEN; }).length;
+    n += tskActive(tskData.tasks && tskData.tasks.mine).filter(function (t) { return t.state === TSK_ST.OPEN; }).length;
     n += tskN(tskData.use && tskData.use.open);   // B-TSK-1: the use-the-system cards not yet done
     if (tskData.roles && tskData.roles.opening && tskData.lists) n += tskData.lists.opening.left || 0;
     if (tskData.roles && tskData.roles.closing && tskData.lists) n += tskData.lists.closing.left || 0;
@@ -746,7 +756,7 @@ function tskWhoText(name, n) {
 }
 function tskWhoHtml(t) {
   const n = (/הזמנה מהאתר (\d{3,10})(?!\d)/.exec(tskStr(t.text)) || [])[1], w = tskWho[t.id];
-  if (t.src !== 'ORD' || !n || !(t.canDone || t.canStep) || !TSK_TASK_RE.test(tskStr(t.id))) return '';
+  if (t.src !== 'ORD' || !n || !(t.canWho || t.canDone || t.canStep) || !TSK_TASK_RE.test(tskStr(t.id))) return '';
   if (!w || w.err) return (w ? '<div class="tsk-mark late" role="alert">' + esc(w.err) + '</div>' : '') + '<div class="tsk-acts"><button class="btn btn-action" type="button" onclick="tskWhoGet(\'' + t.id + '\')">פרטי הלקוח</button></div>';
   if (w.busy) return '<div class="tsk-acts"><button class="btn btn-action" type="button" disabled>פרטי הלקוח נטענים…</button></div>';
   const tel = w.phone.replace(/[^\d+]/g, '');
@@ -765,7 +775,7 @@ function tskStepPending(id) {
 
 function tskStep(id, step, checked) {
   var t = tskTaskOf(id);
-  if (!TSK_TASK_RE.test(id) || !t || !t.canStep || !t.stepTicks || tskPendingOf('task', '', id)) return;
+  if (!TSK_TASK_RE.test(id) || !t || !t.canStep || (tskWaiting(t) && !tskData.isManager) || !t.stepTicks || tskPendingOf('task', '', id)) return;
   var tick = t.stepTicks[step];
   if (tick === undefined || tskStepPending(id)[step] || checked === !!tick || (tick && !tick.canUndo)) return;
   tskPress('taskStep', { taskId: id, step: step, checked: checked }, (checked ? 'סימון' : 'הסרת סימון') + ' · ' + step + ' · ' + t.text);
@@ -774,7 +784,7 @@ function tskStep(id, step, checked) {
 function tskStepsHtml(t, pending, locked) {
   return '<ol class="tsk-steps">' + t.steps.map(function (s, i) {
     var n = i + 1, tick = t.stepTicks ? t.stepTicks[n] : undefined, wait = pending[n];
-    if (tick === undefined || !TSK_TASK_RE.test(t.id)) return '<li>' + esc(s) + '</li>';
+    if (tick === undefined || (t.waiting && !t.canStep) || !TSK_TASK_RE.test(t.id)) return '<li>' + esc(s) + '</li>';
     var checked = wait ? wait.checked : !!tick;
     var by = wait ? tskData.me.name : tick && tick.by;
     var disabled = locked || wait || !t.canStep || (tick && !tick.canUndo);
@@ -786,6 +796,10 @@ function tskStepsHtml(t, pending, locked) {
 
 function tskTaskHtml(t, opt) {
   opt = opt || {};
+  if (tskWaiting(t) && !t.waiting) {
+    t = Object.assign({}, t, { waiting: true, overdue: false, dueLabel: '',
+      canWho: t.mine || !!(tskData && tskData.isManager), canDone: false, canStep: false, canNotFound: false });
+  }
   var pend = tskPendingOf('task', '', t.id), closed = t.state !== TSK_ST.OPEN;
   var h = '<div class="tsk-task' + (closed ? ' closed' : '') + (t.overdue ? ' late' : '') + '">' +
           '<div class="tsk-task-t">' + esc(t.text) + '</div>' +
@@ -904,7 +918,7 @@ function tskUseMgrHtml(m) {
   return h;
 }
 function tskMineHtml(d) {
-  var mine = tskList(d.tasks && d.tasks.mine);
+  var mine = tskActive(d.tasks && d.tasks.mine);
   var h = '<div class="tsk-sec-h">המשימות שלי</div>';
   if (!mine.length) return h + '<div class="mgr-empty">אין משימות בשבילך כרגע</div>';
   mine.forEach(function (t) { h += tskTaskHtml(t, { cancel: true }); });
@@ -947,7 +961,7 @@ function tskCardHtml(d, list, c, n) {
   }
   // card 7 of the opening: the tasks given to whoever opens; card 9: last evening's summary and today's events
   if (list === TSK_LIST.OPEN && c.id === 'OPN-07') {
-    var forOpen = tskList(d.tasks && d.tasks.opening);
+    var forOpen = tskActive(d.tasks && d.tasks.opening);
     h += forOpen.length ? '<div class="tsk-inline">' + forOpen.map(function (t) { return tskTaskHtml(t); }).join('') + '</div>'
                         : '<div class="tsk-card-s">אין עוד משימות לפתיחה היום</div>';
   }
@@ -970,7 +984,7 @@ function tskListHtml(d, list) {
   var h = '<details class="mgr-fold tsk-list"' + (tskFold[key] ? ' open' : '') + ' ontoggle="tskFoldSet(\'' + key + '\', this.open)">' +
           '<summary>' + (list === TSK_LIST.OPEN ? '☀️ רשימת פתיחה' : list === TSK_LIST.LATE ? '🌙 רשימת הסגירה של אתמול' : '🌙 רשימת סגירה') + ' · ' + done + '/' + cards.length + '</summary>';
   if (list === TSK_LIST.CLOSE) {
-    var forClose = tskList(d.tasks && d.tasks.closing);
+    var forClose = tskActive(d.tasks && d.tasks.closing);
     if (forClose.length) h += '<div class="tsk-sec-h">משימות למי שסוגר היום</div>' + forClose.map(function (t) { return tskTaskHtml(t); }).join('');
   }
   cards.forEach(function (c, i) { h += tskCardHtml(d, list, c, i + 1); });
@@ -1141,16 +1155,23 @@ function tskReportDraw() {
   box.innerHTML = h;
 }
 function tskTeamHtml(d) {
-  var team = tskList(d.tasks && d.tasks.team);
-  var h = '<details class="mgr-fold"' + (tskFold.team ? ' open' : '') + ' ontoggle="tskFoldSet(\'team\', this.open)"><summary>📋 כל המשימות הפתוחות · ' +
-          (d.tasks ? Number(d.tasks.teamCount) || 0 : 0) + '</summary>';
+  var tasks = d.tasks || {}, team = tskActive(tasks.team);
+  var waiting = tasks.waiting || tskList(tasks.team).filter(tskWaiting);
+  var h = '';
+  if (waiting.length) {
+    h += '<details class="mgr-fold"' + (tskFold.waiting ? ' open' : '') + ' ontoggle="tskFoldSet(\'waiting\', this.open)"><summary>מחכות לסחורה · ' + waiting.length + '</summary>';
+    waiting.forEach(function (t) { h += tskTaskHtml(t, { showTo: true }); });
+    h += '</details>';
+  }
+  h += '<details class="mgr-fold"' + (tskFold.team ? ' open' : '') + ' ontoggle="tskFoldSet(\'team\', this.open)"><summary>📋 כל המשימות הפתוחות · ' +
+          team.length + '</summary>';
   if (!team.length) h += '<div class="mgr-empty">אין משימות פתוחות</div>';
   team.forEach(function (t) { h += tskTaskHtml(t, { showTo: true, cancel: true, noPics: t.mine }); });   // the pictures of my own task are taken in "mine"
   return h + '</details>';
 }
 /** Review SF8: the tasks I gave — open, and closed in the last week with how (done / not needed / cancelled) and by whom. */
 function tskGivenHtml(d) {
-  var given = tskList(d.tasks && d.tasks.given);
+  var given = tskActive(d.tasks && d.tasks.given);
   if (!given.length) return '';
   var h = '<details class="mgr-fold"' + (tskFold.given ? ' open' : '') + ' ontoggle="tskFoldSet(\'given\', this.open)"><summary>📤 משימות שנתתי · ' +
           given.length + '</summary>';
@@ -1210,9 +1231,22 @@ function tskMgrHtml() {
            ' ' + esc(t.stateAt) + (t.stateNote ? ' · ' + esc(t.stateNote) : '') + '</div>';
     });
   }
-  h += '<div class="tsk-sec-h">משימות פתוחות לפי אדם · ' + tskN(m.openCount) + '</div>';
-  if (!tskList(m.openByPerson).length) h += '<div class="mgr-empty">אין משימות פתוחות</div>';
+  var waiting = tskList(m.waiting), count = 0, groups = [];
   tskList(m.openByPerson).forEach(function (g) {
+    var items = tskActive(g.items);
+    waiting = waiting.concat(tskList(g.items).filter(tskWaiting));
+    if (items.length) groups.push({ label: g.label, items: items });
+    count += items.length;
+  });
+  if (waiting.length) {
+    h += '<div class="tsk-sec-h">מחכות לסחורה · ' + waiting.length + '</div>';
+    waiting.forEach(function (t) {
+      h += '<div class="tsk-mark">' + esc(t.text) + ' · ל' + esc(t.toLabel) + '</div>';
+    });
+  }
+  h += '<div class="tsk-sec-h">משימות פתוחות לפי אדם · ' + count + '</div>';
+  if (!groups.length) h += '<div class="mgr-empty">אין משימות פתוחות</div>';
+  groups.forEach(function (g) {
     h += '<div class="mgr-sub">' + esc(g.label) + '</div>';
     tskList(g.items).forEach(function (t) {
       h += '<div class="tsk-mark' + (t.overdue ? ' late' : '') + '">' + esc(t.text) + ' · מאת ' + esc(t.by) + (t.dueLabel ? ' · ' + esc(t.dueLabel) : '') + (t.overdue ? ' · <b>באיחור</b>' : '') + '</div>';
