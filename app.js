@@ -1245,13 +1245,13 @@ function renderManager(box, res) {
     var ok = mgrEl('button', 'btn btn-sm mgr-approve'); ok.type = 'button'; mgrDecideSet(ok, 'swap:' + s.id, 'mgrApproveSwap', '✓ אשר');
     ok.onclick = function () {
       openAppModal('אישור החלפה', s.date + ' · ' + s.shift + ': ' + s.proposed + ' במקום ' + s.orig + '. הלוח יתעדכן.', false, 'אשר', function () {
-        mgrDecide('mgrApproveSwap', { swapId: s.id }, ok);
+        mgrDecide('mgrApproveSwap', { swapId: s.id, proposed: s.proposed }, ok);
       });
     };
     var no = mgrEl('button', 'btn btn-secondary btn-sm mgr-reject'); no.type = 'button'; mgrDecideSet(no, 'swap:' + s.id, 'mgrRejectSwap', '✗ דחה');
     no.onclick = function () {
       openAppModal('דחיית החלפה', 'המשמרת נשארת אצל ' + s.orig + '. סיבה (לא חובה):', true, 'דחה', function (reason) {
-        mgrDecide('mgrRejectSwap', { swapId: s.id, reason: typeof reason === 'string' ? reason : '' }, no);
+        mgrDecide('mgrRejectSwap', { swapId: s.id, proposed: s.proposed, reason: typeof reason === 'string' ? reason : '' }, no);
       });
     };
     if (mgrCanEdit()) { acts.appendChild(ok); acts.appendChild(no); card.appendChild(acts); }
@@ -1371,6 +1371,7 @@ function mgrDecide(action, params, btn) {
     }
     if (res && res.success) showToast(res.message || 'בוצע ✓', 'success');
     else if (res && res.transport) showToast('לא התקבלה תשובה מהשרת. המסך נטען מחדש — לבדוק אם הבקשה עדיין ממתינה לפני שמנסים שוב.', 'error');
+    else if (res && res.error === 'ההחלפה השתנתה. לרענן ולהחליט שוב.') showToast(res.error, 'error');
     else showToast('לא בוצע: ' + (res ? res.error : ''), 'error');
     loadManager();
     if (action === 'mgrPublish' && res && res.success) mgrShowHours();   // 17/10: the hours of the week just published, without a tap
@@ -7456,17 +7457,20 @@ function doSubmitConstraintsV2() {
     shiftsForDay(day).forEach(function(tpl) {
       var stateIdx = matrixData[day][tpl.key];
       if (stateIdx === UNSET) { untouched++; return; }
-      entries.push({
-        day: day,
-        templateKey: tpl.key,
-        shiftName: tpl.label,
-        status: STATUS_STATES[stateIdx].key
-      });
+      // what this phone already knows was sent is not sent again: another phone of the same person may have changed it since. A mark that came from the
+      // fixed availability and was not touched goes as `fill`: the server writes it only where nothing was sent for the week
+      var k = day + '|' + tpl.key, touched = !!availDraft && Object.prototype.hasOwnProperty.call(availDraft.marks, k);
+      if (!touched && sentWeeklyMarks[k] === stateIdx) return;
+      var entry = { day: day, templateKey: tpl.key, shiftName: tpl.label, status: STATUS_STATES[stateIdx].key };
+      if (!touched) entry.fill = true;
+      entries.push(entry);
     });
   });
 
-  if (entries.length === 0) {
-    showToast('לא סומנה אף משמרת. לסמן זמינות ליד כל משמרת. את שיטת הסימון בוחרים בהגדרות.', 'error');
+  var partialConstraints = INITIAL_DATA.partialConstraints === true;
+  var metaOnly = partialConstraints && sentMeta && availDraft && (availDraft.targetEdited || availDraft.notesEdited);
+  if (entries.length === 0 && !metaOnly) {
+    showToast(sentMeta ? 'אין סימונים חדשים לשלוח.' : 'צריך לסמן משמרת.', 'error');
     return;
   }
 
@@ -7478,10 +7482,12 @@ function doSubmitConstraintsV2() {
   var payload = {
     empCode: AppState.currentUserId,
     weekStartDate: sentWeek,
-    targetShifts: Number(targetShifts),
-    entries: entries,
-    generalNotes: comments
+    entries: entries
   };
+  // Older servers require the full target and notes on every submission.
+  if (partialConstraints) payload.partial = true;
+  if (!partialConstraints || availDraft.targetEdited) payload.targetShifts = Number(targetShifts);
+  if (!partialConstraints || availDraft.notesEdited) payload.generalNotes = comments;
 
   api('constraints', { payload: payload }, { post: true })
     .then(function(res) {
@@ -7505,7 +7511,10 @@ function doSubmitConstraintsV2() {
           if (idx >= 0) {
             var k = e.day + '|' + e.templateKey;
             sentWeeklyMarks[k] = idx;
-            delete weeklyTouched[k];
+            if (availDraft && availDraft.marks[k] === e.status) {
+              delete availDraft.marks[k];
+              delete weeklyTouched[k];
+            }
           }
         });
         var merged = [];
@@ -7517,9 +7526,15 @@ function doSubmitConstraintsV2() {
         sentMeta = { week: sentWeek, atMs: nowMs, atText: '', has: true };
         SafeStorage.set(SENT_KEY + (sentOwner || identityKey()), { week: sentWeek, at: nowMs, target: String(targetShifts), notes: comments, marks: merged });
         if (availDraftRev === sentRev) availDraftClear();
+        else if (availDraft) {
+          if (availDraft.target === String(targetShifts)) availDraft.targetEdited = false;
+          if (availDraft.notes === comments) availDraft.notesEdited = false;
+          availDraftSave();
+        }
         availStatusRender();
-        showToast('נקלטו ' + res.count + ' משמרות' +
-          (untouched ? ' (' + untouched + ' לא סומנו)' : '') + ' ✓', 'success');
+        if (payload.partial) loadMyConstraints();
+        showToast(res.count ? 'נקלטו ' + res.count + ' משמרות' +
+          (untouched ? ' (' + untouched + ' לא סומנו)' : '') + ' ✓' : 'השינויים נשמרו ✓', 'success');
       } else {
         showToast('שגיאה בשמירה: ' + (res ? res.error : ''), 'error');
       }

@@ -644,7 +644,11 @@ function tskPut(id, html) {
   var el = tskEl(id);
   if (!el) return;
   var a = document.activeElement;
-  if (a && a !== document.body && typeof el.contains === 'function' && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(tskStr(a.tagName)) && a.type !== 'checkbox') return;
+  if (a && a !== document.body && typeof el.contains === 'function' && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(tskStr(a.tagName)) && a.type !== 'checkbox') {
+    // A closed order must show the stop instruction. The reason is already in tskDraft.
+    var order = tskNf && tskTaskOf(tskNf);
+    if (!order || order.state === TSK_ST.OPEN || !a.dataset || a.dataset.order !== tskNf) return;
+  }
   el.innerHTML = html;
 }
 /** The pending press of a card / a task (drawn over the server's state until answered). */
@@ -658,6 +662,10 @@ function tskPendingOf(kind, list, id) {
   return hit;
 }
 function tasksRender() {
+  Object.keys(tskWho).forEach(function (id) {
+    var t = tskTaskOf(id), w = tskWho[id];
+    if (!t || t.state !== TSK_ST.OPEN || (t.text !== w.text && !tskWhoReady(t.text))) tskWhoRemove(id);
+  });
   tskBadge();
   tskReportDraw();
   if (!tskEl('tskHead')) return;
@@ -729,26 +737,39 @@ const TSK_WHO_DOOR = 'https://script.google.com/macros/s/AKfycbwaPesMvNhcVo7B4NX
 let tskWho = {};
 async function tskWhoGet(id) {
   if (!TSK_TASK_RE.test(tskStr(id)) || (tskWho[id] && tskWho[id].busy)) return;
-  const gen = loginGen, put = x => { if (gen === loginGen) { tskWho[id] = x; tasksRender(); } };
-  put({ busy: true });
+  const task = tskTaskOf(id);
+  if (!task || task.state !== TSK_ST.OPEN) return;
+  const pending = { busy: true, text: task.text };
+  const put = x => {
+    if (tskWho[id] !== pending) return;
+    tskWho[id] = Object.assign(x, { text: pending.text });
+    tasksRender();
+  };
+  tskWho[id] = pending;
+  tasksRender();
   try {
     const a = await api('orderWho', { id: id }, { post: true });
     if (!a || !a.success) return put({ err: tskStr(a && a.error) || 'פרטי הלקוח לא נטענו. ללחוץ שוב.' });
+    if (tskWho[id] !== pending) return;
     const r = await fetchT(TSK_WHO_DOOR, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ a: 'who', t: a.ticket }) }, 45000);
     const j = r.ok ? await r.json() : null;
+    if (tskWho[id] !== pending) return;
     if (!j || !j.ok) return put({ err: j && j.error === 'NO_ORDER' ? 'ההזמנה לא נמצאה באתר. לפנות למנהל.' : 'פרטי הלקוח לא נטענו. ללחוץ שוב.' });
     put({ name: tskStr(j.name), phone: tskStr(j.phone), wa: /^\d{9,15}$/.test(tskStr(j.wa)) ? j.wa : '', pickup: j.pickup === true });
     const mine = tskWho[id]; setTimeout(() => { if (tskWho[id] === mine) tskWhoHide(id); }, TSK_WHO_KEEP);
   } catch (e) { put({ err: 'אין קליטה. ללחוץ שוב כשיש.' }); }
 }
 /** out of the memory and off the screen at once: a redraw waits while somebody types in the same part */
-function tskWhoHide(id) {
+function tskWhoRemove(id) {
   delete tskWho[id];
   document.querySelectorAll('.tsk-who').forEach(e => { if (e.dataset.id === id) e.remove(); });
+}
+function tskWhoHide(id) {
+  tskWhoRemove(id);
   tasksRender();
 }
 /** "it is ready" is said only on the two ordinary tasks of a pick-up, by their own words (05_OrderTasks.js of the site orders): never on a cancelled order, a task for the managers or goods that did not all arrive */
-function tskWhoReady(text) { return /^🛒 הזמנה מהאתר \d{3,10} · (להוריד מהמדף|למסור ללקוח): /.test(tskStr(text)) && !/מראש|לא הגיע|בוטל/.test(tskStr(text)); }
+function tskWhoReady(text) { return /^🛒 הזמנה מהאתר \d{3,10} · (להוריד מהמדף|למסור ללקוח): /.test(tskStr(text)) && !/מראש|לא הגיע|בוטל| · משלוח$/.test(tskStr(text)); }
 /** the words the person sends by hand, for a pick-up only (SIT-32, SIT-41); the person reads and presses Send in WhatsApp */
 function tskWhoText(name, n) {
   const first = tskStr(name).split(' ')[0];
@@ -837,7 +858,7 @@ function tskTaskHtml(t, opt) {
         if (!TSK_KEY_RE.test(tskStr(c.key))) return;
         h += '<button class="mgr-chip" type="button" onclick="tskNfPress(\'' + t.id + '\',\'' + c.key + '\')">' + esc(c.label) + '</button>';
       });
-      h += '</div><input type="text" maxlength="80" placeholder="במילה או שתיים (חובה ב\'אחר\')" value="' + esc(tskDraft.notes['nf|' + t.id] || '') + '" oninput="tskNote(\'nf\',\'' + t.id + '\', this.value)">';
+    h += '</div><input type="text" data-order="' + t.id + '" maxlength="80" placeholder="במילה או שתיים (חובה ב\'אחר\')" value="' + esc(tskDraft.notes['nf|' + t.id] || '') + '" oninput="tskNote(\'nf\',\'' + t.id + '\', this.value)">';
     }
   }
   return h + '</div>';
