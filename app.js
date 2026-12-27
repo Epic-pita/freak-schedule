@@ -856,7 +856,8 @@ function renderMyShifts(res) {
   karmaPill.style.display = 'inline-block';
 
   // Draft / published (15/10): while the next week is a draft the server answers with the published week, or "in progress"
-  var boardNote = boardNoticeHtml(res.board, 'shifts');
+  var canSwap = !!(res.shifts && res.shifts.some(function (s) { return s.swappable; }));
+  var boardNote = boardNoticeHtml(res.board, 'shifts', canSwap);
   if (res.board && res.board.shown === 'none') { container.innerHTML = boardNote; return; }
 
   if (!res.shifts || res.shifts.length === 0) {
@@ -1018,7 +1019,7 @@ function isoShort(iso) {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8, 10) + '/' + s.slice(5, 7) : '';
 }
 
-function boardNoticeHtml(board, where) {
+function boardNoticeHtml(board, where, canSwap) {
   if (!board || !board.draft) return '';
   if (board.shown === 'none') {
     return '<div class="card board-note"><div class="card-title" style="margin-bottom:6px;">🛠 הסידור לשבוע הבא בבנייה</div>' +
@@ -1033,7 +1034,7 @@ function boardNoticeHtml(board, where) {
   }
   var w = isoShort(board.week);
   return '<div class="board-note">📌 מוצג השבוע שפורסם' + (w ? ' (' + w + ')' : '') + '. הסידור לשבוע הבא בבנייה' +
-    (where === 'shifts' ? ' — בקשות החלפה בינתיים דרך המנהל.' : '.') +
+    (where === 'shifts' && !canSwap ? ' — בקשות החלפה בינתיים דרך המנהל.' : '.') +
     (board.isManager && where === 'week' ? ' <button class="link-btn" type="button" onclick="mgrToggleTeamView()">🛠 חזרה לטיוטה</button>' : '') + '</div>';
 }
 
