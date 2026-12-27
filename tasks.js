@@ -424,6 +424,8 @@ var tskEdit = '', tskSumErr = false;   // the done line whose buttons were asked
 /** ✓ on a card (found: what the walk-round found, among the card's choices). */
 function tskTick(list, id, state, reason, found) {
   if (!tskData || !TSK_CARD_RE.test(tskStr(id)) || !tskListOf(tskData, list)) return;
+  var pend = tskPendingOf('card', list, id);
+  if (pend && pend.params.state === state && tskStr(pend.params.found) === tskStr(found)) return;
   var card = tskCardOf(list, id), at = tskListAt(list);
   var p = { day: at.day, list: at.list, cardId: id, state: state };
   var note = tskStr(tskDraft.notes[list + '|' + id]).trim();
@@ -760,6 +762,7 @@ function tskQueueHtml() {
 const TSK_WHO_DOOR = 'https://script.google.com/macros/s/AKfycbwaPesMvNhcVo7B4NXsboUhtA5P-8ZMZVkKVmWnm16o_s_S28Vz9MQ06ollCUasQ0Y/exec', TSK_WHO_KEEP = 600000;
 let tskWho = {};
 async function tskWhoGet(id) {
+  tskReportBlur();
   if (!TSK_TASK_RE.test(tskStr(id)) || (tskWho[id] && tskWho[id].busy)) return;
   const task = tskTaskOf(id);
   if (!task || task.state !== TSK_ST.OPEN) return;
@@ -977,7 +980,7 @@ function tskCardHtml(d, list, c, n) {
   var key = list + '|' + c.id, asks = (c.choices || []).length && !(pend ? pend.params.found : /נמצא/.test(tskStr(c.note) + tskStr(c.found)));
   if (state === TSK_ST.DONE && tskEdit !== key && tskPick !== key && !asks && !(list === TSK_LIST.OPEN && /^OPN-0[79]$/.test(c.id)))
     return '<div class="tsk-card done slim' + (pend ? ' pend' : '') + '"><span class="tsk-slim-t">✓ ' + n + '. ' + esc(c.text) + '</span><span class="tsk-card-s">' + (pend ? (pend.wait ? 'שמור במכשיר, יישלח' : 'נשמר…') : esc(c.by) + ' ' + esc(c.at)) + '</span>' +
-      (pend || c.retired || !TSK_CARD_RE.test(tskStr(c.id)) ? '' : '<button class="link-btn" type="button" onclick="tskEdit=\'' + list + '|' + c.id + '\';tasksRender()">לשנות</button>') + '</div>';
+      (pend || c.retired || !TSK_CARD_RE.test(tskStr(c.id)) ? '' : '<button class="link-btn" type="button" onclick="tskReportBlur();tskEdit=\'' + list + '|' + c.id + '\';tasksRender()">לשנות</button>') + '</div>';
   var h = '<div class="tsk-card' + cls + (pend ? ' pend' : '') + '"><div class="tsk-card-t">' + n + '. ' + esc(c.text) + '</div>';
   // S-TRN (15/11, training.js): "איך?" opens the procedure card that explains this task card (nothing when none does, or until the cards are here)
   if (typeof trnHowHtml === 'function' && !c.retired) h += trnHowHtml(c.id);
@@ -1092,11 +1095,11 @@ function tskAddHtml(d) {
   var late = tskStr(d.now).slice(0, 10) !== tskStr(d.today);   // after midnight the work day has ended: no "היום" (R3 nit)
   if (late && a.due === 'today') a.due = 'none';
   [['today', 'היום'], ['tomorrow', 'מחר'], ['none', 'בלי תאריך']].filter(function (x) { return !(late && x[0] === 'today'); }).forEach(function (x) {
-    h += '<button class="mgr-chip' + (a.due === x[0] ? ' on' : '') + '" type="button" onclick="tskDraftSet(\'add.due\',\'' + x[0] + '\');tasksRender()">' + x[1] + '</button>';
+    h += '<button class="mgr-chip' + (a.due === x[0] ? ' on' : '') + '" type="button" onclick="tskReportBlur();tskDraftSet(\'add.due\',\'' + x[0] + '\');tasksRender()">' + x[1] + '</button>';
   });
   h += '</div>' + (a.due === 'none' ? '' : '<label>שעה (לא חובה)</label><input type="time" value="' + esc(a.time) + '" oninput="tskDraftSet(\'add.time\', this.value)">') +
        '<label>צריך תמונה?</label><div class="tsk-chips">' + [['none', 'בלי תמונה'], ['one', 'תמונה אחת'], ['many', 'כמה תמונות']].map(function (x) {
-         return '<button class="mgr-chip' + (a.pic === x[0] ? ' on' : '') + '" type="button" onclick="tskDraftSet(\'add.pic\',\'' + x[0] + '\');tasksRender()">' + x[1] + '</button>';
+         return '<button class="mgr-chip' + (a.pic === x[0] ? ' on' : '') + '" type="button" onclick="tskReportBlur();tskDraftSet(\'add.pic\',\'' + x[0] + '\');tasksRender()">' + x[1] + '</button>';
        }).join('') + '</div>' +
        (a.pic === 'many' ? '<label>מה יש בכל תמונה?</label>' + a.names.map(function (n, i) {
          return '<input type="text" class="tsp-name" maxlength="40" aria-label="תמונה ' + (i + 1) + '" placeholder="' + (['למשל: צד קדמי', 'למשל: צד אחורי'][i] || 'עוד תמונה') + '" value="' + esc(n) + '" oninput="tskDraftSet(\'pic.' + i + '\', this.value)">';

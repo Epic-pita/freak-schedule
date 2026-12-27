@@ -73,7 +73,7 @@ function tspReset() {
 }
 /** For the warning before signing out: what did not leave the phone yet. */
 function tspWaiting() {
-  return Object.keys(tspHands).length + Object.keys(tspPics).filter(function (k) { return !tspPics[k].up && !(tspPics[k].solo && tspPics[k].why === 'bad'); }).length;
+  return Object.keys(tspHands).length + Object.keys(tspPics).filter(function (k) { return !tspPics[k].up && tspPics[k].why !== 'bad'; }).length;
 }
 
 /* ---- taking a picture ---- */
@@ -141,7 +141,7 @@ function tspReportTake() {
   input.value = '';
   input.click();
 }
-function tspReportDrop() { tskDraft.report.pic = null; tasksRender(); }
+function tspReportDrop() { tspBlur(); tskDraft.report.pic = null; tasksRender(); }
 /** The report was sent: its picture is in the phone's storage before the report leaves, and goes after the server recorded the report. */
 function tspReportKeep(pic, screen) {
   var name = ('תקלה · ' + tskStr(screen)).slice(0, 40), key = pic.id + '|' + name;
@@ -219,7 +219,7 @@ function tspSend() {
   var key = Object.keys(tspPics).filter(function (k) { return !tspPics[k].up && tspPics[k].why !== 'bad' && !tspReportHeld(tspPics[k]); })[0];
   if (!key) { if (tspTimer) { clearInterval(tspTimer); tspTimer = 0; } return; }
   if (!tspTimer) tspTimer = setInterval(tspSend, TSK_RESEND_MS);
-  var it = tspPics[key], gen = loginGen, me = tskData && tskData.me ? tskData.me.id : '';
+  var it = tspPics[key], gen = loginGen, me = tskData && tskData.me ? tskData.me.id : (typeof AppState !== 'undefined' && AppState.currentUserId || '');
   if (tspSending || !me) return;   // who I am comes with the first read; the timer tries again
   tspSending = true;
   tspAsk({ action: 'taskPhoto', uuid: it.ref, taskId: it.taskId, name: it.name, giver: it.giver, me: me, imageBase64: it.data }).then(function (a) {

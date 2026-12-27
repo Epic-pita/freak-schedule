@@ -182,6 +182,7 @@ function olnGo(m) {
 function olnSend() {
   if (typeof clockFlush === 'function') clockFlush(clockQ[0] && clockQ[0].stuck ? clockQ[0].tapId : undefined);
   if (typeof tskSendNext === 'function') { tskQ.forEach(function (x) { x.nextAt = 0; }); tskSendNext(); }
+  if (typeof tasksLoad === 'function' && (typeof tskData === 'undefined' || !tskData)) tasksLoad();
   if (typeof tspSend === 'function') tspSend();
   if (typeof alrSend === 'function') { alrQueue().forEach(function (x) { if (x.nextAt) { x.nextAt = 0; alrPut(x); } }); alrSend(); }
   if (window.FreakGuides && window.FreakGuides.waiting && window.FreakGuides.waiting()) switchTab('tabGuides');   // it sends when it is opened
