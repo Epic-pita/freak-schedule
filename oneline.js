@@ -230,13 +230,13 @@ function olnWhen(seen, now) {
   return 'כניסה אחרונה: ' + d.slice(8) + '/' + d.slice(5, 7) + ' ' + hm;
 }
 function olnTeamRow(p) {
-  var miss = olnList(p.missing), b = mgrEl('button', 'mgr-cand mgr-staff-row oln-p' + (miss.length ? ' warn' : '')), chip = function (cls, t) { return '<em class="mgr-staff-b ' + cls + '">' + esc(olnText(t)) + '</em>'; };
+  var miss = olnList(p.missing), waits = olnList(p.waits), unread = olnList(p.unread), b = mgrEl('button', 'mgr-cand mgr-staff-row oln-p' + (miss.length ? ' warn' : '')), chip = function (cls, t) { return '<em class="mgr-staff-b ' + cls + '">' + esc(olnText(t)) + '</em>'; };
   b.type = 'button';
   b.innerHTML = '<div class="mgr-staff-rowh"><b>' + esc(p.name) + '</b>' + (olnTeam.seen ? '<span>' + esc(olnWhen(p.seen, olnTeam.now)) + '</span>' : '') + '</div><div class="mgr-staff-badges">' +
     miss.map(function (m) { return chip('no', m.short); }).join('') +
-    olnList(p.waits).map(function (w) { return chip('info', 'מחכה למנהל: ' + w); }).join('') +
-    olnList(p.unread).map(function (u) { return chip('unk', 'לא נבדק: ' + u); }).join('') +
-    (miss.length || olnList(p.unread).length ? '' : chip('ok', 'הכול מעודכן')) + (olnTeamOpening === p.empId ? chip('info', 'נפתח…') : '') + '</div>';
+    waits.map(function (w) { return chip('info', 'מחכה למנהל: ' + w); }).join('') +
+    unread.map(function (u) { return chip('unk', 'לא נבדק: ' + u); }).join('') +
+    (miss.length || waits.length || unread.length ? '' : chip('ok', 'הכול מעודכן')) + (olnTeamOpening === p.empId ? chip('info', 'נפתח…') : '') + '</div>';
   b.onclick = function () { olnPerson(p); };
   return b;
 }
@@ -255,9 +255,10 @@ function olnTeamRender() {
   if (!box) return;
   box.innerHTML = '';
   if (!olnTeamAsked) return;
-  var rows = olnList(d && d.rows), n = rows.filter(function (p) { return olnList(p.missing).length; }).length, top = mgrEl('div', 'mgr-staff-top');
+  var rows = olnList(d && d.rows), n = rows.filter(function (p) { return olnList(p.missing).length; }).length, w = rows.filter(function (p) { return olnList(p.waits).length; }).length, top = mgrEl('div', 'mgr-staff-top');
   top.appendChild(mgrEl('span', 'mgr-legend mgr-staff-asof', !d ? (load ? 'בודק את כל הצוות…' : '') :
-    (n ? (n === 1 ? 'לאדם אחד חסר משהו' : 'ל־' + n + ' אנשים חסר משהו') + ' מתוך ' + rows.length : 'לאף אחד לא חסר כלום') + ' · נבדק ב־' + esc(olnStr(d.now).slice(11, 16))));
+    (n ? (n === 1 ? 'לאדם אחד חסר משהו' : 'ל־' + n + ' אנשים חסר משהו') + ' מתוך ' + rows.length : 'לאף אחד לא חסר כלום') +
+    (w ? ' · ' + (w === 1 ? 'אחד מחכה לך' : w + ' מחכים לך') : '') + ' · נבדק ב־' + esc(olnStr(d.now).slice(11, 16))));
   var rl = mgrEl('button', 'btn btn-sm btn-secondary mgr-staff-reload', load ? '⏳' : '↻');
   rl.type = 'button'; rl.disabled = load; rl.setAttribute('aria-label', 'לבדוק שוב את כל הצוות');
   rl.onclick = olnTeamLoad;

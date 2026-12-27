@@ -148,6 +148,13 @@ function appMayEnterAlone() {
     return window.localStorage.getItem(APP_OUT_STORE) !== s.slice(-6);
   } catch (e) { return false; }
 }
+/** Header link back to the staff app's home: shown only while signed in with an active app session (not link-only, not after sign-out). */
+function appHomeSync(on) {
+  var el = document.getElementById('appHomeLink'), s = appSid();
+  if (!el) return;
+  el.style.display = on && !!s && appOutNow() !== s.slice(-6) ? '' : 'none';
+  if (el.parentNode && el.parentNode.classList) el.parentNode.classList.toggle('has-home', !el.style.display);
+}
 
 /** The app's session → a pass → the person's own key, stored as a link's key is. Always resolves: { ok } or { ok:false, code }. */
 async function enterFromApp() {
@@ -210,6 +217,7 @@ function appOutHereTap() {
   if (sid) appOutTell(sid, 3);
   var out = document.getElementById('btnAppOut'), app = document.getElementById('btnAppEnter'), msg = document.getElementById('loginValidationMsg');
   if (out) out.style.display = 'none';
+  appHomeSync(false);
   if (app) app.textContent = appEnterText();
   if (msg) { msg.textContent = 'יצאת מ-FREAK צוות בטלפון הזה.'; msg.style.color = 'var(--text)'; msg.style.display = 'block'; }
 }
@@ -494,6 +502,7 @@ function performLogin(empId, me) {
   var nm = String(userName).trim().split(/\s+/), first = nm.shift();      // on a phone the first name only (index.html): the bar holds the report button too
   pill.textContent = (AppState.isManager ? '👑 ' : '') + first;
   if (nm.length) { var rest = document.createElement('span'); rest.className = 'pl'; rest.textContent = ' ' + nm.join(' '); pill.appendChild(rest); }
+  appHomeSync(!!me);
   pill.style.display = 'block';
 
   document.getElementById('loginScreen').style.display = 'none';
@@ -705,6 +714,7 @@ function doLogout(sure) {
   if (fOut) fOut.value = '';
   setFixedStatusText('');
 
+  appHomeSync(false);
   document.getElementById('userHeaderPill').style.display = 'none';
   document.getElementById('mainScreen').style.display = 'none';
   document.getElementById('loginScreen').style.display = 'block';
@@ -1414,6 +1424,7 @@ function mgrShareWeekImage(btn) {
    20_ManagerApi.gs): the week the screen showed, the cell as the screen saw it, the list of the row. The code never
    picks anyone — the list shows what each person submitted, the manager taps. Every server text goes through esc().
    ================================================================== */
+var mgrBoardScrolled = ''; // the week already scrolled to today on first open (reset on login and logout)
 var mgrBoardData = null;   // the last mgrBoard answer (cleared on login and logout)
 var mgrOvData = null;      // the last mgrOverview answer — the strip at the top reads it
 var mgrPending = {};       // "label|dd/MM" -> {label, day, title, expect, ops:[{op, empId, name, time}], reason, changed}; nothing is sent until "save"
@@ -1491,7 +1502,7 @@ function mgrBoardInvalidate() { if (mgrBoardFlight) mgrBoardDropped = true; mgrB
 function mgrBoardRefreshIfDropped() { if (mgrBoardDropped && !mgrBoardFlight) loadMgrBoard(); }
 
 function mgrResetState() {
-  mgrBoardData = null; mgrOvData = null; mgrPending = {}; mgrPendingWeek = ''; mgrSaving = false;
+  mgrBoardData = null; mgrBoardScrolled = ''; mgrOvData = null; mgrPending = {}; mgrPendingWeek = ''; mgrSaving = false;
   mgrPickCtx = null; mgrPickTime = ''; mgrAddOpen = false; mgrAdding = false; mgrAddDraftReset(); mgrBoardSeq++; mgrPickRepeat = false;
   mgrOvSeq++; mgrOvFlight = 0; mgrBoardFlight = 0; mgrBoardDropped = false; mgrDecideBusy = {}; mgrOpened = false; mgrStaleFail = false; mgrOvCached = false; mgrBoardCached = false; mgrInfoSaving = null; mgrDayErr = ''; mgrToolBusyOn = '';
   mgrBs = null; mgrBsPlan = null; mgrBsSeq++; mgrBsScroll = 0; mgrBsDraft = { title: '', from: '', to: '', staff: true, text: '' };
@@ -2650,6 +2661,20 @@ function mgrCellEl(res, row, day, cell) {
   if (tap) td.onclick = function () { mgrOpenPicker(row.label, day.short); };
   return td;
 }
+/** First opening of a week: bring today's column into view beside the sticky row-name column (RTL: scrollLeft <= 0). */
+function mgrScrollToday(wrap, todayTh, corner) {
+  if (!wrap || !todayTh) return;
+  if (wrap.scrollWidth && wrap.clientWidth && wrap.scrollWidth <= wrap.clientWidth) return;
+  if (typeof todayTh.getBoundingClientRect === 'function' && corner && typeof corner.getBoundingClientRect === 'function') {
+    var d = todayTh.getBoundingClientRect().right - corner.getBoundingClientRect().left;
+    if (d < 0) wrap.scrollLeft += d;
+    return;
+  }
+  if (typeof todayTh.scrollIntoView === 'function') {
+    try { todayTh.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) {}
+  }
+}
+
 
 function renderMgrAssign() {
   var box = document.getElementById('mgrAssign');
@@ -2670,9 +2695,14 @@ function renderMgrAssign() {
   var wrap = mgrEl('div', 'mgr-scroll');
   var tbl = mgrEl('table', 'mgr-grid');
   var head = mgrEl('tr');
-  head.appendChild(mgrEl('th', 'mgr-rowh mgr-corner', ''));
+  var corner = mgrEl('th', 'mgr-rowh mgr-corner', '');
+  head.appendChild(corner);
+  var todayTh = null;
   res.days.forEach(function (d) {
-    head.appendChild(mgrEl('th', 'mgr-dayh' + (d.closed ? ' closed' : '') + (mgrIsToday(d) ? ' today' : ''), '<span>' + esc(d.name) + '</span><small>' + esc(d.short) + (d.closed ? ' · סגור' : '') + '</small>'));
+    var isToday = mgrIsToday(d);
+    var th = mgrEl('th', 'mgr-dayh' + (d.closed ? ' closed' : '') + (isToday ? ' today' : ''), '<span>' + esc(d.name) + '</span><small>' + esc(d.short) + (d.closed ? ' · סגור' : '') + '</small>');
+    if (isToday) todayTh = th;
+    head.appendChild(th);
   });
   tbl.appendChild(head);
   if (mgrHasInfo(res)) tbl.appendChild(mgrInfoRowEl(res));   // "📌 הערות ואירועים": the day notes (an older server sends no info — no row)
@@ -2695,7 +2725,13 @@ function renderMgrAssign() {
   }
   wrap.appendChild(tbl);
   box.appendChild(wrap);
-  if (keepLeft) wrap.scrollLeft = keepLeft;
+  var wk = String(res.week || '1');
+  if (oldWrap && mgrBoardScrolled === wk) {
+    if (keepLeft) wrap.scrollLeft = keepLeft;
+  } else {
+    mgrBoardScrolled = wk;
+    if (todayTh) mgrScrollToday(wrap, todayTh, corner);
+  }
   var nWait = mgrEvWaitCount(res.week);
   if (nWait) {
     box.appendChild(mgrEl('p', 'mgr-legend mgr-evwait', '📅 ' + (nWait === 1 ? 'אירוע אחד מחכה' : nWait + ' אירועים מחכים') + ' לבנייה מחדש כדי להופיע בלוח: ' +

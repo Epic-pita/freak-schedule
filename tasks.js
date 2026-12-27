@@ -891,7 +891,7 @@ function tskCardHtml(d, list, c, n) {
   if (list === TSK_LIST.OPEN && c.id === 'OPN-07') {
     var forOpen = tskList(d.tasks && d.tasks.opening);
     h += forOpen.length ? '<div class="tsk-inline">' + forOpen.map(function (t) { return tskTaskHtml(t); }).join('') + '</div>'
-                        : '<div class="tsk-card-s">אין משימות למי שפותח היום</div>';
+                        : '<div class="tsk-card-s">אין עוד משימות לפתיחה היום</div>';
   }
   if (list === TSK_LIST.OPEN && c.id === 'OPN-09') {
     var ls = d.lastSummary;

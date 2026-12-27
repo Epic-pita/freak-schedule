@@ -670,6 +670,7 @@
     /* APP-59: the button of a fault, in the top bar of every screen */
     .top-report { flex: none; width: 64px; min-height: 44px; padding: 2px 4px; margin-inline-end: 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--card-inner); color: #b6c2d4;
       font: inherit; font-size: 13px; font-weight: 700; line-height: 1.2; cursor: pointer; }
+    .top-home { flex: none; display: inline-flex; align-items: center; min-height: 44px; color: var(--info); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
     #userHeaderPill { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .tsk-use-done { font-size: 13px; color: #86efac; line-height: 1.6; word-break: break-word; }
     .tsk-card.notdone { border-color: #b45309; }
@@ -880,6 +881,10 @@
     .swap-taken { border-color: #6366f1; }
     .fold-reload.btn { display: flex; width: fit-content; margin: 0 0 8px; margin-inline-start: auto; padding: 0; min-height: 44px; background: none; border: 0; color: var(--info); font-size: 14px; font-weight: 400; }
     @media (max-width: 879.9px) {
+      .top-home { width: 54px; white-space: normal; line-height: 1.25; text-align: center; justify-content: center; }
+      header.has-home { gap: 7px; padding-inline: 12px; }
+      header.has-home .brand-title { font-size: 14px; letter-spacing: 0; }
+      header.has-home .user-pill { flex: 0 0 auto; max-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 9px; }
       .modal-overlay { align-items: flex-end; padding: 0; }
       .modal-box { max-width: none; border-radius: 16px 16px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
       .btn-sm { min-height: 44px; }
@@ -940,6 +945,7 @@
 
   <header>
     <div class="brand-title">FREAK TLV</div>
+    <a id="appHomeLink" class="top-home" href="/freak-app/" style="display:none">ל&#8209;FREAK צוות</a>
     <div id="userHeaderPill" class="user-pill"></div>
     <button id="btnReport" class="top-report" type="button" onclick="tskReportOpen()" style="display:none">דיווח תקלה</button>
   </header>

@@ -186,6 +186,18 @@
     }
     function tag(g) { return g.status !== 'פעילה' ? ' <em class="gm-tag">' + esc(g.status) + '</em>' : ''; }
     function stTag(p) { return p.st !== 'פעיל' ? ' <em class="gm-tag">' + esc(p.st === 'מוקפא' ? 'בהקפאה' : p.st) + '</em>' : ''; }
+    /** End hour of a group's time range ("17:00-19:00" -> "19:00"), or '' when none is written. */
+    function endHour(h) {
+      var m = /[-–—]\s*(\d{1,2}):(\d{2})/.exec(str(h));
+      return m && +m[1] <= 24 && +m[2] < 60 ? ('0' + m[1]).slice(-2) + ':' + m[2] : '';
+    }
+    /** Current HH:mm (the server's clock when present, else this device's). */
+    function nowHm() {
+      var m = /^(\d{1,2}):(\d{2})/.exec(str(M.d && M.d.at));
+      if (m) return ('0' + m[1]).slice(-2) + ':' + m[2];
+      var n = new Date();
+      return ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2);
+    }
     /** One session of a group on a date: {k: ok | bad | now | next | off, t}. */
     function session(g, iso) {
       var w = g.dates.indexOf(iso), s = w >= 0 ? g.st[w] : '';
@@ -194,7 +206,10 @@
       if (s === 'התקיים') return { k: 'ok', t: 'דווח' };
       if (s) return { k: 'off', t: s === 'חופשה' ? s : 'בוטל' };
       if (g.miss.some(function (m) { return m.w === w + 1; })) return { k: 'bad', t: 'חסר דיווח' };
-      if (iso === M.d.today) return { k: 'now', t: 'עוד לא דווח' };
+      if (iso === M.d.today) {
+        var end = endHour(g.hour);
+        return end && nowHm() < end ? { k: 'next', t: 'היום, עוד לא היה' } : { k: 'now', t: 'עוד לא דווח' };
+      }
       return iso > M.d.today ? { k: 'next', t: 'עוד לא היה' } : { k: 'off', t: 'אין מפגש' };
     }
     function chip(s) { return '<span class="gm-s ' + s.k + '">' + ({ ok: '✓ ', bad: '! ' }[s.k] || '') + esc(s.t) + '</span>'; }
