@@ -715,7 +715,7 @@ function doLogout(sure) {
   fixedLoaded = false;   // הבא על אותו טלפון לא שומר לפני ששלו נטען
   if (fOut) fOut.value = '';
   setFixedStatusText('');
-  availDraft = null; sentWeeklyMarks = {}; fixedWeeklyMarks = {}; sentMeta = null; constraintsSeq++;
+  availDraft = null; sentWeeklyMarks = {}; fixedWeeklyMarks = {}; savedAt = null; constraintsSeq++;
   availStatusRender();
 
   appHomeSync(false);
@@ -7057,7 +7057,7 @@ function renderConstraintsMatrix(keep) {
     weeklyTouched = {};
     sentWeeklyMarks = {};
     fixedWeeklyMarks = {};
-    sentMeta = null;
+    savedAt = null;
     availDraft = null;
     var btnSub = document.getElementById('btnSubmitConstraints');
     if (btnSub) { btnSub.disabled = false; btnSub.textContent = 'לשלוח אילוצים'; }
@@ -7065,7 +7065,7 @@ function renderConstraintsMatrix(keep) {
   renderMatrixInto('constraintsMatrixContainer', matrixData, matrixPills, cycleShiftStatus, keep);
   if (!keep) {
     availHookInputs();
-    sentShow(true);
+    showSavedAvailability(SafeStorage.get(SENT_KEY + (clockOwner() || identityKey())));
     availDraftRestore();
     availStatusRender();
   }
@@ -7222,9 +7222,8 @@ var SENT_KEY = 'freak_sent_';
 var AVAIL_DRAFT_KEY = 'freak_avail_draft';
 var fixedWeeklyMarks = {};
 var sentWeeklyMarks = {};
-var sentMeta = null;
+var savedAt = null;
 var availDraft = null;
-var availDraftRev = 0;
 var constraintsSeq = 0;
 
 function availDraftStoreGet() {
@@ -7251,9 +7250,9 @@ function availDraftClean(raw, owner, week) {
     if (typeof k === 'string' && typeof src[k] === 'string') marks[k] = src[k];
   });
   var notes = typeof raw.notes === 'string' ? raw.notes : '';
-  var notesEdited = raw.notesEdited === true || notes !== '';
+  var notesEdited = raw.notesEdited === true || (raw.notesEdited == null && notes !== '');
   var target = (typeof raw.target === 'string' || typeof raw.target === 'number') ? String(raw.target) : '';
-  var targetEdited = raw.targetEdited === true || target !== '';
+  var targetEdited = raw.targetEdited === true || (raw.targetEdited == null && target !== '');
   var d = { owner: owner, week: week, marks: marks, notes: notes, notesEdited: notesEdited, target: target, targetEdited: targetEdited };
   return availDraftHasContent(d) ? d : null;
 }
@@ -7264,30 +7263,12 @@ function availDraftEnsure() {
   return availDraft;
 }
 function availDraftSave() {
-  availDraftRev++;
   if (!availDraft || !availDraftHasContent(availDraft)) {
     availDraft = null;
     availDraftStoreRemove();
     return;
   }
-  availDraftStoreSet({
-    owner: availDraft.owner,
-    week: availDraft.week,
-    marks: availDraft.marks,
-    notes: availDraft.notes,
-    notesEdited: !!availDraft.notesEdited,
-    target: availDraft.target,
-    targetEdited: !!availDraft.targetEdited
-  });
-}
-function availDraftClear() {
-  availDraft = null;
-  availDraftRev++;
-  availDraftStoreRemove();
-}
-function availDraftClearIf(owner, week) {
-  var raw = availDraftStoreGet();
-  if (raw && raw.owner === owner && raw.week === week) availDraftStoreRemove();
+  availDraftStoreSet(availDraft);
 }
 function availDraftTouchMark(day, key, idx) {
   var k = day + '|' + key;
@@ -7369,195 +7350,112 @@ function availDraftLineEl() {
   }
   return el;
 }
-function sentWhenText(meta) {
-  if (!meta) return '';
-  if (meta.atText) {
-    var m = /^(\d{2}\/\d{2})\s+(\d{2}:\d{2})$/.exec(String(meta.atText).trim());
-    return m ? m[1] + ' בשעה ' + m[2] : String(meta.atText).trim();
-  }
-  return meta.atMs ? clockSentWhen(meta.atMs) : '';
-}
 function availStatusRender() {
-  var el = document.getElementById('sentLine');
-  var hasSent = !!(sentMeta && sentMeta.has && sentMeta.week === AppState.nextSundayStr);
-  if (el) {
-    if (hasSent) {
-      var when = sentWhenText(sentMeta);
-      el.style.display = '';
-      el.textContent = (when ? '✓ נשלח ב-' + when : '✓ נשלח לשבוע הזה') + '. אפשר לשנות ולשלוח שוב עד שהשבוע נבנה.';
-    } else {
-      el.style.display = 'none';
-      el.textContent = '';
-    }
-  }
-  var dl = availDraftLineEl();
-  var hasDraft = availDraftHasContent(availDraft);
+  var dl = availDraftLineEl(), pending = availDraftHasContent(availDraft);
   if (dl) {
-    dl.style.display = hasDraft ? '' : 'none';
-    dl.textContent = hasDraft ? 'יש סימונים שלא נשלחו' : '';
+    dl.style.display = pending ? '' : 'none';
+    dl.textContent = pending ? 'יש סימונים שלא נשלחו' : '';
+  }
+  var el = document.getElementById('sentLine');
+  if (el) {
+    var when = savedAt && savedAt.replace(/^(\d{2}\/\d{2})\s+/, '$1 בשעה ');
+    el.style.display = savedAt === null ? 'none' : '';
+    el.textContent = savedAt === null ? '' : (when ? '✓ נשלח בתאריך ' + when : '✓ נשלח לשבוע הזה');
   }
 }
-function sentShow(fill) {
-  var owner = clockOwner();
-  var s = (owner && SafeStorage.get(SENT_KEY + owner)) || SafeStorage.get(SENT_KEY + identityKey());
-  var on = !!s && s.week === AppState.nextSundayStr && Array.isArray(s.marks);
-  if (on && fill) {
-    sentMeta = { week: s.week, atMs: s.at, atText: '', has: true };
-    s.marks.forEach(function (m) {
-      var idx = statusIndexOf(m[2]);
-      if (idx === -1 || !matrixData[m[0]] || !(m[1] in matrixData[m[0]])) return;
-      var k = m[0] + '|' + m[1];
-      sentWeeklyMarks[k] = idx;
-      if (weeklyTouched[k]) return;
-      matrixData[m[0]][m[1]] = idx;
-      setPillState(matrixPills[m[0]] && matrixPills[m[0]][m[1]], idx);
+
+// Reads and saves display the same server snapshot. Draft edits always sit above it.
+function showSavedAvailability(saved, press) {
+  if (!saved || saved.week !== AppState.nextSundayStr || !Array.isArray(saved.entries)) return;
+  sentWeeklyMarks = {};
+  saved.entries.forEach(function (e) {
+    var key = templateKeyForLabel(e.shiftName), idx = statusIndexOf(e.status);
+    if (key && idx >= 0) sentWeeklyMarks[e.day + '|' + key] = idx;
+  });
+  // A skipped, unidentifiable fixed mark is not part of the confirmed week.
+  if (press) press.fixed.forEach(function (e) {
+    var k = e.day + '|' + templateKeyForLabel(e.shiftName);
+    if (!(k in sentWeeklyMarks) && fixedWeeklyMarks[k] === statusIndexOf(e.status)) delete fixedWeeklyMarks[k];
+  });
+  var d = availDraft;
+  if (press && d) {
+    press.shifts.forEach(function (e) {
+      var k = e.day + '|' + templateKeyForLabel(e.shiftName);
+      if (d.marks[k] === e.status && sentWeeklyMarks[k] === statusIndexOf(e.status)) {
+        delete d.marks[k];
+        delete weeklyTouched[k];
+      }
     });
-    var t = document.getElementById('targetShiftsInput'), c = document.getElementById('constraintComments');
-    if (t && s.target && (!availDraft || !availDraft.targetEdited)) t.value = s.target;
-    if (c && !c.value && (!availDraft || !availDraft.notesEdited)) c.value = s.notes || '';
+    if (press.target !== undefined && press.target === saved.targetShifts && Number(d.target) === press.target) {
+      d.targetEdited = false;
+      d.target = '';
+    }
+    if (press.note !== undefined && d.notes === press.note && saved.notes === press.note.trim()) {
+      d.notesEdited = false;
+      d.notes = '';
+    }
+    availDraftSave();
   }
+  DAYS.forEach(function (day) {
+    shiftsForDay(day).forEach(function (tpl) {
+      var k = day + '|' + tpl.key;
+      if (weeklyTouched[k]) return;
+      var idx = k in sentWeeklyMarks ? sentWeeklyMarks[k] : k in fixedWeeklyMarks ? fixedWeeklyMarks[k] : UNSET;
+      matrixData[day][tpl.key] = idx;
+      setPillState(matrixPills[day][tpl.key], idx);
+    });
+  });
+  if (!d || !d.targetEdited) document.getElementById('targetShiftsInput').value = String(saved.targetShifts == null ? 3 : saved.targetShifts);
+  if (!d || !d.notesEdited) document.getElementById('constraintComments').value = saved.notes || '';
+  savedAt = saved.entries.length || saved.submittedAt ? saved.submittedAt || '' : null;
+  SafeStorage.set(SENT_KEY + (clockOwner() || identityKey()), saved);
   availStatusRender();
 }
+
 function loadMyConstraints() {
   var gen = loginGen, seq = ++constraintsSeq;
   api('getMyConstraints').then(function (res) {
-    if (gen !== loginGen || seq !== constraintsSeq) return;
-    // older server or network error: keep whatever local sent / fixed / draft already show, no error toast
-    if (!res || !res.success) return;
-    if (res.week && AppState.nextSundayStr && res.week !== AppState.nextSundayStr) return;
-    var prevSent = sentWeeklyMarks;
-    var nextSent = {};
-    (res.entries || []).forEach(function (e) {
-      var key = templateKeyForLabel(e.shiftName), idx = statusIndexOf(e.status);
-      if (!matrixData[e.day] || !(key in matrixData[e.day]) || idx < 0) return;
-      nextSent[e.day + '|' + key] = idx;
-    });
-    sentWeeklyMarks = nextSent;
-    // slots that were only in local SENT_KEY and are not on the server fall back to fixed or UNSET (unless touched / in draft)
-    Object.keys(prevSent).forEach(function (k) {
-      if (Object.prototype.hasOwnProperty.call(nextSent, k) || weeklyTouched[k]) return;
-      var p = k.split('|');
-      if (p.length !== 2 || !matrixData[p[0]] || !(p[1] in matrixData[p[0]])) return;
-      var fb = Object.prototype.hasOwnProperty.call(fixedWeeklyMarks, k) ? fixedWeeklyMarks[k] : UNSET;
-      matrixData[p[0]][p[1]] = fb;
-      setPillState(matrixPills[p[0]] && matrixPills[p[0]][p[1]], fb);
-    });
-    // apply sent layer over fixed (never over draft / touched)
-    Object.keys(nextSent).forEach(function (k) {
-      if (weeklyTouched[k]) return;
-      var p = k.split('|');
-      matrixData[p[0]][p[1]] = nextSent[k];
-      setPillState(matrixPills[p[0]] && matrixPills[p[0]][p[1]], nextSent[k]);
-    });
-    var hasRows = (res.entries && res.entries.length > 0) || !!res.submittedAt;
-    if (hasRows) {
-      sentMeta = { week: AppState.nextSundayStr, atText: res.submittedAt || '', atMs: 0, has: true };
-      var t = document.getElementById('targetShiftsInput'), c = document.getElementById('constraintComments');
-      if (t && res.targetShifts != null && (!availDraft || !availDraft.targetEdited)) t.value = String(res.targetShifts);
-      if (c && (!availDraft || !availDraft.notesEdited)) c.value = res.notes || '';
-    } else {
-      sentMeta = null;
-    }
-    availStatusRender();
+    if (gen === loginGen && seq === constraintsSeq && res && res.success) showSavedAvailability(res);
   });
 }
-function clockSentWhen(ms) { var d = new Date(ms), p = function (n) { return ('0' + n).slice(-2); }; return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' בשעה ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
 function doSubmitConstraintsV2() {
-  var targetShifts = document.getElementById('targetShiftsInput').value;
-  var comments = document.getElementById('constraintComments').value;
-
-  // רק משמרות שהעובד נגע בהן נשלחות. משמרת שלא נבחרה = לא הוגשה,
-  // וזה שונה מ"רוצה ויכול".
-  // the target or the note was changed: the whole form goes, as it stands on the screen. Else only what changed, and the target and the note stay as they were sent last
-  var edited = !!availDraft && !!(availDraft.targetEdited || availDraft.notesEdited);
-  var entries = [];
-  var untouched = 0;
-  DAYS.forEach(function(day) {
-    shiftsForDay(day).forEach(function(tpl) {
-      var stateIdx = matrixData[day][tpl.key];
-      if (stateIdx === UNSET) { untouched++; return; }
-      // what this phone already knows was sent is not sent again: another phone of the same person may have changed it since. A mark that came from the
-      // fixed availability and was not touched goes as `fill`: the server writes it only where nothing was sent for the week
-      var k = day + '|' + tpl.key, touched = !!availDraft && Object.prototype.hasOwnProperty.call(availDraft.marks, k);
-      var known = sentWeeklyMarks[k] === stateIdx;
-      if (!touched && known && !edited) return;
-      var entry = { day: day, templateKey: tpl.key, shiftName: tpl.label, status: STATUS_STATES[stateIdx].key };
-      if (!touched && !known) entry.fill = true;
-      entries.push(entry);
+  var d = availDraft, gen = loginGen, btn = document.getElementById('btnSubmitConstraints');
+  if (btn.disabled) return;
+  var press = { weekStartDate: AppState.nextSundayStr, shifts: [], fixed: [] };
+  if (d && d.targetEdited) press.target = Number(d.target);
+  if (d && d.notesEdited) press.note = d.notes;
+  DAYS.forEach(function (day) {
+    shiftsForDay(day).forEach(function (tpl) {
+      var k = day + '|' + tpl.key;
+      if (d && d.marks[k]) {
+        press.shifts.push({ day: day, shiftName: tpl.label, status: d.marks[k] });
+      } else if (!weeklyTouched[k] && !(k in sentWeeklyMarks) && k in fixedWeeklyMarks) {
+        press.fixed.push({ day: day, shiftName: tpl.label, status: STATUS_STATES[fixedWeeklyMarks[k]].key });
+      }
     });
   });
-
-  var partialConstraints = INITIAL_DATA.partialConstraints === true;
-  if (entries.length === 0) {
-    showToast(sentMeta ? 'אין סימונים חדשים לשלוח.' : 'צריך לסמן משמרת.', 'error');
+  if (!press.shifts.length && !press.fixed.length && press.note === undefined && press.target === undefined) {
+    showToast('אין שינויים לשלוח.', 'error');
     return;
   }
-
-  var btn = document.getElementById('btnSubmitConstraints');
   btn.disabled = true;
   btn.textContent = 'שולחים…';
-
-  var gen = loginGen, sentOwner = clockOwner(), sentWeek = AppState.nextSundayStr, sentRev = availDraftRev;
-  var payload = {
-    empCode: AppState.currentUserId,
-    weekStartDate: sentWeek,
-    entries: entries
-  };
-  // Older servers require the full target and notes on every submission.
-  if (partialConstraints) payload.partial = true;
-  if (!partialConstraints || edited || !sentMeta) { payload.targetShifts = Number(targetShifts); payload.generalNotes = comments; }
-
-  api('constraints', { payload: payload }, { post: true })
-    .then(function(res) {
-      if (gen !== loginGen) {
-        if (res && res.success) availDraftClearIf(sentOwner, sentWeek);
-        return;
-      }
-      // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
-      if (res && res.success === false && res.transport) {
-        btn.disabled = false;
-        btn.textContent = 'לשלוח אילוצים';
-        showToast('כשל תקשורת מול הגיליון. ' + res.error, 'error');
-        return;
-      }
-      btn.disabled = false;
-      btn.textContent = 'לשלוח אילוצים';
-      if (res && res.success) {
-        constraintsSeq++;
-        entries.forEach(function (e) {
-          var idx = statusIndexOf(e.status);
-          if (idx >= 0) {
-            var k = e.day + '|' + e.templateKey;
-            sentWeeklyMarks[k] = idx;
-            if (availDraft && availDraft.marks[k] === e.status) {
-              delete availDraft.marks[k];
-              delete weeklyTouched[k];
-            }
-          }
-        });
-        var merged = [];
-        Object.keys(sentWeeklyMarks).forEach(function (k) {
-          var p = k.split('|'), idx = sentWeeklyMarks[k];
-          if (p.length === 2 && STATUS_STATES[idx]) merged.push([p[0], p[1], STATUS_STATES[idx].key]);
-        });
-        var nowMs = Date.now();
-        sentMeta = { week: sentWeek, atMs: nowMs, atText: '', has: true };
-        SafeStorage.set(SENT_KEY + (sentOwner || identityKey()), { week: sentWeek, at: nowMs, target: String(targetShifts), notes: comments, marks: merged });
-        if (availDraftRev === sentRev) availDraftClear();
-        else if (availDraft) {
-          if (availDraft.target === String(targetShifts)) availDraft.targetEdited = false;
-          if (availDraft.notes === comments) availDraft.notesEdited = false;
-          availDraftSave();
-        }
-        availStatusRender();
-        if (payload.partial) loadMyConstraints();
-        showToast(res.count ? 'נקלטו ' + res.count + ' משמרות' +
-          (untouched ? ' (' + untouched + ' לא סומנו)' : '') + ' ✓' : 'השינויים נשמרו ✓', 'success');
-      } else {
-        showToast('שגיאה בשמירה: ' + (res ? res.error : ''), 'error');
-      }
-    });
+  api('constraints', { payload: press }, { post: true }).then(function (res) {
+    if (gen !== loginGen || press.weekStartDate !== AppState.nextSundayStr) return;
+    btn.disabled = false;
+    btn.textContent = 'לשלוח אילוצים';
+    var saved = res && res.success && res.saved;
+    if (!saved || saved.week !== press.weekStartDate || !Array.isArray(saved.entries)) {
+      var why = res && res.error;
+      if (!why || /לא סומנה אף משמרת/.test(why)) why = 'לנסות שוב אחרי העדכון.';
+      showToast(/לא נשמר/.test(why) ? why : 'לא נשמר. ' + why, 'error');
+      return;
+    }
+    constraintsSeq++;
+    showSavedAvailability(saved, press);
+    showToast(res.warning || (res.count ? 'נקלטו ' + res.count + ' משמרות' : 'השינויים נשמרו'), res.warning ? 'error' : 'success');
+  });
 }
 
 /* הכישורים שלי */
@@ -7812,6 +7710,11 @@ function triggerTakeSwapConfirm(swapId, sw) {
             return;
           }
           if (res && res.success) {
+            if (res.approved) {
+              showToast('ההחלפה אושרה. המשמרת שלך.', 'success');
+              loadMyShifts();
+              return;
+            }
             showToast('המשמרת שמורה לך ומחכה לאישור של מנהל.', 'success');
             if (sw) swapTaken = swapTaken.concat([{ day: sw.shiftDate, what: sw.shiftType }]);   // the server's list holds only what is still open
             loadOpenSwaps();
