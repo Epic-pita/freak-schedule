@@ -5397,7 +5397,11 @@ function clockFlush(manual) {
         .concat([{ tapId: it.tapId, action: it.action, deviceAt: it.deviceAt, label: it.label, error: why }]);
     });
     if (r.success) {
-      if (it.action === 'clockIn' && r.pairId) it.pairId = String(r.pairId);   // the pair it opened: "⏹ יציאה" names it until clockMe comes back
+      if (it.action === 'clockIn' && r.pairId) {
+        it.pairId = String(r.pairId);   // the pair it opened: "⏹ יציאה" names it until clockMe comes back
+        var next = clockQ[0];           // A4 (27/12/2026): and the exit pressed right behind it, before this answer came, is of this pair: it names it too, however late it goes out
+        if (next && next.action === 'clockOut' && !next.params.pairId) { next.params.pairId = it.pairId; clockQSave(); }
+      }
       clockLanded.push({ item: it, seq: clockSeq });
       clockMsg = r.message ? { ok: true, text: String(r.message) } : null;
     } else {
@@ -5633,7 +5637,7 @@ function clockQueueEl(card) {
   } else if (why === 'net') {
     var t0 = clockMs(h.deviceAt), late = !isNaN(t0) && clockServerMs() - t0 > CLOCK_LATE_MIN * 60000;
     card.appendChild(mgrEl('div', 'mgr-note clock-queue', '⏳ ממתין לרשת — ' + (n === 1 ? 'הלחיצה תישלח' : n + ' לחיצות יישלחו') + ' כשהרשת תחזור.' +
-      (late ? ' עברו יותר מ-10 דקות מהלחיצה, אז תירשם שעת השליחה — אחר כך לבקש תיקון ב"🧾 השעות שלי".' : '')));
+      (late ? ' עברו יותר מ-10 דקות מהלחיצה, אז ' + (n === 1 ? 'השעה שלחצת תישלח' : 'השעות שלחצת יישלחו') + ' לאישור מנהל. אין צורך לבקש תיקון.' : '')));
   } else if (why === 'retry') {   // the server said "try again" (B5): the network is fine, and it goes again by itself — its words once (R4)
     var words = clockRetryWords(h.msg);
     if (clockQNoStore) words = words.replace(/\s*הלחיצה נשמרת במכשיר ותישלח לבד$/, '');   // OQ-4: never "kept on the phone" when it is not
