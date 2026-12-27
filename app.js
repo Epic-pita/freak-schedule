@@ -1575,7 +1575,7 @@ function mgrAskBuildConfirm(pl, plan, sum) {
     var st = res.submitStatus, miss = st && !st.error && !st.complete && st.missing ? st.missing.length : 0;
     desc = 'לבנות את שבוע ' + T + '? הוא נבנה כטיוטה — הצוות לא רואה אותו עד שתפרסם' +
       (pl.stale ? ' (בינתיים הצוות רואה "בבנייה")' : (B ? ', וממשיך לראות את שבוע ' + B : '')) + '. ' +
-      'עד הפרסום בקשות ההחלפה של הצוות נעצרות (החלפות — ביד)' + (pl.target === pl.next ? ', וגם מיילי ההגשות לשבוע הזה' : '') + '.' +
+      (pl.stale || !B ? 'עד הפרסום אי אפשר לבקש החלפה.' : 'בקשות החלפה בשבוע הרץ ממשיכות כרגיל.') + (pl.target === pl.next ? ' מיילי ההגשות לשבוע הזה נעצרים.' : '') +
       (pl.target === pl.next && miss ? ' עוד לא הגישו: ' + miss + '.' : '') + ' לוקח עד כמה דקות.';
   }
   if (plan && sum) desc += '\n\nנשלח יחד עם הבנייה: ' + sum + '.';
