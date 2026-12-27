@@ -292,7 +292,12 @@
       S.stale = true; S.newDate = r.late ? '' : r.dates[r.week - 1] || ''; r.week = had.week;
       return;
     }
-    if (!r.late) Object.keys(S.d.grid).forEach(function (k) { if (+k.split('|')[1] === r.week) { S.d.t[k.split('|')[0]] = S.d.grid[k]; delete S.d.grid[k]; } });
+    if (!table()) {
+      Object.keys(S.d.grid).forEach(function (k) { if (+k.split('|')[1] === r.week) { S.d.t[k.split('|')[0]] = S.d.grid[k]; delete S.d.grid[k]; } });
+      if (!S.d.status && has(S.d.gst, r.week)) S.d.status = S.d.gst[r.week];
+      if (!S.d.makeup && S.d.gmk[r.week]) S.d.makeup = S.d.gmk[r.week];
+      clearGridWeek(S.d, r.week);
+    }
     if (first && dirty()) say(false, 'הסימונים מהפעם הקודמת כאן. הם עוד לא נשמרו.', true);
     if (some(S.d.grid) || some(S.d.gst) || some(S.d.gmk)) S.grid = true;
   }
@@ -312,6 +317,11 @@
   }
   function back() { if (root.history.state && root.history.state.freakGuides) root.history.back(); else closeGroup(); }
 
+  function clearGridWeek(d, w) {
+    delete d.gst[w];
+    delete d.gmk[w];
+    delete d.auto[w];
+  }
   function saveSession() {
     if (far() && !S.stale) { refresh(); return; }
     var g = S.g, w = g.week, d = S.d;
@@ -329,6 +339,7 @@
     if (off && d.makeup) body.makeup = d.makeup;
     enqueue(body, label(w));
     overlay(body);
+    clearGridWeek(d, w);
     d.t = {}; d.notes = {}; d.status = ''; d.hours = 0; d.by = ''; d.held = ''; d.makeup = ''; S.notes = {};
     saved();
   }
@@ -574,14 +585,16 @@
   function card(g) {
     var b = S.boot, needTag = g.needSub ? ' <i class="gd-tag bad">מחפשים מחליף' + (g.needSubDay ? ' · ' + esc(g.needSubDay) : '') + '</i>' : '';
     var inner = '<b>' + esc(g.name) + (g.cover ? ' <i class="gd-tag">החלפה</i>' : '') + needTag + '</b><span>' + esc(sub(g) + (!g.mine && g.dm ? ' · ' + g.dm : '')) + '</span>';
-    return g.mine || g.cover || b.me.all ? '<button type="button" class="gd-grp" data-a="group" data-id="' + esc(g.gid) + '">' + inner + '</button>'
-      : '<div class="gd-grp gd-other"><div>' + inner + '</div>' + (S.coverPick && S.coverPick.gid === g.gid ? '<div class="gd-row">' + S.coverPick.days.map(function (x) { return '<button type="button" class="gd-b2 gd-yes" data-a="coverDay" data-id="' + esc(g.gid + '|' + x.date) + '"' + off() + '>המפגש של ' + esc(x.say) + '</button>'; }).join('') + '</div>' : two('cover', g.gid, 'להחליף', 'לאשר החלפה', 'gd-b2 gd-yes')) + '</div>';
+    var open = '<button type="button" class="gd-grp" data-a="group" data-id="' + esc(g.gid) + '">' + inner + '</button>';
+    if (g.mine || g.cover || !b.me.guide) return open;
+    if (b.me.all && !MGR) inner = open;
+    return '<div class="gd-grp gd-other"><div>' + inner + '</div>' + (S.coverPick && S.coverPick.gid === g.gid ? '<div class="gd-row">' + S.coverPick.days.map(function (x) { return '<button type="button" class="gd-b2 gd-yes" data-a="coverDay" data-id="' + esc(g.gid + '|' + x.date) + '"' + off() + '>המפגש של ' + esc(x.say) + '</button>'; }).join('') + '</div>' : two('cover', g.gid, 'להחליף', 'לאשר החלפה', 'gd-b2 gd-yes')) + '</div>';
   }
   function cards(title, list) { return sec(title, list.map(card).join('')); }
   function groupsHtml() {
     var b = S.boot, own = b.groups.filter(function (g) { return g.mine || g.cover; }), rest = b.groups.filter(function (g) { return !g.mine && !g.cover; }), h = '', main, notes = '';
     var today = own.filter(function (g) { return g.day === b.day; }), other = own.filter(function (g) { return g.day !== b.day; });
-    var need = !b.me.all ? rest.filter(function (g) { return g.needSub; }) : [], foldRest = need.length ? rest.filter(function (g) { return !g.needSub; }) : rest;
+    var need = b.me.guide ? rest.filter(function (g) { return g.needSub; }) : [], foldRest = need.length ? rest.filter(function (g) { return !g.needSub; }) : rest;
     var duty = S.alerts.filter(function (a) { return a.report; });
     if (duty.length) notes += '<div class="gd-card gd-duty" role="alert"><b class="gd-h">⏰ ' + (duty.length === 1 ? 'חסר דיווח של מפגש אחד' : 'חסרים דיווחים של ' + duty.length + ' מפגשים') + '</b><p>בלי דיווח לא נרשמות שעות. ההתראה יורדת אחרי שמדווחים.</p>' +
       duty.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.report.group) + '</b> ' + esc(a.report.date) + (a.report.due ? '<br><span class="gd-dim">ההשלמה נקבעה ל-' + esc(a.report.due) + '</span>' : '') + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.report.gid + '.' + a.report.week) + '">לדווח</button></div>'; }).join('') + '</div>';
@@ -590,7 +603,7 @@
       open.map(function (a) { return '<div class="gd-dr"><span><b>' + esc(a.makeup.group) + '</b> ' + esc(a.makeup.date) + '</span><button type="button" class="gd-b2" data-a="report" data-id="' + esc(a.makeup.gid + '.' + a.makeup.week) + '">לכתוב תאריך</button></div>'; }).join('') + '</div>';
     main = cards('היום', today) + cards(today.length ? 'שאר הקבוצות שלי' : 'הקבוצות שלי', other) + (need.length ? cards('מחפשים מחליף', need) : '');
     if (b.me.guide && !own.length) main += '<div class="gd-card"><p>אין קבוצות רשומות על שמך.</p></div>';
-    if (b.me.all && !MGR) main += cards(own.length ? 'כל שאר הקבוצות' : 'כל הקבוצות', rest);
+    if (b.me.all && !MGR) main += cards(own.length ? 'כל שאר הקבוצות' : 'כל הקבוצות', foldRest);
     S.alerts.forEach(function (a) {
       if (!a.report && !a.makeup) notes += '<div class="gd-card gd-note"><b>' + esc(a.icon) + ' ' + esc(a.title) + '</b><p>' + esc(a.sub).replace(/\d{1,2}:\d{2}\s?[-–]\s?\d{1,2}:\d{2}/g, '<span class="hrs">$&</span>') + '</p><button type="button" class="gd-b2" data-a="ack" data-id="' + esc(a.key) + '"' + off() + '>ראיתי</button></div>';
     });
@@ -600,7 +613,7 @@
       (b.missing.indexOf('מייל') >= 0 ? '<label>מייל<input type="email" data-f="cMail" autocomplete="email" dir="ltr"></label>' : '') +
       '<button type="button" class="gd-b2" data-a="contact"' + off() + '>לשמור</button></div>';
     h += '<div class="gd-cols gd-day">' + (notes ? '<section class="gd-side"><h4>עדכונים</h4>' + notes + '</section>' : '') + '<div class="gd-main">' + main + '</div></div>';
-    if (!b.me.all && foldRest.length) h += '<button type="button" class="gd-fold" data-a="all" aria-expanded="' + S.all + '">החלפה של מנחה אחר</button>' +
+    if (b.me.guide && (!b.me.all || MGR) && foldRest.length) h += '<button type="button" class="gd-fold" data-a="all" aria-expanded="' + S.all + '">החלפה של מנחה אחר</button>' +
       (S.all ? '<p class="gd-dim">ההחלפה נרשמת על שמך ופתוחה עד שמדווחים על המפגש.</p><div class="gd-list">' + foldRest.map(card).join('') + '</div>' : '');
     return h;
   }
