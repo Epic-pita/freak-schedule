@@ -802,7 +802,7 @@ function tskTaskHtml(t, opt) {
     }).join('') + '</ul>';
   }
   var pendingSteps = t.stepTicks ? tskStepPending(t.id) : {};
-  if (!closed && Array.isArray(t.steps) && t.steps.length) h += tskStepsHtml(t, pendingSteps, !!pend);
+  if (!closed && Array.isArray(t.steps) && t.steps.length && !(t.canNotFound && tskNf === t.id)) h += tskStepsHtml(t, pendingSteps, !!pend);
   if (!closed) h += tskWhoHtml(t);   // A10: who ordered
   var pics = Array.isArray(t.need) && (t.need.length || t.ask) && typeof tspFormHtml === 'function';   // APP-53: a task that asks for pictures (taskpics.js)
   if (pics && !closed && (opt.noPics || !(t.canDone && t.mine))) h += tspNeedHtml(t);
