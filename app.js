@@ -976,16 +976,17 @@ function renderMyShifts(res) {
 }
 
 /* הלוח השבועי המלא — מסודר לפי ימים, לא כטבלה בת 7 עמודות */
+var weekBoardSeq = 0;
 function loadWeekBoard() {
   var container = document.getElementById('weekBoardContainer');
   container.innerHTML = '<div class="loader">טוען לוח...</div>';
-  var gen = loginGen;
+  var gen = loginGen, seq = ++weekBoardSeq;
 
   // 15/10: a manager may ask for what the team sees while the next week is a draft (the server decides who is a manager)
   api('weekBoard', weekTeamView ? { view: 'staff' } : {})
     .then(function(res) {
       // תשובה מאוחרת אחרי יציאה / כניסה של אחר (טלפון משותף) — לא מציירים את הלוח של הקודם ולא שומרים אותו (ביקורת p4)
-      if (gen !== loginGen) return;
+      if (gen !== loginGen || seq !== weekBoardSeq) return;
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
         lastWeekBoard = null;   // מעבר תצוגה לא מחליף את הודעת השגיאה בלוח ישן
@@ -2510,7 +2511,12 @@ function mgrSyncPending(res) {
   }
   keys.forEach(function (k) {
     var p = mgrPending[k], cell = mgrFindCell(res, p.label, p.day);
-    if (cell && cell.v !== p.expect) { p.expect = cell.v; p.changed = true; p.reason = ''; }
+    if (!cell) {
+      if (mgrProposal && mgrProposal.cells) delete mgrProposal.cells[k];
+      delete mgrPending[k];
+      return;
+    }
+    if (cell.v !== p.expect) { p.expect = cell.v; p.changed = true; p.reason = ''; }
     // B-WS-3 (second review 14/11): the proposal fills EMPTY cells only — a cell that holds a name now (another manager typed one, or
     // the save that just came back wrote it) loses its proposal mark, so it can never be saved beside or after that name unchecked
     if (cell && cell.v !== '' && p.ops.some(function (o) { return o.src === 'proposal'; })) {
@@ -3397,6 +3403,11 @@ function mgrProposeWeek() {
 /** The answer → pending marks. Only an existing, empty, addable cell of an open day with no mark of its own gets one; the rest are skipped (said on the card). */
 function mgrProposalApply(res, r) {
   mgrProposalDrop();   // the untouched marks of an earlier proposal go first; the manager's own marks stay
+  var manualDay = {};
+  Object.keys(mgrPending).forEach(function (k) {
+    var p = mgrPending[k];
+    (p.ops || []).forEach(function (o) { if (o.op === 'add' && o.empId) manualDay[p.day + '|' + o.empId] = true; });
+  });
   var cells = {}, skipped = 0, mine = 0;
   (Array.isArray(r.items) ? r.items : []).forEach(function (it) {
     if (!it || typeof it !== 'object') return;
@@ -3405,7 +3416,7 @@ function mgrProposalApply(res, r) {
     (res.rows || []).forEach(function (x) { if (x.label === label) row = x; });
     (res.days || []).forEach(function (d) { if (d.short === short) day = d; });
     var cell = mgrFindCell(res, label, short);
-    if (mgrPending[key]) { skipped++; mine++; return; }   // the manager already marked this cell: it keeps the manager's mark
+    if (mgrPending[key] || (empId && manualDay[short + '|' + empId])) { skipped++; mine++; return; }   // the manager already marked this cell: it keeps the manager's mark
     if (!row || !day || !cell || !empId || day.closed || !mgrAssignableRow(row) || cell.v !== '' || cell.can !== 'add' || Object.prototype.hasOwnProperty.call(cells, key)) { skipped++; return; }
     var pe = mgrPendEntry(row, day, cell);
     pe.ops.push({ op: 'add', empId: empId, name: String(it.name || (res.people || {})[empId] || empId), time: '', repeat: false, src: 'proposal', why: String(it.why == null ? '' : it.why) });
