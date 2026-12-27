@@ -543,6 +543,8 @@ function performLogin(empId, me) {
   syncSettingsUi();
   // האילוצים הקבועים של העובד הזה — ממלאים מראש את השבועי (10/10)
   loadMyFixed();
+  // הזמינות שכבר נשלחה לשבוע הבא — מהשרת, לכל מכשיר של אותו עובד (N3)
+  loadMyConstraints();
 
   myMonthMount();   // before the first tab is opened: opening it reads the card
 
@@ -713,6 +715,8 @@ function doLogout(sure) {
   fixedLoaded = false;   // הבא על אותו טלפון לא שומר לפני ששלו נטען
   if (fOut) fOut.value = '';
   setFixedStatusText('');
+  availDraft = null; sentWeeklyMarks = {}; fixedWeeklyMarks = {}; sentMeta = null; constraintsSeq++;
+  availStatusRender();
 
   appHomeSync(false);
   document.getElementById('userHeaderPill').style.display = 'none';
@@ -6929,6 +6933,7 @@ function pickStatus(data, day, key, idx, el) {
   if (data === matrixData) weeklyTouched[day + '|' + key] = true;
   data[day][key] = (data[day][key] === idx) ? UNSET : idx;
   setPillState(el, data[day][key]);
+  if (data === matrixData) availDraftTouchMark(day, key, data[day][key]);
 }
 
 /* בניית מטריצת זמינות (4 מצבים) — אותו בלוק לטופס השבועי ולאילוצים הקבועים (10/10).
@@ -7027,7 +7032,24 @@ function renderMatrixInto(containerId, data, pills, cycleFn, keep) {
   });
 }
 
-function renderConstraintsMatrix(keep) { if (!keep) weeklyTouched = {}; renderMatrixInto('constraintsMatrixContainer', matrixData, matrixPills, cycleShiftStatus, keep);  if (!keep) sentShow(true); }
+function renderConstraintsMatrix(keep) {
+  if (!keep) {
+    weeklyTouched = {};
+    sentWeeklyMarks = {};
+    fixedWeeklyMarks = {};
+    sentMeta = null;
+    availDraft = null;
+    var btnSub = document.getElementById('btnSubmitConstraints');
+    if (btnSub) { btnSub.disabled = false; btnSub.textContent = 'לשלוח אילוצים'; }
+  }
+  renderMatrixInto('constraintsMatrixContainer', matrixData, matrixPills, cycleShiftStatus, keep);
+  if (!keep) {
+    availHookInputs();
+    sentShow(true);
+    availDraftRestore();
+    availStatusRender();
+  }
+}
 function renderFixedMatrix(keep) { renderMatrixInto('fixedMatrixContainer', fixedData, fixedPills, cycleFixedStatus, keep); }
 
 function setPillState(pill, idx) {
@@ -7041,7 +7063,12 @@ function setPillState(pill, idx) {
     return;
   }
   var st = STATUS_STATES[idx];
-  if (!st) return;
+  if (!st) {
+    pill.className = 'status-pill';
+    pill.textContent = 'לא נבחר';
+    pill.style.opacity = '0.55';
+    return;
+  }
   pill.className = 'status-pill ' + st.cls;
   pill.textContent = st.text;
   pill.style.opacity = '1';
@@ -7053,6 +7080,7 @@ function cycleShiftStatus(day, tplKey, pillElement) {
   var nextIdx = (curIdx === UNSET) ? 0 : (curIdx + 1) % STATUS_STATES.length;
   matrixData[day][tplKey] = nextIdx;
   setPillState(pillElement, nextIdx);
+  availDraftTouchMark(day, tplKey, nextIdx);
 }
 
 function cycleFixedStatus(day, tplKey, pillElement) {
@@ -7072,15 +7100,20 @@ function statusIndexOf(statusKey) {
   for (var i = 0; i < STATUS_STATES.length; i++) if (STATUS_STATES[i].key === statusKey) return i;
   return -1;
 }
-// הקבוע ממלא רק משבצת שהעובד עוד לא נגע בה השבוע — מה שסומן ידנית נשאר. ורק מה ששמור: סימון קבוע שעוד לא נשמר לא נכנס לשבוע
+// הקבוע ממלא רק משבצת שהעובד עוד לא נגע בה השבוע — מה שסומן ידנית או נשלח כבר נשאר. ורק מה ששמור: סימון קבוע שעוד לא נשמר לא נכנס לשבוע
 function applyFixedToWeekly(saved) {
+  fixedWeeklyMarks = {};
+  Object.keys(saved || {}).forEach(function (k) {
+    if (saved[k] !== UNSET && saved[k] !== undefined) fixedWeeklyMarks[k] = saved[k];
+  });
   DAYS.forEach(function (day) {
     if (!fixedData[day] || !matrixData[day]) return;
     Object.keys(fixedData[day]).forEach(function (key) {
-      var idx = saved[day + '|' + key];
+      var k = day + '|' + key;
+      var idx = saved[k];
       if (idx === undefined) return;
-      // ביקורת 13/10 (R6): משבצת שהעובד ביטל בטבלה היא UNSET — אבל הוא נגע בה, ולכן הקבוע לא ממלא אותה שוב
-      if (idx === UNSET || !(key in matrixData[day]) || weeklyTouched[day + '|' + key]) return;   // 16/12: משבצת שמולאה מהקבוע מתעדכנת כשהקבוע השתנה; רק יד של העובד עוצרת
+      // שכבות: קבוע < נשלח < טיוטה. ביקורת 13/10 (R6): משבצת שהעובד ביטל בטבלה היא UNSET — אבל הוא נגע בה, ולכן הקבוע לא ממלא אותה שוב
+      if (idx === UNSET || !(key in matrixData[day]) || weeklyTouched[k] || Object.prototype.hasOwnProperty.call(sentWeeklyMarks, k)) return;   // 16/12: משבצת שמולאה מהקבוע מתעדכנת כשהקבוע השתנה; רק יד של העובד או הגשה קיימת עוצרות
       matrixData[day][key] = idx;
       setPillState(matrixPills[day] && matrixPills[day][key], idx);
     });
@@ -7164,22 +7197,249 @@ function doSaveFixed() {
     });
 }
 
-/* 24/12 (APP-67): what this person sent for the week that is on the form, kept on this device: a line that says when, and the same marks when the form is opened again. */
+/* 24/12 (APP-67) + N3: layers for next week's availability: fixed < sent (server getMyConstraints, fallback local SENT_KEY) < draft on phone ({owner, week, marks, notes}). */
 var SENT_KEY = 'freak_sent_';
-function sentShow(fill) {
-  var el = document.getElementById('sentLine'), s = SafeStorage.get(SENT_KEY + identityKey());
-  var on = !!s && s.week === AppState.nextSundayStr && Array.isArray(s.marks);
-  if (el) { el.style.display = on ? '' : 'none'; el.textContent = on ? '✓ נשלח ב-' + clockSentWhen(s.at) + '. אפשר לשנות ולשלוח שוב עד שהשבוע נבנה.' : ''; }
-  if (!on || !fill) return;
-  s.marks.forEach(function (m) {
-    var idx = statusIndexOf(m[2]);
-    if (idx === -1 || !matrixData[m[0]] || !(m[1] in matrixData[m[0]]) || weeklyTouched[m[0] + '|' + m[1]]) return;
-    matrixData[m[0]][m[1]] = idx; weeklyTouched[m[0] + '|' + m[1]] = true;
-    setPillState(matrixPills[m[0]] && matrixPills[m[0]][m[1]], idx);
+var AVAIL_DRAFT_KEY = 'freak_avail_draft';
+var fixedWeeklyMarks = {};
+var sentWeeklyMarks = {};
+var sentMeta = null;
+var availDraft = null;
+var availDraftRev = 0;
+var constraintsSeq = 0;
+
+function availDraftStoreGet() {
+  try {
+    var raw = window.localStorage.getItem(AVAIL_DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function availDraftStoreSet(obj) {
+  try { window.localStorage.setItem(AVAIL_DRAFT_KEY, JSON.stringify(obj)); return true; } catch (e) { return false; }
+}
+function availDraftStoreRemove() {
+  try { window.localStorage.removeItem(AVAIL_DRAFT_KEY); } catch (e) {}
+}
+function availDraftHasContent(d) {
+  if (!d) return false;
+  return Object.keys(d.marks || {}).length > 0 || !!d.notesEdited || !!d.targetEdited;
+}
+function availDraftClean(raw, owner, week) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (!owner || !week || raw.owner !== owner || raw.week !== week) return null;
+  var marks = {}, src = raw.marks && typeof raw.marks === 'object' && !Array.isArray(raw.marks) ? raw.marks : {};
+  Object.keys(src).forEach(function (k) {
+    if (typeof k === 'string' && typeof src[k] === 'string') marks[k] = src[k];
   });
-  var t = document.getElementById('targetShiftsInput'), c = document.getElementById('constraintComments');
-  if (t && s.target) t.value = s.target;
-  if (c && !c.value) c.value = s.notes || '';
+  var notes = typeof raw.notes === 'string' ? raw.notes : '';
+  var notesEdited = raw.notesEdited === true || notes !== '';
+  var target = (typeof raw.target === 'string' || typeof raw.target === 'number') ? String(raw.target) : '';
+  var targetEdited = raw.targetEdited === true || target !== '';
+  var d = { owner: owner, week: week, marks: marks, notes: notes, notesEdited: notesEdited, target: target, targetEdited: targetEdited };
+  return availDraftHasContent(d) ? d : null;
+}
+function availDraftEnsure() {
+  if (!availDraft) {
+    availDraft = { owner: clockOwner(), week: AppState.nextSundayStr, marks: {}, notes: '', notesEdited: false, target: '', targetEdited: false };
+  }
+  return availDraft;
+}
+function availDraftSave() {
+  availDraftRev++;
+  if (!availDraft || !availDraftHasContent(availDraft)) {
+    availDraft = null;
+    availDraftStoreRemove();
+    return;
+  }
+  availDraftStoreSet({
+    owner: availDraft.owner,
+    week: availDraft.week,
+    marks: availDraft.marks,
+    notes: availDraft.notes,
+    notesEdited: !!availDraft.notesEdited,
+    target: availDraft.target,
+    targetEdited: !!availDraft.targetEdited
+  });
+}
+function availDraftClear() {
+  availDraft = null;
+  availDraftRev++;
+  availDraftStoreRemove();
+}
+function availDraftClearIf(owner, week) {
+  var raw = availDraftStoreGet();
+  if (raw && raw.owner === owner && raw.week === week) availDraftStoreRemove();
+}
+function availDraftTouchMark(day, key, idx) {
+  var k = day + '|' + key;
+  var d = availDraftEnsure();
+  if (idx === UNSET) {
+    if (Object.prototype.hasOwnProperty.call(fixedWeeklyMarks, k) || Object.prototype.hasOwnProperty.call(sentWeeklyMarks, k)) {
+      d.marks[k] = '';
+    } else {
+      delete d.marks[k];
+    }
+  } else if (STATUS_STATES[idx]) {
+    d.marks[k] = STATUS_STATES[idx].key;
+  }
+  availDraftSave();
+  availStatusRender();
+}
+function availHookInputs() {
+  var cIn = document.getElementById('constraintComments');
+  if (cIn) {
+    cIn.oninput = function () {
+      var d = availDraftEnsure();
+      d.notes = cIn.value;
+      d.notesEdited = true;
+      availDraftSave();
+      availStatusRender();
+    };
+  }
+  var tIn = document.getElementById('targetShiftsInput');
+  if (tIn) {
+    tIn.onchange = function () {
+      var d = availDraftEnsure();
+      d.target = tIn.value;
+      d.targetEdited = true;
+      availDraftSave();
+      availStatusRender();
+    };
+  }
+}
+function availDraftRestore() {
+  var owner = clockOwner(), week = AppState.nextSundayStr;
+  var raw = availDraftStoreGet();
+  if (!raw) return;
+  var d = availDraftClean(raw, owner, week);
+  if (!d) { availDraftStoreRemove(); return; }
+  availDraft = d;
+  Object.keys(d.marks).forEach(function (k) {
+    var parts = k.split('|');
+    if (parts.length !== 2) return;
+    var day = parts[0], key = parts[1];
+    if (!matrixData[day] || !(key in matrixData[day])) return;
+    var v = d.marks[k];
+    var idx = v === '' ? UNSET : statusIndexOf(v);
+    if (v !== '' && idx < 0) return;
+    matrixData[day][key] = idx;
+    weeklyTouched[k] = true;
+    setPillState(matrixPills[day] && matrixPills[day][key], idx);
+  });
+  var tIn = document.getElementById('targetShiftsInput');
+  if (tIn && d.targetEdited && d.target) tIn.value = d.target;
+  var cIn = document.getElementById('constraintComments');
+  if (cIn && d.notesEdited) cIn.value = d.notes;
+}
+function availDraftLineEl() {
+  var el = document.getElementById('availDraftLine');
+  if (el) return el;
+  var sent = document.getElementById('sentLine');
+  var tab = document.getElementById('tabConstraints');
+  if (!sent && !tab) return null;
+  el = document.createElement('p');
+  el.id = 'availDraftLine';
+  el.setAttribute('id', 'availDraftLine');
+  el.className = 'scr-p';
+  el.style.display = 'none';
+  el.style.color = 'var(--warning)';
+  if (sent && sent.parentNode && typeof sent.parentNode.insertBefore === 'function') {
+    sent.parentNode.insertBefore(el, sent.nextSibling);
+  } else if (tab && typeof tab.appendChild === 'function') {
+    tab.appendChild(el);
+  }
+  return el;
+}
+function sentWhenText(meta) {
+  if (!meta) return '';
+  if (meta.atText) {
+    var m = /^(\d{2}\/\d{2})\s+(\d{2}:\d{2})$/.exec(String(meta.atText).trim());
+    return m ? m[1] + ' בשעה ' + m[2] : String(meta.atText).trim();
+  }
+  return meta.atMs ? clockSentWhen(meta.atMs) : '';
+}
+function availStatusRender() {
+  var el = document.getElementById('sentLine');
+  var hasSent = !!(sentMeta && sentMeta.has && sentMeta.week === AppState.nextSundayStr);
+  if (el) {
+    if (hasSent) {
+      var when = sentWhenText(sentMeta);
+      el.style.display = '';
+      el.textContent = (when ? '✓ נשלח ב-' + when : '✓ נשלח לשבוע הזה') + '. אפשר לשנות ולשלוח שוב עד שהשבוע נבנה.';
+    } else {
+      el.style.display = 'none';
+      el.textContent = '';
+    }
+  }
+  var dl = availDraftLineEl();
+  var hasDraft = availDraftHasContent(availDraft);
+  if (dl) {
+    dl.style.display = hasDraft ? '' : 'none';
+    dl.textContent = hasDraft ? 'יש סימונים שלא נשלחו' : '';
+  }
+}
+function sentShow(fill) {
+  var owner = clockOwner();
+  var s = (owner && SafeStorage.get(SENT_KEY + owner)) || SafeStorage.get(SENT_KEY + identityKey());
+  var on = !!s && s.week === AppState.nextSundayStr && Array.isArray(s.marks);
+  if (on && fill) {
+    sentMeta = { week: s.week, atMs: s.at, atText: '', has: true };
+    s.marks.forEach(function (m) {
+      var idx = statusIndexOf(m[2]);
+      if (idx === -1 || !matrixData[m[0]] || !(m[1] in matrixData[m[0]])) return;
+      var k = m[0] + '|' + m[1];
+      sentWeeklyMarks[k] = idx;
+      if (weeklyTouched[k]) return;
+      matrixData[m[0]][m[1]] = idx;
+      setPillState(matrixPills[m[0]] && matrixPills[m[0]][m[1]], idx);
+    });
+    var t = document.getElementById('targetShiftsInput'), c = document.getElementById('constraintComments');
+    if (t && s.target && (!availDraft || !availDraft.targetEdited)) t.value = s.target;
+    if (c && !c.value && (!availDraft || !availDraft.notesEdited)) c.value = s.notes || '';
+  }
+  availStatusRender();
+}
+function loadMyConstraints() {
+  var gen = loginGen, seq = ++constraintsSeq;
+  api('getMyConstraints').then(function (res) {
+    if (gen !== loginGen || seq !== constraintsSeq) return;
+    // older server or network error: keep whatever local sent / fixed / draft already show, no error toast
+    if (!res || !res.success) return;
+    if (res.week && AppState.nextSundayStr && res.week !== AppState.nextSundayStr) return;
+    var prevSent = sentWeeklyMarks;
+    var nextSent = {};
+    (res.entries || []).forEach(function (e) {
+      var key = templateKeyForLabel(e.shiftName), idx = statusIndexOf(e.status);
+      if (!matrixData[e.day] || !(key in matrixData[e.day]) || idx < 0) return;
+      nextSent[e.day + '|' + key] = idx;
+    });
+    sentWeeklyMarks = nextSent;
+    // slots that were only in local SENT_KEY and are not on the server fall back to fixed or UNSET (unless touched / in draft)
+    Object.keys(prevSent).forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(nextSent, k) || weeklyTouched[k]) return;
+      var p = k.split('|');
+      if (p.length !== 2 || !matrixData[p[0]] || !(p[1] in matrixData[p[0]])) return;
+      var fb = Object.prototype.hasOwnProperty.call(fixedWeeklyMarks, k) ? fixedWeeklyMarks[k] : UNSET;
+      matrixData[p[0]][p[1]] = fb;
+      setPillState(matrixPills[p[0]] && matrixPills[p[0]][p[1]], fb);
+    });
+    // apply sent layer over fixed (never over draft / touched)
+    Object.keys(nextSent).forEach(function (k) {
+      if (weeklyTouched[k]) return;
+      var p = k.split('|');
+      matrixData[p[0]][p[1]] = nextSent[k];
+      setPillState(matrixPills[p[0]] && matrixPills[p[0]][p[1]], nextSent[k]);
+    });
+    var hasRows = (res.entries && res.entries.length > 0) || !!res.submittedAt;
+    if (hasRows) {
+      sentMeta = { week: AppState.nextSundayStr, atText: res.submittedAt || '', atMs: 0, has: true };
+      var t = document.getElementById('targetShiftsInput'), c = document.getElementById('constraintComments');
+      if (t && res.targetShifts != null && (!availDraft || !availDraft.targetEdited)) t.value = String(res.targetShifts);
+      if (c && (!availDraft || !availDraft.notesEdited)) c.value = res.notes || '';
+    } else {
+      sentMeta = null;
+    }
+    availStatusRender();
+  });
 }
 function clockSentWhen(ms) { var d = new Date(ms), p = function (n) { return ('0' + n).slice(-2); }; return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' בשעה ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
 
@@ -7213,9 +7473,10 @@ function doSubmitConstraintsV2() {
   btn.disabled = true;
   btn.textContent = 'שולחים…';
 
+  var gen = loginGen, sentOwner = clockOwner(), sentWeek = AppState.nextSundayStr, sentRev = availDraftRev;
   var payload = {
     empCode: AppState.currentUserId,
-    weekStartDate: AppState.nextSundayStr,
+    weekStartDate: sentWeek,
     targetShifts: Number(targetShifts),
     entries: entries,
     generalNotes: comments
@@ -7223,6 +7484,10 @@ function doSubmitConstraintsV2() {
 
   api('constraints', { payload: payload }, { post: true })
     .then(function(res) {
+      if (gen !== loginGen) {
+        if (res && res.success) availDraftClearIf(sentOwner, sentWeek);
+        return;
+      }
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
         btn.disabled = false;
@@ -7233,8 +7498,25 @@ function doSubmitConstraintsV2() {
       btn.disabled = false;
       btn.textContent = 'לשלוח אילוצים';
       if (res && res.success) {
-        SafeStorage.set(SENT_KEY + identityKey(), { week: AppState.nextSundayStr, at: Date.now(), target: String(targetShifts), notes: comments, marks: entries.map(function (e) { return [e.day, e.templateKey, e.status]; }) });
-        sentShow(false);
+        constraintsSeq++;
+        entries.forEach(function (e) {
+          var idx = statusIndexOf(e.status);
+          if (idx >= 0) {
+            var k = e.day + '|' + e.templateKey;
+            sentWeeklyMarks[k] = idx;
+            delete weeklyTouched[k];
+          }
+        });
+        var merged = [];
+        Object.keys(sentWeeklyMarks).forEach(function (k) {
+          var p = k.split('|'), idx = sentWeeklyMarks[k];
+          if (p.length === 2 && STATUS_STATES[idx]) merged.push([p[0], p[1], STATUS_STATES[idx].key]);
+        });
+        var nowMs = Date.now();
+        sentMeta = { week: sentWeek, atMs: nowMs, atText: '', has: true };
+        SafeStorage.set(SENT_KEY + (sentOwner || identityKey()), { week: sentWeek, at: nowMs, target: String(targetShifts), notes: comments, marks: merged });
+        if (availDraftRev === sentRev) availDraftClear();
+        availStatusRender();
         showToast('נקלטו ' + res.count + ' משמרות' +
           (untouched ? ' (' + untouched + ' לא סומנו)' : '') + ' ✓', 'success');
       } else {
