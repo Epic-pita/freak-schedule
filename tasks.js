@@ -151,6 +151,7 @@ function tskQLost() { return tskNoStore || (typeof tspNoStore !== 'undefined' &&
 
 /** A press: kept on the phone first, drawn at once, then sent. hold: wait TSK_HOLD_MS before sending (the task's undo). */
 function tskPress(action, params, label, hold) {
+  tskReportBlur();
   var it = { tapId: typeof clockTapId === 'function' ? clockTapId() : String(Date.now()) + 'tsk0000', action: action, params: params,
              label: tskStr(label).slice(0, 140), deviceAt: typeof clockNowText === 'function' ? clockNowText() : '',
              holdUntil: hold ? Date.now() + TSK_HOLD_MS : 0, wait: false, tries: 0, why: '' };
@@ -440,12 +441,14 @@ function tskOpenList(key) {
 }
 /** ✗ on a card: the reasons open under it (one more tap sends). */
 function tskNotDone(list, id) {
+  tskReportBlur();
   tskPick = tskPick === list + '|' + id ? '' : list + '|' + id;
   tasksRender();
 }
 function tskNote(list, id, v) { tskDraft.notes[list + '|' + id] = tskStr(v).slice(0, 80); }
 /** A reason chip: "other" needs a few words first (the server checks too). */
 function tskReason(list, id, key) {
+  tskReportBlur();
   var chip = tskList(tskData && tskData.reasons).filter(function (c) { return c.key === key; })[0];
   if (!chip) return;
   if (chip.note && tskStr(tskDraft.notes[list + '|' + id]).trim().length < 2) {
@@ -457,6 +460,8 @@ function tskReason(list, id, key) {
 }
 /** A task: done (held 5 s — "ביטול"), not needed, cancelled (a confirm first). */
 function tskTaskSet(id, state) {
+  if (tskPendingOf('task', '', id)) return;
+  tskReportBlur();
   if (!TSK_TASK_RE.test(tskStr(id))) return;
   var t = tskTaskOf(id);
   if (t && tskWaiting(t) && !tskData.isManager) return;
@@ -471,6 +476,7 @@ function tskTaskSet(id, state) {
 }
 /** "לא מצאתי" on an order task: the reasons open under it (one more tap sends). */
 function tskNfOpen(id) {
+  tskReportBlur();
   if (!TSK_TASK_RE.test(tskStr(id))) return;
   tskNf = tskNf === id ? '' : id;
   tskNfItems = [];
@@ -482,6 +488,8 @@ function tskNfItem(id, position, checked) {
 }
 /** A reason of "לא מצאתי": kept on the phone first like every press; "אחר" needs a few words (the server checks too). */
 function tskNfPress(id, key) {
+  if (tskPendingOf('task', '', id)) return;
+  tskReportBlur();
   if (!TSK_TASK_RE.test(tskStr(id)) || !TSK_KEY_RE.test(tskStr(key))) return;
   var chip = tskList(tskData && tskData.notFoundReasons).filter(function (c) { return c.key === key; })[0], t = tskTaskOf(id);
   if (!chip || !t || (tskWaiting(t) && !tskData.isManager)) return;
@@ -514,17 +522,20 @@ function tskDraftSet(path, v) {
   var p = tskStr(path).split('.');
   if (p[0] === 'add' && ['text', 'to', 'due', 'time', 'pic'].indexOf(p[1]) !== -1) tskDraft.add[p[1]] = tskStr(v).slice(0, 120);
   else if (p[0] === 'pic' && /^\d+$/.test(p[1]) && +p[1] < tskDraft.add.names.length) tskDraft.add.names[+p[1]] = tskStr(v).slice(0, 40);
-  else if (p[0] === 'sum' && (p[1] === 'calls' || p[1] === 'note')) tskDraft.sum[p[1]] = tskStr(v).slice(0, p[1] === 'note' ? 80 : 3);
+  else if (p[0] === 'sum' && p[1] === 'calls') tskDraft.sum.calls = tskStr(v);
+  else if (p[0] === 'sum' && p[1] === 'note') tskDraft.sum.note = tskStr(v).slice(0, 80);
   else if (p[0] === 'report' && (p[1] === 'system' || p[1] === 'text')) tskDraft.report[p[1]] = tskStr(v).slice(0, p[1] === 'text' ? 300 : 12);
   else if (p[0] === 'open' && /^\d+$/.test(p[1]) && tskDraft.sum.open[+p[1]] && (p[2] === 'text' || p[2] === 'to')) tskDraft.sum.open[+p[1]][p[2]] = tskStr(v).slice(0, 120);
 }
 function tskCalls(d) {
+  tskReportBlur();
   var n = parseInt(tskDraft.sum.calls, 10);
   n = (isNaN(n) ? 0 : n) + d;
   tskDraft.sum.calls = String(Math.max(0, Math.min(999, n)));
   tasksRender();
 }
 function tskInc(key) {
+  tskReportBlur();
   if (!TSK_KEY_RE.test(tskStr(key))) return;
   var inc = tskDraft.sum.inc;
   if (key === 'none') tskDraft.sum.inc = inc.indexOf('none') !== -1 ? [] : ['none'];
@@ -535,20 +546,24 @@ function tskInc(key) {
   tasksRender();
 }
 function tskOpenLine() {
+  tskReportBlur();
   tskDraft.sum.open.push({ text: '', to: 'next' });
   tasksRender();
 }
 /** 💾 the summary: checked on the phone first (the server checks again), then one press. */
 function tskSaveSummary() {
+  tskReportBlur();
   var s = tskDraft.sum, err = '';
-  if (!/^\d{1,3}$/.test(tskStr(s.calls).trim())) err = 'כמה שיחות גבייה — מספר (0 אם לא היו)';
+  var askCalls = tskData.askCalls !== false;
+  if (askCalls && !/^\d{1,3}$/.test(tskStr(s.calls).trim())) err = 'כמה שיחות גבייה — מספר (0 אם לא היו)';
   else if (!s.inc.length) err = 'לסמן אם היה אירוע חריג (או "לא היה")';
   if (err) { tskSumErr = true; tasksRender(); var bad = document.querySelector('.tsk-sum .tsk-miss'); if (bad && bad.scrollIntoView) bad.scrollIntoView({ block: 'center' }); return; }   // said beside each field that is missing, all of them at once
   tskSumErr = false;
   var open = s.open.filter(function (x) { return tskStr(x.text).trim().length >= 2; })
     .map(function (x) { return { text: tskStr(x.text).trim(), to: x.to === 'opener' || TSK_EMP_RE.test(tskStr(x.to)) ? x.to : 'next' }; });
   var p = { day: tskDay(), calls: tskStr(s.calls).trim(), incidents: s.inc.slice(), note: tskStr(s.note).trim(), open: open };
-  tskDraft.sum = { calls: '', inc: [], note: '', open: [{ text: '', to: 'next' }] };
+  if (!askCalls) delete p.calls;
+  tskDraft.sum = { calls: askCalls ? '' : s.calls, inc: [], note: '', open: [{ text: '', to: 'next' }] };
   tskPress('taskSummary', p, '📝 סיכום משמרת' + (open.length ? ' + ' + open.length + ' משימות' : ''));
 }
 /** What the new task asks to photograph: {need} or {err}. One picture has no name of its own; several are named, so the worker knows what each one is. */
@@ -560,9 +575,10 @@ function tskNeedOf(a) {
   if (names.some(function (n, i) { return names.indexOf(n) !== i; })) return { err: 'שתי תמונות עם אותו שם. לכתוב שם אחר לכל אחת' };
   return { need: names };
 }
-function tskPicLine() { tskDraft.add.names.push(''); tasksRender(); }
+function tskPicLine() { tskReportBlur(); tskDraft.add.names.push(''); tasksRender(); }
 /** ＋ a new task. */
 function tskAddTask() {
+  tskReportBlur();
   var a = tskDraft.add, text = tskStr(a.text).trim();
   if (text.length < 2) { tskMsg = { ok: false, text: 'לכתוב מה המשימה' }; tasksRender(); return; }
   var to = a.to === 'opener' || a.to === 'next' || TSK_EMP_RE.test(tskStr(a.to)) ? a.to : 'next';
@@ -586,11 +602,12 @@ function tskNextDay(iso) {
 function tskFoldSet(name, open) { if (tskMsg && !!tskFold[name] !== !!open && !tskMsg.ok) { tskMsg = null; var old = document.querySelector('#tskHead .tsk-msg'); if (old) old.remove(); } tskFold[name] = !!open; if (name === 'mgr' && open && !tskMgrData && tskMgrState !== 'loading') tskMgrLoad(); }
 
 /* ---- the share text (the person sends it; the system sends nothing) ---- */
+function tskCallsText(s) { return tskStr(s.calls) || 'לא נשאל'; }
 function tskShareText() {
   if (!tskData) return '';
   var d = tskData, s = d.summary, out = ['סיכום משמרת · ' + tskStr(d.todayLabel) + (s && s.by ? ' · ' + s.by : '')];
   if (s) {
-    out.push('שיחות גבייה: ' + tskStr(s.calls));
+    out.push('שיחות גבייה: ' + tskCallsText(s));
     out.push('אירוע חריג: ' + (Array.isArray(s.incidents) ? s.incidents.join(', ') : ''));
     if (s.note) out.push('הערה: ' + s.note);
   }
@@ -648,7 +665,7 @@ function tskPut(id, html) {
   if (a && a !== document.body && typeof el.contains === 'function' && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(tskStr(a.tagName)) && a.type !== 'checkbox') {
     // A closed order must show the stop instruction. The reason is already in tskDraft.
     var order = tskNf && tskTaskOf(tskNf);
-    if (!order || order.state === TSK_ST.OPEN || !a.dataset || a.dataset.order !== tskNf) return;
+    if (!tskNf || (order && order.state === TSK_ST.OPEN) || !a.dataset || a.dataset.order !== tskNf) return;
   }
   el.innerHTML = html;
 }
@@ -663,6 +680,12 @@ function tskPendingOf(kind, list, id) {
   return hit;
 }
 function tasksRender() {
+  if (typeof tspPrune === 'function') tspPrune();
+  var order = tskNf && tskTaskOf(tskNf);
+  if (tskNf && (!order || order.state !== TSK_ST.OPEN)) {
+    if (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.order === tskNf) tskReportBlur();
+    tskNf = '';
+  }
   Object.keys(tskWho).forEach(function (id) {
     var t = tskTaskOf(id), w = tskWho[id];
     if (!t || t.state !== TSK_ST.OPEN || (t.text !== w.text && !tskWhoReady(t.text))) tskWhoRemove(id);
@@ -943,7 +966,7 @@ function tskMineHtml(d) {
   var mine = tskActive(d.tasks && d.tasks.mine);
   var h = '<div class="tsk-sec-h">המשימות שלי</div>';
   if (!mine.length) return h + '<div class="mgr-empty">אין משימות בשבילך כרגע</div>';
-  mine.forEach(function (t) { h += tskTaskHtml(t, { cancel: true }); });
+  mine.forEach(function (t) { h += tskTaskHtml(t, { cancel: true, showTo: t.earlierShift }); });
   return h;
 }
 function tskCardHtml(d, list, c, n) {
@@ -1032,15 +1055,19 @@ function tskSummaryHtml(d) {
   var h = '<div class="card tsk-sum"><div class="tsk-sec-h">📝 סיכום משמרת</div>';
   if (pend) h += '<div class="tsk-card-s">⏳ הסיכום נשמר במכשיר ונשלח…</div>';
   if (s) {
-    h += '<div class="tsk-ok">✓ נשמר ' + esc(s.at) + ' · ' + esc(s.by) + ' · שיחות גבייה: ' + esc(s.calls) + ' · ' + esc((s.incidents || []).join(', ')) +
+    h += '<div class="tsk-ok">✓ נשמר ' + esc(s.at) + ' · ' + esc(s.by) + ' · שיחות גבייה: ' + esc(tskCallsText(s)) + ' · ' + esc((s.incidents || []).join(', ')) +
          (s.note ? ' · ' + esc(s.note) : '') + '</div>' +
          '<button class="btn tsk-share" type="button" onclick="tskShare()">📤 לשלוח לקבוצה</button>' +
          '<div class="tsk-card-s">שמירה נוספת למטה מתקנת את הסיכום (האחרון קובע). המשימות שכבר נפתחו ממנו נשארות — לא לכתוב אותן שוב.</div>';
   }
-  h += '<label>כמה שיחות גבייה עשית?</label>' + (tskSumErr && !/^\d{1,3}$/.test(tskStr(sd.calls).trim()) ? '<div class="tsk-miss">חסר מספר. לא היו? כותבים 0.</div>' : '') + '<div class="tsk-num">' +
+  if (d.askCalls !== false) {
+    var calls = tskStr(sd.calls).trim();
+    var error = calls ? 'כתבת מספר לא תקין. יש לכתוב מספר שלם בין 0 ל 999.' : 'חסר מספר. לא היו? כותבים 0.';
+    h += '<label>כמה שיחות גבייה עשית?</label>' + (tskSumErr && !/^\d{1,3}$/.test(calls) ? '<div class="tsk-miss">' + error + '</div>' : '') + '<div class="tsk-num">' +
        '<button class="btn btn-action" type="button" onclick="tskCalls(-1)">−</button>' +
-       '<input type="number" inputmode="numeric" min="0" max="999" value="' + esc(sd.calls) + '" oninput="tskDraftSet(\'sum.calls\', this.value)">' +
+       '<input type="text" inputmode="numeric" value="' + esc(sd.calls) + '" oninput="tskDraftSet(\'sum.calls\', this.value)">' +
        '<button class="btn btn-action" type="button" onclick="tskCalls(1)">＋</button></div>';
+  }
   h += '<label>היה אירוע חריג?</label>' + (tskSumErr && !sd.inc.length ? '<div class="tsk-miss">לסמן מה היה, או "לא היה".</div>' : '') + '<div class="tsk-chips">';
   tskList(d.incidents).forEach(function (c) {
     if (!TSK_KEY_RE.test(tskStr(c.key))) return;
@@ -1226,7 +1253,7 @@ function tskMgrHtml() {
     tskList(x.opening.marks).concat(tskList(x.closing.marks)).forEach(function (k) {
       h += '<div class="tsk-mark">' + (k.state === TSK_ST.NOT_DONE ? '✗ ' : '⚠️ ') + esc(k.text) + ' · ' + esc(k.reason) + (k.note ? ' · ' + esc(k.note) : '') + ' · ' + esc(k.by) + '</div>';
     });
-    if (x.summary) h += '<div class="tsk-mark">' + ['שיחות גבייה: ' + tskStr(x.summary.calls), (x.summary.incidents || []).join(', '), tskStr(x.summary.note)].filter(Boolean).map(esc).join(' · ') + '</div>';
+    if (x.summary) h += '<div class="tsk-mark">' + ['שיחות גבייה: ' + tskCallsText(x.summary), (x.summary.incidents || []).join(', '), tskStr(x.summary.note)].filter(Boolean).map(esc).join(' · ') + '</div>';
     h += '</div>';
   });
   var dn = tskList(m.done);

@@ -192,8 +192,29 @@ function tspAsk(body) {
       .then(function (r) { return r.json(); }).catch(function () { return { ok: false, why: 'net' }; });
   });
 }
+/** Only a fresh task list can tell us that a task has gone away. Report photos have no task. */
+function tspPrune() {
+  if (!tskData || !tskData.tasks) return;
+  function closed(id) {
+    var t = tskTaskOf(id);
+    return !t || t.state !== TSK_ST.OPEN;
+  }
+  Object.keys(tspHands).forEach(function (id) {
+    if (!closed(id)) return;
+    tspAnswers[id] = tspHands[id].answer;
+    delete tspHands[id];
+    tspPut('h', id, null);
+  });
+  Object.keys(tspPics).forEach(function (key) {
+    var pic = tspPics[key];
+    if (pic.solo || !closed(pic.taskId)) return;
+    delete tspPics[key];
+    tspPut('p', key, null);
+  });
+}
 /** Send the pictures that wait, one at a time, then hand in the tasks that waited for them. */
 function tspSend() {
+  tspPrune();
   tspHandReady();
   var key = Object.keys(tspPics).filter(function (k) { return !tspPics[k].up && tspPics[k].why !== 'bad' && !tspReportHeld(tspPics[k]); })[0];
   if (!key) { if (tspTimer) { clearInterval(tspTimer); tspTimer = 0; } return; }
@@ -220,10 +241,14 @@ try { window.addEventListener('online', function () { tspSend(); }); } catch (e)
 function tspOf(t) { return t.need.map(function (n) { return tspPics[t.id + '|' + n] || null; }); }
 function tspAnswer(id, v) { tspAnswers[id] = tskStr(v).slice(0, 300); }
 function tspHandIn(id) {
+  tskReportBlur();
   var t = TSK_TASK_RE.test(tskStr(id)) ? tskTaskOf(id) : null;
   if (!t || !t.need || tspHands[id] || tskPendingOf('task', '', id)) return;
   tspBlur();
-  var miss = t.need.filter(function (n) { return !tspPics[id + '|' + n]; });
+  var miss = t.need.filter(function (n) {
+    var pic = tspPics[id + '|' + n];
+    return !pic || pic.why === 'bad';
+  });
   if (t.ask && tskStr(tspAnswers[id]).trim().length < 2) { tspNote(id, 'צריך לכתוב תשובה לפני ההגשה.'); return; }
   if (miss.length) { tspNote(id, 'אי אפשר להגיש בלי תמונה. חסר: ' + miss.join(', ')); return; }
   tspNote(id, '');
@@ -244,6 +269,7 @@ function tspBack(id) {
 function tspHandReady() {
   Object.keys(tspHands).forEach(function (id) {
     var h = tspHands[id], pics = h.need.map(function (n) { return tspPics[id + '|' + n]; });
+    if (pics.some(function (p) { return p && p.why === 'bad'; })) return tspBack(id);
     if (!pics.every(function (p) { return p && p.up; })) return;
     delete tspHands[id];
     tspAnswers[id] = h.answer;
@@ -327,7 +353,7 @@ function tspOpenForm(id) { tspOpenId = TSK_TASK_RE.test(tskStr(id)) ? id : ''; t
 /** A task that was handed in: the answer, and the pictures after a press. '' when this phone may not see them. */
 function tspClosedHtml(t) {
   if (!Array.isArray(t.pics) || (!t.pics.length && !t.answer)) return '';
-  var h = t.answer ? '<div class="tsp-ans">תשובה: ' + esc(t.answer) + '</div>' : '', asked = t.pics.some(function (r) { return tspViews[r] && tspViews[r].state !== 'wait' && tspViews[r].state !== 'signin'; });
+  var h = t.answer ? '<div class="tsp-ans">תשובה: ' + esc(t.answer) + '</div>' : '', asked = t.pics.every(function (r) { return tspViews[r] && tspViews[r].state !== 'wait' && tspViews[r].state !== 'signin'; });
   if (!t.pics.length) return h;
   if (!asked) h += '<button class="btn btn-action tsp-see" type="button" onclick="tspShow(\'' + t.id + '\')">📷 לראות ' + tspCount(t.pics.length) + '</button>';
   h += '<div class="tsp-pics">';
