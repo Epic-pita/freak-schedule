@@ -245,6 +245,7 @@ function tskAnswer(it, res) {
   tskMsg = null;
   tasksRender();
   tskSendNext();
+  if (it.action === 'taskStep' || it.action === 'taskSet') tasksLoad();   // refused because somebody else was first: the list as it is now, not the one from a minute ago
 }
 /**
  * Review SF7: a summary or a new task the server refused for good is typed text that was never recorded — it goes back into its form
