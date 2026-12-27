@@ -3,7 +3,7 @@
  *
  * The manager, 19/10 ("תבנה (מומלץ)"): whoever opens and whoever closes ticks on the phone what was done; the shift summary is written here
  * instead of the form; every task gets a person and a time; managers see on one screen what opened, what closed and what is still
- * open. The server is 29_Tasks.gs (GET tasksMe / mgrTasks, POST taskTick / taskSummary / taskAdd / taskSet — 18_StaffApi.gs).
+ * open. The server is 29_Tasks.gs (GET tasksMe / mgrTasks, POST taskTick / taskSummary / taskAdd / taskSet / taskStep — 18_StaffApi.gs).
  *
  * Loaded after app.js (index.html), and uses its api(), esc(), openAppModal(), showToast(), clockTapId(), clockOwner(), clockNowText(),
  * AppState and loginGen. app.js calls tasksOpen() when the tab opens, tasksReset() + tskQLoad() + tasksPrefetch() at a login, and
@@ -91,7 +91,7 @@ function tskStoreWrite(o) {
 /** A stored press as the queue keeps it, or null. */
 function tskQItem(it) {
   if (!it || typeof it !== 'object' || !/^[A-Za-z0-9-]{8,40}$/.test(tskStr(it.tapId))) return null;
-  if (['taskTick', 'taskSummary', 'taskAdd', 'taskSet', 'taskUse', 'taskReport'].indexOf(it.action) === -1 || !it.params || typeof it.params !== 'object') return null;
+  if (['taskTick', 'taskSummary', 'taskAdd', 'taskSet', 'taskStep', 'taskUse', 'taskReport'].indexOf(it.action) === -1 || !it.params || typeof it.params !== 'object') return null;
   return { tapId: it.tapId, action: it.action, params: it.params, label: tskStr(it.label).slice(0, 140), deviceAt: tskStr(it.deviceAt),
            holdUntil: Number(it.holdUntil) || 0, wait: !!it.wait, tries: Number(it.tries) || 0, why: tskStr(it.why) };
 }
@@ -214,7 +214,7 @@ function tskAnswer(it, res) {
     if (res.lists) { tskData = res; tskAt = Date.now(); tskSeq++; tskSeenOrders = tskOrderIds(res); }   // a poll already on its way is now older than this answer: dropped
     if (it.action === 'taskReport' && typeof tspSend === 'function') tspSend();   // its picture goes after it, and needs to know who I am (tskData)
     if (it.action === 'taskTick' && !tskQ.some(function (x) { return x.action === 'taskTick'; }) && typeof alrAgain === 'function') alrAgain();   // the alert of a list that was finished goes now
-    tskMsg = it.action === 'taskTick' ? null : { ok: true, text: tskStr(res.message) || '✓ נשמר' };   // a tick is seen in its own line: a message above the list would move it from under the finger
+    tskMsg = it.action === 'taskTick' || it.action === 'taskStep' ? null : { ok: true, text: tskStr(res.message) || '✓ נשמר' };   // a tick is seen in its own line: a message above the list would move it from under the finger
     tasksRender();
     tskSendNext();
     return;
@@ -616,7 +616,7 @@ function tskPut(id, html) {
   var el = tskEl(id);
   if (!el) return;
   var a = document.activeElement;
-  if (a && a !== document.body && typeof el.contains === 'function' && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(tskStr(a.tagName))) return;
+  if (a && a !== document.body && typeof el.contains === 'function' && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(tskStr(a.tagName)) && a.type !== 'checkbox') return;
   el.innerHTML = html;
 }
 /** The pending press of a card / a task (drawn over the server's state until answered). */
@@ -728,7 +728,7 @@ function tskWhoText(name, n) {
 }
 function tskWhoHtml(t) {
   const n = (/הזמנה מהאתר (\d{3,10})(?!\d)/.exec(tskStr(t.text)) || [])[1], w = tskWho[t.id];
-  if (t.src !== 'ORD' || !n || !t.canDone || !TSK_TASK_RE.test(tskStr(t.id))) return '';
+  if (t.src !== 'ORD' || !n || !(t.canDone || t.canStep) || !TSK_TASK_RE.test(tskStr(t.id))) return '';
   if (!w || w.err) return (w ? '<div class="tsk-mark late" role="alert">' + esc(w.err) + '</div>' : '') + '<div class="tsk-acts"><button class="btn btn-action" type="button" onclick="tskWhoGet(\'' + t.id + '\')">פרטי הלקוח</button></div>';
   if (w.busy) return '<div class="tsk-acts"><button class="btn btn-action" type="button" disabled>פרטי הלקוח נטענים…</button></div>';
   const tel = w.phone.replace(/[^\d+]/g, '');
@@ -736,6 +736,36 @@ function tskWhoHtml(t) {
     '<div class="tsk-acts">' + (w.pickup && w.wa && tskWhoReady(t.text) ? '<a class="btn tsk-yes" target="_blank" rel="noopener noreferrer" href="https://wa.me/' + w.wa + '?text=' + encodeURIComponent(tskWhoText(w.name, n)) + '">לכתוב ללקוח בוואטסאפ</a>' : '') +
     '<button class="btn btn-action" type="button" onclick="tskWhoHide(\'' + t.id + '\')">להסתיר</button></div></div>';
 }
+// Overlay just the positions waiting on this phone, even after a fresh read.
+function tskStepPending(id) {
+  var pending = {};
+  tskQ.forEach(function (it) {
+    if (it.action === 'taskStep' && it.params.taskId === id) pending[it.params.step] = it.params;
+  });
+  return pending;
+}
+
+function tskStep(id, step, checked) {
+  var t = tskTaskOf(id);
+  if (!TSK_TASK_RE.test(id) || !t || !t.canStep || !t.stepTicks || tskPendingOf('task', '', id)) return;
+  var tick = t.stepTicks[step];
+  if (tick === undefined || tskStepPending(id)[step] || checked === !!tick || (tick && !tick.canUndo)) return;
+  tskPress('taskStep', { taskId: id, step: step, checked: checked }, (checked ? 'סימון' : 'הסרת סימון') + ' · ' + step + ' · ' + t.text);
+}
+
+function tskStepsHtml(t, pending, locked) {
+  return '<ol class="tsk-steps">' + t.steps.map(function (s, i) {
+    var n = i + 1, tick = t.stepTicks ? t.stepTicks[n] : undefined, wait = pending[n];
+    if (tick === undefined || !TSK_TASK_RE.test(t.id)) return '<li>' + esc(s) + '</li>';
+    var checked = wait ? wait.checked : !!tick;
+    var by = wait ? tskData.me.name : tick && tick.by;
+    var disabled = locked || wait || !t.canStep || (tick && !tick.canUndo);
+    return '<li><label><input type="checkbox"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') +
+      ' onchange="tskStep(\'' + t.id + '\',' + n + ',this.checked)"><span>' + esc(s) +
+      (checked && by ? ' · ' + esc(by) : '') + (wait ? ' ⏳' : '') + '</span></label></li>';
+  }).join('') + '</ol>';
+}
+
 function tskTaskHtml(t, opt) {
   opt = opt || {};
   var pend = tskPendingOf('task', '', t.id), closed = t.state !== TSK_ST.OPEN;
@@ -744,7 +774,8 @@ function tskTaskHtml(t, opt) {
           '<div class="tsk-task-s">' + (opt.showTo ? 'ל' + esc(t.toLabel) + ' · ' : '') + 'מאת ' + esc(t.by) +
           (t.dueLabel ? ' · ' + esc(t.dueLabel) : '') + (t.overdue ? ' · <b>באיחור</b>' : '') + '</div>';
   if (!closed && Array.isArray(t.items) && t.items.length) h += '<div class="tsk-items-h">המוצרים בהזמנה:</div><ul class="tsk-items">' + t.items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>';   // SIT-288: all of them
-  if (!closed && Array.isArray(t.steps) && t.steps.length) h += '<ol class="tsk-steps">' + t.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>';   // SIT-287: what to do, in order
+  var pendingSteps = t.stepTicks ? tskStepPending(t.id) : {};
+  if (!closed && Array.isArray(t.steps) && t.steps.length) h += tskStepsHtml(t, pendingSteps, !!pend);
   if (!closed) h += tskWhoHtml(t);   // A10: who ordered
   var pics = Array.isArray(t.need) && (t.need.length || t.ask) && typeof tspFormHtml === 'function';   // APP-53: a task that asks for pictures (taskpics.js)
   if (pics && !closed && (opt.noPics || !(t.canDone && t.mine))) h += tspNeedHtml(t);
@@ -754,7 +785,7 @@ function tskTaskHtml(t, opt) {
   else if (TSK_TASK_RE.test(tskStr(t.id))) {
     var b = '';
     if (pics && !opt.noPics) h += tspFormHtml(t);
-    if (t.canDone && !pics) b += '<button class="btn tsk-yes" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.DONE + '\')">✓ בוצע</button>';
+    if (t.canDone && !pics && !Object.keys(pendingSteps).length) b += '<button class="btn tsk-yes" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.DONE + '\')">✓ בוצע</button>';
     if (t.canNotNeeded && !(t.canCancel && opt.cancel)) b += '<button class="btn btn-action" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.NOT_NEEDED + '\')">לא צריך</button>';
     if (t.canCancel && opt.cancel) b += '<button class="btn btn-action" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.CANCELLED + '\')">לבטל את המשימה</button>';
     if (t.canNotFound) b += '<button class="btn btn-action tsk-no" type="button" onclick="tskNfOpen(\'' + t.id + '\')">🔍 לא מצאתי</button>';
