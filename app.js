@@ -7451,6 +7451,8 @@ function doSubmitConstraintsV2() {
 
   // רק משמרות שהעובד נגע בהן נשלחות. משמרת שלא נבחרה = לא הוגשה,
   // וזה שונה מ"רוצה ויכול".
+  // the target or the note was changed: the whole form goes, as it stands on the screen. Else only what changed, and the target and the note stay as they were sent last
+  var edited = !!availDraft && !!(availDraft.targetEdited || availDraft.notesEdited);
   var entries = [];
   var untouched = 0;
   DAYS.forEach(function(day) {
@@ -7460,16 +7462,16 @@ function doSubmitConstraintsV2() {
       // what this phone already knows was sent is not sent again: another phone of the same person may have changed it since. A mark that came from the
       // fixed availability and was not touched goes as `fill`: the server writes it only where nothing was sent for the week
       var k = day + '|' + tpl.key, touched = !!availDraft && Object.prototype.hasOwnProperty.call(availDraft.marks, k);
-      if (!touched && sentWeeklyMarks[k] === stateIdx) return;
+      var known = sentWeeklyMarks[k] === stateIdx;
+      if (!touched && known && !edited) return;
       var entry = { day: day, templateKey: tpl.key, shiftName: tpl.label, status: STATUS_STATES[stateIdx].key };
-      if (!touched) entry.fill = true;
+      if (!touched && !known) entry.fill = true;
       entries.push(entry);
     });
   });
 
   var partialConstraints = INITIAL_DATA.partialConstraints === true;
-  var metaOnly = partialConstraints && sentMeta && availDraft && (availDraft.targetEdited || availDraft.notesEdited);
-  if (entries.length === 0 && !metaOnly) {
+  if (entries.length === 0) {
     showToast(sentMeta ? 'אין סימונים חדשים לשלוח.' : 'צריך לסמן משמרת.', 'error');
     return;
   }
@@ -7486,8 +7488,7 @@ function doSubmitConstraintsV2() {
   };
   // Older servers require the full target and notes on every submission.
   if (partialConstraints) payload.partial = true;
-  if (!partialConstraints || availDraft.targetEdited) payload.targetShifts = Number(targetShifts);
-  if (!partialConstraints || availDraft.notesEdited) payload.generalNotes = comments;
+  if (!partialConstraints || edited || !sentMeta) { payload.targetShifts = Number(targetShifts); payload.generalNotes = comments; }
 
   api('constraints', { payload: payload }, { post: true })
     .then(function(res) {
