@@ -7325,7 +7325,7 @@ function availDraftRestore() {
     if (parts.length !== 2) return;
     var day = parts[0], key = parts[1];
     if (!matrixData[day] || !(key in matrixData[day])) {
-      if (Object.keys(matrixData[day] || {}).length) delete d.marks[k];   // the shift was taken off this day; with no shifts at all nothing is known yet
+      if (SHIFT_TEMPLATES.length) delete d.marks[k];   // the shift was taken off this day; before the shifts are loaded nothing is known
       return;
     }
     var v = d.marks[k];
@@ -7335,6 +7335,7 @@ function availDraftRestore() {
     weeklyTouched[k] = true;
     setPillState(matrixPills[day] && matrixPills[day][key], idx);
   });
+  availDraftSave();
   var tIn = document.getElementById('targetShiftsInput');
   if (tIn && d.targetEdited && d.target) tIn.value = d.target;
   var cIn = document.getElementById('constraintComments');
