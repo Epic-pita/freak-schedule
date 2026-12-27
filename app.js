@@ -1244,7 +1244,7 @@ function renderManager(box, res) {
     var acts = mgrEl('div', 'mgr-acts');
     var ok = mgrEl('button', 'btn btn-sm mgr-approve'); ok.type = 'button'; mgrDecideSet(ok, 'swap:' + s.id, 'mgrApproveSwap', '✓ אשר');
     ok.onclick = function () {
-      openAppModal('אישור החלפה', s.date + ' · ' + s.shift + ': ' + s.proposed + ' במקום ' + s.orig + '. הלוח יתעדכן.', false, 'אשר', function () {
+      openAppModal('אישור החלפה', (dayIsOver(s.date) ? 'המשמרת הזאת כבר עברה.\n' : '') + s.date + ' · ' + s.shift + ': ' + s.proposed + ' במקום ' + s.orig + '. הלוח יתעדכן.', false, 'אשר', function () {
         mgrDecide('mgrApproveSwap', { swapId: s.id, proposed: s.proposed }, ok);
       });
     };
@@ -7731,6 +7731,7 @@ function triggerTakeSwapConfirm(swapId, sw) {
             loadOpenSwaps();
           } else {
             showToast('שגיאה: ' + (res ? res.error : ''), 'error');
+            loadOpenSwaps();   // refused: the list on this phone is older than the server's
           }
         });
     }
@@ -7772,6 +7773,7 @@ function triggerShiftSwapPrompt(shift) {
             loadMyShifts();
           } else {
             showToast('שגיאה: ' + (res ? res.error : ''), 'error');
+            loadMyShifts();   // a press whose answer was lost was saved: the card shows the request and its cancel button
           }
         });
     },
