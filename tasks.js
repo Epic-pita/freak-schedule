@@ -52,6 +52,7 @@ var tskFold = {};         // which folds are open: opening, closing, late, add, 
 var tskWant = '';         // the list an alert led to: scrolled to when it is drawn
 var tskPick = '';         // the card whose "not done" reasons are open: "<list>|<id>"
 var tskNf = '';           // the order task whose "לא מצאתי" reasons are open (a task id)
+var tskNfItems = [];
 var tskPollT = 0;         // the timer of the silent re-read while the tab is open (0 = off)
 var tskSeenOrders = null; // the ids of the order tasks the last answer held ({id: true}); null = no answer yet (the first read never beeps)
 var tskAudio = null;      // the Web Audio context, made on the tap that switches the sound on
@@ -461,16 +462,33 @@ function tskTaskSet(id, state) {
 function tskNfOpen(id) {
   if (!TSK_TASK_RE.test(tskStr(id))) return;
   tskNf = tskNf === id ? '' : id;
+  tskNfItems = [];
   tasksRender();
+}
+function tskNfItem(id, position, checked) {
+  if (tskNf !== id) return;
+  tskNfItems[position] = checked;
 }
 /** A reason of "לא מצאתי": kept on the phone first like every press; "אחר" needs a few words (the server checks too). */
 function tskNfPress(id, key) {
   if (!TSK_TASK_RE.test(tskStr(id)) || !TSK_KEY_RE.test(tskStr(key))) return;
   var chip = tskList(tskData && tskData.notFoundReasons).filter(function (c) { return c.key === key; })[0], t = tskTaskOf(id);
   if (!chip || !t) return;
+  var p = { taskId: id, state: TSK_ST.NOT_FOUND, reason: key };
+  if (Array.isArray(t.items) && t.items.length > 1) {
+    if (tskNf !== id) return;
+    p.missingItems = [];
+    t.items.forEach(function (s, i) {
+      if (tskNfItems[i + 1]) p.missingItems.push(i + 1);
+    });
+    if (!p.missingItems.length) {
+      tskMsg = { ok: false, text: 'צריך לבחור איזה מוצר לא מצאת' };
+      tasksRender();
+      return;
+    }
+  }
   var note = tskStr(tskDraft.notes['nf|' + id]).trim();
   if (chip.note && note.length < 2) { tskMsg = { ok: false, text: 'ב"אחר" צריך לכתוב במילה או שתיים למה' }; tasksRender(); return; }
-  var p = { taskId: id, state: TSK_ST.NOT_FOUND, reason: key };
   if (note) p.note = note;
   tskNf = '';
   tskPress('taskSet', p, '🔍 לא נמצא · ' + chip.label + ': ' + t.text);
@@ -773,7 +791,16 @@ function tskTaskHtml(t, opt) {
           '<div class="tsk-task-t">' + esc(t.text) + '</div>' +
           '<div class="tsk-task-s">' + (opt.showTo ? 'ל' + esc(t.toLabel) + ' · ' : '') + 'מאת ' + esc(t.by) +
           (t.dueLabel ? ' · ' + esc(t.dueLabel) : '') + (t.overdue ? ' · <b>באיחור</b>' : '') + '</div>';
-  if (!closed && Array.isArray(t.items) && t.items.length) h += '<div class="tsk-items-h">המוצרים בהזמנה:</div><ul class="tsk-items">' + t.items.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>';   // SIT-288: all of them
+  if (!closed && Array.isArray(t.items) && t.items.length) {
+    var choose = t.canNotFound && tskNf === t.id && t.items.length > 1;
+    h += '<div class="tsk-items-h">' + (choose ? 'מה לא מצאת? צריך לבחור לפחות מוצר אחד' : 'המוצרים בהזמנה:') + '</div>';
+    h += '<ul class="tsk-items' + (choose ? ' tsk-steps' : '') + '">' + t.items.map(function (s, i) {
+      if (!choose) return '<li>' + esc(s) + '</li>';
+      var n = i + 1;
+      return '<li><label><input type="checkbox"' + (tskNfItems[n] ? ' checked' : '') +
+        ' onchange="tskNfItem(\'' + t.id + '\',' + n + ',this.checked)"><span>' + esc(s) + '</span></label></li>';
+    }).join('') + '</ul>';
+  }
   var pendingSteps = t.stepTicks ? tskStepPending(t.id) : {};
   if (!closed && Array.isArray(t.steps) && t.steps.length) h += tskStepsHtml(t, pendingSteps, !!pend);
   if (!closed) h += tskWhoHtml(t);   // A10: who ordered
@@ -1171,7 +1198,8 @@ function tskMgrHtml() {
   if (nf.length) {   // an order task whose product was not on the shelf: its own line, with the reason (a decision for the owner of the order)
     h += '<div class="tsk-sec-h">🔍 לא נמצא השבוע · ' + nf.length + '</div>';
     nf.forEach(function (t) {
-      h += '<div class="tsk-mark">' + esc(t.text) + ' · ' + esc(t.stateReason) + (t.stateNote ? ' · ' + esc(t.stateNote) : '') + ' · ' + esc(t.stateBy) + ' ' + esc(t.stateAt) + '</div>';
+      var products = Array.isArray(t.missingItems) && Array.isArray(t.items) ? t.missingItems.map(function (n) { return t.items[n - 1]; }) : [];
+      h += '<div class="tsk-mark">' + esc(t.text) + (products.length ? ' · ' + esc(products.join(' · ')) : '') + ' · ' + esc(t.stateReason) + (t.stateNote ? ' · ' + esc(t.stateNote) : '') + ' · ' + esc(t.stateBy) + ' ' + esc(t.stateAt) + '</div>';
     });
   }
   var off = tskList(m.wavedOff);
