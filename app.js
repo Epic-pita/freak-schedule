@@ -947,7 +947,7 @@ function renderMyShifts(res) {
         btnSwap.type = 'button';
         btnSwap.className = 'btn btn-sm btn-secondary';
         btnSwap.style.marginTop = '10px';
-        btnSwap.textContent = 'בקש החלפה למשמרת זו 🔄';
+        btnSwap.textContent = 'לבקש החלפה למשמרת זו 🔄';
         btnSwap.onclick = function() { triggerShiftSwapPrompt(sh); };
         card.appendChild(btnSwap);
       } else if (sh.kind === 'chug') {
@@ -4770,7 +4770,7 @@ function mgrStaffPersonEl(sheet, p) {
     (st && st !== 'פעיל' ? ' <em class="mgr-staff-st">' + esc(st) + '</em>' : '')));
 
   if (st === 'פעיל') sheet.appendChild(mgrStaffWaAppEl());
-  else if (st === 'מתלמד') sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-trnoapp', 'הכניסה לאפליקציה תיפתח כשהסטטוס בטאב עובדים ישתנה לפעיל. אז יופיע כאן הקישור לשליחה.'));
+  else if (st === 'מתלמד') sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-trnoapp', 'הכניסה לאפליקציה תיפתח כשהסטטוס בלשונית עובדים ישתנה לפעיל. אז יופיע כאן הקישור לשליחה.'));
 
   // 📄 the 101 form
   var s1 = mgrStaffSec(sheet, '📄 טופס 101', 'mgr-staff-s101');
@@ -4964,7 +4964,7 @@ function mgrStaffWaitEl(sheet, t) {
   sheet.appendChild(mgrStaffWhoEl(t));
   sheet.appendChild(mgrEl('div', 'mgr-legend', 'לא מכירים את המייל? לשאול את העובד לפני שמאשרים. מי שמחזיק במייל הזה ייכנס לאפליקציה בשם הזה.'));
   mgrStaffKindsEl(sheet);
-  if (mgrStaffKind === 'trainee') sheet.appendChild(mgrEl('div', 'mgr-note mgr-staff-waittr', 'בסטטוס מתלמד הכניסה לאפליקציה עוד סגורה. היא תיפתח כשהסטטוס בטאב עובדים ישתנה לפעיל.'));
+  if (mgrStaffKind === 'trainee') sheet.appendChild(mgrEl('div', 'mgr-note mgr-staff-waittr', 'בסטטוס מתלמד הכניסה לאפליקציה עוד סגורה. היא תיפתח כשהסטטוס בלשונית עובדים ישתנה לפעיל.'));
   sheet.appendChild(mgrEl('div', 'mgr-legend', 'התפקיד סומן לפי מה שנבחר בטופס. אפשר לשנות. עד האישור אי אפשר להיכנס לאפליקציה בשם הזה.'));
   if (mgrStaffKind === 'instructor' || mgrStaffKind === 'both') sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-waitdm', 'למנחים: את ההרשאה "מנחה" פותחים בנפרד במסך ההרשאות.'));
   sheet.appendChild(mgrStaffBtn('btn mgr-staff-waitgo', 'לאשר', tag, function () {
@@ -7775,7 +7775,7 @@ function loadOpenSwaps() {
 
       renderTakenSwaps(container);
       if (res.swaps.length === 0) {
-        if (!swapTaken.length) container.innerHTML = '<div class="card"><div class="empty-state">אין כרגע בקשות החלפה פתוחות.<br>רוצים להחליף משמרת? במסך "שלי", ליד המשמרת, לוחצים "בקש החלפה למשמרת זו 🔄".</div></div>';
+        if (!swapTaken.length) container.innerHTML = '<div class="card"><div class="empty-state">אין כרגע בקשות החלפה פתוחות.<br>רוצים להחליף משמרת? במסך "שלי", ליד המשמרת, לוחצים "לבקש החלפה למשמרת זו 🔄".</div></div>';
         return;
       }
 

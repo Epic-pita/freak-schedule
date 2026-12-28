@@ -692,8 +692,9 @@ function tskPut(id, html) {
   var a = document.activeElement;
   if (a && a !== document.body && typeof el.contains === 'function' && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(tskStr(a.tagName)) && a.type !== 'checkbox') {
     // A closed order must show the stop instruction. The reason is already in tskDraft.
-    var order = tskNf && tskTaskOf(tskNf);
-    if (!tskNf || (order && order.state === TSK_ST.OPEN) || !a.dataset || a.dataset.order !== tskNf) return;
+    var orderId = a.dataset && a.dataset.order;
+    var order = orderId && tskTaskOf(orderId);
+    if (!orderId || (order && order.state === TSK_ST.OPEN)) return;
   }
   el.innerHTML = html;
 }
@@ -936,7 +937,7 @@ function tskUseHtml(d) {
   // a done card leaves the list at once (a standing decision on every task list); only "not mine" stays, folded, so a mistake can be corrected
   var rest = cards.filter(function (c) { return c.state === TSK_USE_ST.NOT_MINE; });
   var h = '<div class="tsk-sec-h">🧭 לנסות במערכת' + (open.length ? ' · ' + open.length : '') + '</div>';
-  if (!open.length) h += '<div class="mgr-empty">אין עכשיו מה לנסות — תודה!</div>';
+  if (!open.length) h += '<div class="mgr-empty">אין עכשיו מה לנסות. תודה.</div>';
   open.forEach(function (c) {
     var pend = tskPendingOf('use', '', c.id);
     h += '<div class="tsk-card use' + (pend ? ' pend' : '') + '"><div class="tsk-card-t">' + esc(c.systemLabel) + ' · ' + esc(c.title) + '</div>';
