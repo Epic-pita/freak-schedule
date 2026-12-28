@@ -74,7 +74,7 @@ var TAB_ASKED = '', PLACE_ASKED = false;
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();
-/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?fault=push": the report of a fault, from the page of the phone's alerts or from another page. */
+/** "?list=opening": the alert of a list that was not finished was tapped on a closed phone. "?list=items": the managers' alert of the new items that were proposed (BUY-04). "?fault=push": the report of a fault, from the page of the phone's alerts or from another page. */
 var TASKS_ASKED = '';
 /** Where a report may be asked from ("?fault=…", the link "דיווח תקלה" of the other pages): the system and the name of the screen. */
 var FAULT_FROM = { push: ['S-WS', 'התראות לטלפון'], home: ['S-APP', 'FREAK צוות'], till: ['S-POS', 'קופת הדוכן'], cards: ['S-CARD', 'הצעות קלפים'], event: ['S-EVT', 'כרטיס אירוע'], report: ['S-EVT', 'סיכום האירוע'],
@@ -83,7 +83,7 @@ var FAULT_FROM = { push: ['S-WS', 'התראות לטלפון'], home: ['S-APP', 
   try {
     var q = new URLSearchParams(window.location.search), list = q.get('list'), fault = q.get('fault');
     if (!list && !fault) return;
-    if (/^(opening|closing|late)$/.test(list) || Object.prototype.hasOwnProperty.call(FAULT_FROM, fault)) { TASKS_ASKED = list || 'fault:' + fault; openAgain(list ? '?list=' + list : '?fault=' + fault); }
+    if (/^(opening|closing|late|items)$/.test(list) || Object.prototype.hasOwnProperty.call(FAULT_FROM, fault)) { TASKS_ASKED = list || 'fault:' + fault; openAgain(list ? '?list=' + list : '?fault=' + fault); }
     window.history.replaceState(null, '', './');
   } catch (e) {}
 })();

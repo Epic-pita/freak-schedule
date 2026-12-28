@@ -39,6 +39,8 @@ var alrSending = '';   // the tap id on its way
 var alrDone = {};      // alert id → until when "✓ נרשם שראית" is shown
 var alrKnown = null;   // the ids to confirm of the last answer (null = no answer yet: the first read never vibrates)
 var alrFold = false;
+var alrShut = {};      // BUY-04: a proposal of a new item, after "ראיתי": alert id → until when the strip leaves it out. Only in memory: every opening of the app shows it again until a manager answers
+var ALR_SHUT_MS = 21600000;   // and a screen that is never closed shows it again after six hours, with no ring
 var alrMem = {};       // owner → presses the phone's storage refused to keep
 var alrHtml = '';
 
@@ -84,6 +86,7 @@ function alrDrop(tapId) {
 
 /* ---- "ראיתי" ---- */
 function alrSeen(id) {
+  if (alrList.some(function (a) { return a.id === id && a.source === 'ITEM'; })) { alrShut[id] = Date.now() + ALR_SHUT_MS; alrRender(); }
   if (!alrOn() || !alrList.some(function (a) { return a.id === id && a.mine === 'must' && !a.report && !a.list; })) return;
   if (alrQueue().some(function (x) { return x.id === id; })) return;   // the first tap is already on its way
   var a = alrList.filter(function (x) { return x.id === id; })[0];
@@ -234,10 +237,23 @@ function alrFaultPic(id) {
     alrRender();
   });
 }
+/** 28/12 (BUY-14): the deliveries that arrived and were not typed, with the items; or that nobody can say now. Under the title, for whoever handles them only. */
+function alrGoods(g) {
+  if (g.down) return alrLine('alr-s', 'יכול להיות שיש משלוחים שמחכים ולא רואים אותם כאן. כדאי לבדוק במסך הניהול.');
+  var h = (Array.isArray(g.list) ? g.list : []).map(function (d) {
+    var items = (Array.isArray(d.items) ? d.items : []).map(alrStr), more = Number(d.n) - items.length;
+    return '<div class="alr-g"><b><bdi>' + esc(d.supplier) + '</bdi></b>' + (d.day ? ' · הגיע ' + esc(d.day) : '') + (items.length ? '<ul>' + items.map(function (t) { return '<li><bdi>' + esc(t) + '</bdi></li>'; }).join('') + '</ul>' : '') +
+      (more > 0 ? '<div>' + (items.length ? 'ועוד ' : '') + (more === 1 ? 'פריט אחד' : more + ' פריטים') + '</div>' : '') + '</div>';
+  }).join('');
+  if (h) h = '<div class="alr-gs" tabindex="0">' + h + '</div>';   // a long list scrolls in its own place, the buttons stay near
+  if (Number(g.more) > 0) h += alrLine('alr-s', Number(g.more) === 1 ? 'ועוד משלוח אחד במסך הניהול.' : 'ועוד ' + Number(g.more) + ' משלוחים במסך הניהול.');
+  return h + alrLine('alr-s', 'אלה הפריטים שלא הוקלד מהם כלום. אחרי שמקלידים אותם בכספית ההתראה יורדת לבד.');
+}
 function alrRow(o) {
   var busy = o.item && alrSending === o.item.tapId, h = '<div class="alr-row' + (o.done ? ' ok' : '') + '"><div class="alr-t">🔔 <bdi>' + esc(o.title) + '</bdi></div>';
   if (o.a && o.a.unknownShift) h += alrLine('alr-s', 'לא ידוע מי במשמרת היום, לכן זה מופיע אצל כולם.');
   if (o.a) h += alrLine('alr-s', alrTeam(o.a));
+  if (o.a && o.a.goods && !o.done) h += alrGoods(o.a.goods);
   if (o.done) h += alrLine('alr-m', '✓ נרשם שראית');
   else if (o.item) h += alrLine('alr-m', !busy && o.item.why === 'net' ? 'אין קליטה. האישור יישלח לבד כשהקליטה תחזור.'
                                       : !busy && o.item.why ? 'האישור עוד לא נרשם. הוא יישלח שוב לבד בעוד דקה.' : 'נשלח…');
@@ -246,7 +262,7 @@ function alrRow(o) {
   else if (o.a.list) h += '<div class="alr-acts"><button type="button" data-alr="list" data-id="' + esc(o.a.id) + '">לרשימה</button></div>';   // APP-59
   else {
     h += '<div class="alr-acts">' + (o.a.clock ? '<button type="button" data-alr="clock">לשעון</button>' : '') + '<button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
-         (o.a.go === 'tasks' || (o.a.go === 'staff' && typeof mgrGoStaff === 'function') || ((o.a.go === 'guides' || o.a.go === 'place' || o.a.go === 'notes') && alrHasGuides()) ? '<button type="button" data-alr="go" data-id="' + esc(o.a.id) + '">לטפל</button>' : ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
+         (o.a.go === 'tasks' || (o.a.go === 'staff' && typeof mgrGoStaff === 'function') || (o.a.go === 'items' && typeof tskItemsOpen === 'function') || ((o.a.go === 'guides' || o.a.go === 'place' || o.a.go === 'notes') && alrHasGuides()) ? '<button type="button" data-alr="go" data-id="' + esc(o.a.id) + '">לטפל</button>' : ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
   }
   return h + '</div>';
 }
@@ -262,7 +278,8 @@ function alrRender() {
       if (a.report && ((typeof olnShows === 'function' && olnShows('report')) || !(a = alrDuty(a)))) return;   // the line at the top says it already (oneline.js)
       if (a.clock && alrClockSaid(a.clock)) return;
       var it = q.filter(function (x) { return x.id === a.id; })[0], done = Number(alrDone[a.id]) > now;
-      if (a.mine === 'must' || done) rows.push({ a: a, title: a.title, item: a.mine === 'must' ? it : null, done: done && a.mine !== 'must' });
+      var stays = a.source === 'ITEM' && a.open && a.mine === 'seen' && !(alrShut[a.id] > now);   // the server does not ask again, and it still waits for an answer
+      if (a.mine === 'must' || done || stays) rows.push({ a: a, title: a.title, item: a.mine === 'must' ? it : null, done: done && a.mine !== 'must' });
     });
     // a press that waits and is not in the list (the app was opened again with no signal, or the alert closed meanwhile)
     q.forEach(function (x) { if (!alrList.some(function (a) { return a.id === x.id; })) rows.push({ title: x.title, item: x }); });
@@ -309,6 +326,7 @@ function alrBox() {
     '.alr-acts button{background:#fff;color:#7f1d1d}.alr-acts a{background:none;color:#fff}.alr-more,.alr-old{margin-top:8px;color:var(--warning)}' +
     '.alr-fold{margin-top:10px;padding:0 12px;border-radius:10px;background:var(--card-bg);border:1px solid var(--border)}.alr-fold summary{display:flex;align-items:center;gap:8px;min-height:46px;font-weight:700;cursor:pointer;list-style:none}.alr-fold summary::-webkit-details-marker{display:none}.alr-fold summary::before{content:"";flex:none;width:7px;height:7px;margin-inline:3px 4px;border:solid var(--text-muted);border-width:0 0 2px 2px;transform:rotate(45deg)}.alr-fold[open] summary::before{transform:rotate(-45deg)}' +
     '.alr-say{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.alr-pic{display:block;max-width:100%;max-height:60vh;border-radius:8px;margin:8px 0}.alr-acts{flex-wrap:wrap}' +
+    '.alr-gs{max-height:38vh;overflow-y:auto}.alr-g{margin-top:8px;font-size:15px}.alr-g ul{margin:4px 0;padding-inline-start:20px}.alr-g li{overflow-wrap:anywhere}' +
     '.alr-old1{padding:9px 0;border-top:1px solid var(--border)}.alr-fold .alr-s{color:var(--text-muted)}.alr-fold>.alr-s{padding:8px 0;border-top:1px solid var(--border)}' +
     '.alr-push{display:flex;align-items:center;min-height:48px;border-top:1px solid var(--border);color:var(--info)}' +
     '.alr-q{position:absolute;top:11px;inset-inline-end:20px;width:44px;height:44px;border-radius:50%;border:1px solid var(--border);background:var(--card-inner);color:var(--info);font-size:16px;font-weight:800;cursor:pointer}' +
@@ -332,6 +350,7 @@ function alrBox() {
       var to = alrList.filter(function (a) { return a.id === id; })[0];
       alrSeen(id);
       if (to && to.go === 'staff') { mgrGoStaff(); return; }   // 28/12: a new worker waits; it scrolls to the list by itself
+      if (to && to.go === 'items') { delete alrShut[id]; tskItemsOpen(); return; }   // BUY-04: the form of the reports, over any screen, on the proposals that wait. Not answered: the strip still shows it
       switchTab(to && to.go === 'tasks' ? 'tabTasks' : 'tabGuides');
       if (to && to.go === 'guides') alrSeek('applies', 20);
       if (to && to.go === 'notes') alrSeek('notes', 20);
@@ -385,7 +404,7 @@ function alrPushForget() {
 function alrWatch() {
   if (alrGen === loginGen) return;
   alrGen = loginGen;
-  alrList = []; alrNotes = []; alrOkAt = ''; alrFail = false; alrReading = false; alrSeq++; alrSending = ''; alrDone = {}; alrKnown = null; alrFold = false;
+  alrList = []; alrNotes = []; alrOkAt = ''; alrFail = false; alrReading = false; alrSeq++; alrSending = ''; alrDone = {}; alrKnown = null; alrFold = false; alrShut = {};
   alrRender();
   alrPushForget();
   alrLoad();
@@ -399,7 +418,7 @@ function alrWake() {
 }
 setInterval(alrWatch, ALR_WATCH_MS);
 setInterval(alrWake, ALR_EVERY_MS);
-document.addEventListener('visibilitychange', alrWake);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) alrShut = {}; alrWake(); alrRender(); });
 window.addEventListener('online', function () {
   if (alrOn()) alrQueue().forEach(function (it) { if (it.nextAt) { it.nextAt = 0; alrPut(it); } });
   alrWake();
