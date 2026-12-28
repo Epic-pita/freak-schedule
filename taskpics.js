@@ -44,17 +44,21 @@ function tspPut(kind, id, v) {
   return Promise.resolve().then(function () { return tspDb('readwrite', function (s) { return v ? s.put(v, key) : s.delete(key); }); })
     .then(function () { if (v) tspNoStore = false; }, function () { if (v) { tspNoStore = true; tasksRender(); } });
 }
-/** At a login: this person's pictures that wait come back and go on. */
-function tspLoad() {
-  var owner = clockOwner(), gen = loginGen;
-  if (!owner) return Promise.resolve();
+/** Everything in the storage: [[key, value]]. Also for taskfiles.js, whose files are kept beside the pictures. */
+function tspAll() {
   return Promise.resolve().then(function () {
     return tspDb('readonly', function (s) {
       var out = { result: [] };
       s.openCursor().onsuccess = function (e) { var c = e.target.result; if (c) { out.result.push([String(c.key), c.value]); c.continue(); } };
       return out;
     });
-  }).then(function (all) {
+  });
+}
+/** At a login: this person's pictures that wait come back and go on. */
+function tspLoad() {
+  var owner = clockOwner(), gen = loginGen;
+  if (!owner) return Promise.resolve();
+  return tspAll().then(function (all) {
     if (gen !== loginGen) return;
     all.forEach(function (x) {
       var k = x[0].split('|'), v = x[1], id = k.slice(2).join('|');
