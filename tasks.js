@@ -94,7 +94,7 @@ function tskStoreWrite(o) {
 function tskQItem(it) {
   if (!it || typeof it !== 'object' || !/^[A-Za-z0-9-]{8,40}$/.test(tskStr(it.tapId))) return null;
   if (['taskTick', 'taskSummary', 'taskAdd', 'taskSet', 'taskStep', 'taskExample', 'taskUse', 'taskReport'].indexOf(it.action) === -1 || !it.params || typeof it.params !== 'object') return null;
-  return { tapId: it.tapId, action: it.action, params: it.params, label: tskStr(it.label).slice(0, 140), deviceAt: tskStr(it.deviceAt),
+  return { tapId: it.tapId, action: it.action, params: it.params, exampleUp: it.exampleUp, label: tskStr(it.label).slice(0, 140), deviceAt: tskStr(it.deviceAt),
            holdUntil: Number(it.holdUntil) || 0, wait: !!it.wait, tries: Number(it.tries) || 0, why: tskStr(it.why) };
 }
 /**
@@ -142,9 +142,9 @@ function tskQLoad() {
   tskQ = owner ? tskList(o.byOwner[owner]).map(tskQItem).filter(Boolean) : [];
   tskReportBtn(!!owner);
   tskRefused = owner ? tskList(o.refused[owner]).filter(function (r) { return /^[A-Za-z0-9-]{8,40}$/.test(tskStr(r.tapId)); }) : [];
+  if (typeof tsfLoad === 'function') tsfLoad();   // load the examples before sending a queued task
   if (tskQ.length) { tskQ.forEach(function (it) { it.why = 'net'; }); tskSendNext(); }
   if (typeof tspLoad === 'function') tspLoad();   // APP-53 (taskpics.js): this person's pictures that wait
-  if (typeof tsfLoad === 'function') tsfLoad();   // APP-112 (taskfiles.js): the videos and files that wait
 }
 /** The presses of this person still on the phone (for the logout warning). */
 function tskQWaitingCount() { return tskQ.length + (typeof tspWaiting === 'function' ? tspWaiting() : 0) + (typeof tsfWaiting === 'function' ? tsfWaiting() : 0); }
@@ -157,6 +157,7 @@ function tskPress(action, params, label, hold) {
   var it = { tapId: typeof clockTapId === 'function' ? clockTapId() : String(Date.now()) + 'tsk0000', action: action, params: params,
              label: tskStr(label).slice(0, 140), deviceAt: typeof clockNowText === 'function' ? clockNowText() : '',
              holdUntil: hold ? Date.now() + TSK_HOLD_MS : 0, wait: false, tries: 0, why: '' };
+  if (action === 'taskAdd' && typeof tsfExampleSent === 'function') it.exampleUp = tsfExampleSent(it.tapId);
   tskQ.push(it);
   tskQSave();
   tskMsg = null;
@@ -186,6 +187,11 @@ function tskDismiss(tapId) {
 /** Send the first press that may go now — one at a time, in order. */
 function tskSendNext() {
   if (tskSending) return;
+  // a new task that waits for its example steps behind the presses after it: they do not need it
+  var waits = function (q) { return q.action === 'taskAdd' && !!q.exampleUp && typeof tsfWaitForExample === 'function' && tsfWaitForExample(q); };
+  var left = tskQ.length;
+  while (left && waits(tskQ[0])) { tskQ.push(tskQ.shift()); left--; }
+  if (tskQ.length && !left) return;
   var now = Date.now(), it = tskQ[0];
   if (it && tskStoreRead().answered.indexOf(it.tapId) !== -1) {   // R2-N2: answered or undone in another window of the phone
     tskQ.shift();
@@ -202,6 +208,7 @@ function tskSendNext() {
   tskSending = it.tapId;
   var body = {};
   Object.keys(it.params).forEach(function (k) { body[k] = it.params[k]; });
+  if (it.action === 'taskAdd' && it.exampleUp) body.hasExample = true;
   body.tapId = it.tapId;
   body.deviceAt = it.deviceAt;
   api(it.action, body, { post: true }).then(function (res) {
@@ -220,6 +227,7 @@ function tskAnswer(it, res) {
     if (it.action === 'taskReport' && typeof tspSend === 'function') tspSend();   // its picture goes after it, and needs to know who I am (tskData)
     if (it.action === 'taskTick' && !tskQ.some(function (x) { return x.action === 'taskTick'; }) && typeof alrAgain === 'function') alrAgain();   // the alert of a list that was finished goes now
     tskMsg = it.action === 'taskTick' || it.action === 'taskStep' ? null : { ok: true, text: tskStr(res.message) || '✓ נשמר' };   // a tick is seen in its own line: a message above the list would move it from under the finger
+    if (tskMsg && (it.action === 'taskExample' || it.params.file)) tskMsg.file = true;
     tasksRender();
     tskSendNext();
     return;
@@ -236,6 +244,7 @@ function tskAnswer(it, res) {
     tskMsg = { ok: false, text: res.transport ? '⏳ אין קליטה — הסימון שמור במכשיר ויישלח לבד'
                                : unknown ? '⏳ השרת עוד לא מכיר את המשימות — הסימון שמור במכשיר ויישלח כשיחזור'
                                : '⏳ ' + tskStr(res.error) + ' — יישלח שוב בעוד דקה' };
+    if (it.action === 'taskExample' || it.params.file) tskMsg.file = true;
     tasksRender();
     tskTimers();
     return;
@@ -245,9 +254,9 @@ function tskAnswer(it, res) {
   tskQ = tskQ.filter(function (x) { return x.tapId !== it.tapId; });
   it.why2 = res.error;
   var back = tskDraftBack(it);
-  if (typeof tsfAnswered === 'function') tsfAnswered(it, res);   // after the draft: an example file goes back to the form with its text
+  if (typeof tsfAnswered === 'function') tsfAnswered(it, res);
   // review SF7 / R2-SF2: what was typed in a refused summary / task goes back into its form, or onto this line
-  tskQSave(it.tapId, { tapId: it.tapId, label: tskCut(it.label + (back ? ' · ' + back : ''), 600), error: tskStr(res.error).slice(0, 200), act: it.action });
+  tskQSave(it.tapId, { tapId: it.tapId, label: tskCut(it.label + (back ? ' · ' + back : ''), 600), error: tskStr(res.error).slice(0, 200), act: it.action, file: !!it.params.file, exampleLost: it.exampleLost });
   tskMsg = null;
   tasksRender();
   tskSendNext();
@@ -307,6 +316,8 @@ function tskDraftBack(it) {
       tskDraft.add.day = recipient.slice(6, 16);
       tskDraft.add.slot = recipient;
     }
+    var restored = tskDraft.add.to === 'shift' ? tskDraft.add.slot : tskDraft.add.to;
+    if (restored === recipient) it.restoredTo = recipient;
     tskFold.add = true;
     blur();
     return 'מה שהוקלד חזר לטופס' + (gone.length ? ' (מי שנבחר כבר לא ברשימה — חזר כ"המשמרת הבאה")' : '');
@@ -620,6 +631,11 @@ function tskAddTask() {
   if (pic.err) { tskMsg = { ok: false, text: pic.err }; tasksRender(); return; }
   if (pic.need.length) p.need = pic.need;
   var file = a.pic === 'video' || a.pic === 'file' ? a.pic : '';
+  if (file && typeof tsfOn === 'function' && !tsfOn()) {
+    tskMsg = { ok: false, text: 'אי אפשר לשלוח את המשימה כרגע. נסו שוב בהמשך.' };
+    tasksRender();
+    return;
+  }
   if (file) {   // "file:" before the recipient: a server that does not know files refuses the task instead of forgetting what was asked
     p.file = file;
     p.to = 'file:' + to;
@@ -631,8 +647,7 @@ function tskAddTask() {
     p.to = 'steps:' + p.to;
   }
   tskDraft.add = { text: '', to: a.to, day: a.day, slot: a.slot, due: a.due, time: '', pic: 'none', names: ['', ''] };
-  var tap = tskPress('taskAdd', p, '＋ ' + text + (pic.need.length ? ' · 📷 ' + pic.need.length : ''));
-  if (typeof tsfExampleSent === 'function') tsfExampleSent(tap);
+  tskPress('taskAdd', p, '＋ ' + text + (pic.need.length ? ' · 📷 ' + pic.need.length : ''));
 }
 function tskNextDay(iso) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tskStr(iso));
@@ -702,8 +717,11 @@ function tskBadge() {
 function tskPut(id, html) {
   var el = tskEl(id);
   if (!el) return;
+  var files = typeof tsfOn === 'function' && !!tsfOn();
+  var switched = el.tskFilesOn !== files;
+  el.tskFilesOn = files;
   var a = document.activeElement;
-  if (a && a !== document.body && typeof el.contains === 'function' && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(tskStr(a.tagName)) && a.type !== 'checkbox') {
+  if (!switched && a && a !== document.body && typeof el.contains === 'function' && el.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(tskStr(a.tagName)) && a.type !== 'checkbox') {
     // A closed order must show the stop instruction. The reason is already in tskDraft.
     var orderId = a.dataset && a.dataset.order;
     var order = orderId && tskTaskOf(orderId);
@@ -789,7 +807,11 @@ function tasksRender() {
 function tskQueueHtml() {
   var h = '';
   tskQ.forEach(function (it) {
-    if (typeof tsfHidden === 'function' && tsfHidden(it.action)) return;
+    if (it.exampleChoice) {
+      h += '<div class="tsk-q no" role="alert">' + tsfAskHtml(it) + '</div>';
+      return;
+    }
+    if (typeof tsfHidden === 'function' && tsfHidden(it.action, it.params.file)) return;
     var held = it.holdUntil > Date.now() && tskSending !== it.tapId;
     h += '<div class="tsk-q">' + (held ? '' : '⏳ ') + esc(it.label) +
          (held ? ' <button class="btn btn-action tsk-undo" type="button" onclick="tskUndo(\'' + it.tapId + '\')">↩︎ ביטול</button>'
@@ -797,8 +819,9 @@ function tskQueueHtml() {
   });
   if (tskNoStore && tskQ.length) h += '<div class="tsk-q no">⚠️ הטלפון לא שומר את הסימון — לא לסגור את האפליקציה עד שהוא נשלח</div>';
   tskRefused.forEach(function (r) {
-    if (typeof tsfHidden === 'function' && tsfHidden(r.act)) return;
+    if (typeof tsfHidden === 'function' && tsfHidden(r.act, r.file)) return;
     h += '<div class="tsk-q no">⚠️ לא נרשם: ' + esc(r.label) + ' — ' + esc(r.error) +
+         (r.exampleLost && typeof tsfOn === 'function' && tsfOn() ? ' הקובץ לדוגמה לא חזר לטופס.' : '') +
          ' <button class="btn btn-action" type="button" onclick="tskDismiss(\'' + r.tapId + '\')">✕ הבנתי</button></div>';
   });
   return h;
@@ -1200,14 +1223,14 @@ function tskAddHtml(d) {
   if (!shift) h += '</div>' + (a.due === 'none' ? '' : '<label>שעה (לא חובה)</label><input type="time" value="' + esc(a.time) + '" oninput="tskDraftSet(\'add.time\', this.value)">');
   if (d.taskSteps) h += '<label>שלבים (לא חובה)</label><textarea rows="3" placeholder="שלב בכל שורה" oninput="tskDraftSet(\'add.steps\',this.value)">' + esc(tskStr(a.steps)) + '</textarea>';
   var files = typeof tsfOn === 'function' && !!tsfOn();
-  if (!files && (a.pic === 'video' || a.pic === 'file')) a.pic = 'none';
+  var pic = !files && (a.pic === 'video' || a.pic === 'file') ? 'none' : a.pic;
   h += '<label>' + (files ? 'מה צריך לקבל בחזרה?' : 'צריך תמונה?') + '</label><div class="tsk-chips">' + [['none', files ? 'כלום' : 'בלי תמונה'], ['one', 'תמונה אחת'], ['many', 'כמה תמונות']].concat(files ? [['video', 'סרטון'], ['file', 'קובץ']] : []).map(function (x) {
-         return '<button class="mgr-chip' + (a.pic === x[0] ? ' on' : '') + '" type="button" onclick="tskReportBlur();tskDraftSet(\'add.pic\',\'' + x[0] + '\');tasksRender()">' + x[1] + '</button>';
+         return '<button class="mgr-chip' + (pic === x[0] ? ' on' : '') + '" type="button" onclick="tskReportBlur();tskDraftSet(\'add.pic\',\'' + x[0] + '\');tasksRender()">' + x[1] + '</button>';
        }).join('') + '</div>' +
        (a.pic === 'many' ? '<label>מה יש בכל תמונה?</label>' + a.names.map(function (n, i) {
          return '<input type="text" class="tsp-name" maxlength="40" aria-label="תמונה ' + (i + 1) + '" placeholder="' + (['למשל: צד קדמי', 'למשל: צד אחורי'][i] || 'עוד תמונה') + '" value="' + esc(n) + '" oninput="tskDraftSet(\'pic.' + i + '\', this.value)">';
        }).join('') + '<button class="link-btn" type="button" onclick="tskPicLine()">＋ עוד תמונה</button>' : '') +
-       (a.pic === 'none' ? '' : '<div class="tsk-card-s">אי אפשר לסגור את המשימה כבוצעה בלי ' + ({ one: 'התמונה', many: 'כל התמונות', video: 'הסרטון', file: 'הקובץ' }[a.pic]) + '. מי שמגיש יכול גם לכתוב תשובה.</div>') +
+       (pic === 'none' ? '' : '<div class="tsk-card-s">אי אפשר לסגור את המשימה כבוצעה בלי ' + ({ one: 'התמונה', many: 'כל התמונות', video: 'הסרטון', file: 'הקובץ' }[pic]) + '. מי שמגיש יכול גם לכתוב תשובה.</div>') +
        (files ? tsfAddHtml() : '') +
        '<button class="btn" type="button" onclick="tskAddTask()">שלח משימה</button>' +
        '<div class="tsk-card-s">כולם רואים מי נתן את המשימה; מי שנתן אותה ומנהלים יכולים לבטל אותה.</div></details>';
