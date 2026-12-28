@@ -737,6 +737,7 @@ function switchTab(tabId) {
   if (activeNav) activeNav.classList.add('active');
 
   if (tabId === 'tabSwaps') loadOpenSwaps();
+  if (tabId === 'tabConstraints') refreshAvailability();
   if (tabId === 'tabWeek') loadWeekBoard();
   if (tabId === 'tabSkills') loadMySkills();
   if (tabId === 'tabManager') openManagerTab();   // stage 7: the last answers at once, the fresh ones behind them
@@ -5618,6 +5619,16 @@ function clockChoose(c) {
   clockTap('clockIn', { purpose: String(c.purpose), ref: String(c.ref == null ? '' : c.ref), note: '' }, String(c.label || ''));
 }
 
+/** Only an assigned stall on today's plan. The till is a link, never a clock tap. */
+function clockTillLink(card, shift) {
+  if (!/^(custom|event|tpl):/.test(shift.purpose) || !/(^|[^א-ת])דוכן(?![א-ת])/.test(shift.label)) return;
+  var link = mgrEl('a', 'btn btn-secondary clock-till', FAULT_FROM.till[1]);
+  link.setAttribute('href', 'https://epic-pita.github.io/freak-pos/');
+  link.setAttribute('target', '_blank');
+  link.setAttribute('rel', 'noopener');
+  card.appendChild(link);
+}
+
 function renderClock() {
   var box = document.getElementById('clockCard');
   if (!box) return;
@@ -5656,6 +5667,9 @@ function renderClock() {
     acts.appendChild(clockBtn('btn clock-out', '⏹ יציאה', function () { clockTap('clockOut', o.pairId ? { pairId: String(o.pairId) } : {}, ''); }));
     acts.appendChild(clockBtn('btn btn-secondary clock-switch', '🔁 עברתי ל…', function () { clockOpenSheet('switch'); }));
     card.appendChild(acts);
+    clockList(d && d.plan).forEach(function (c) {
+      if (c.purpose === o.purpose) clockTillLink(card, c);
+    });
     clockReportEl(card, clockReportsToday(d));
   } else {
     if (v.last && v.last.action === 'clockOut') card.appendChild(mgrEl('div', 'clock-now clock-left', '⏹ יציאה ב-<bdi>' + clockHM(v.last.deviceAt) + '</bdi> ' + clockTapMark(v.last)));
@@ -5663,7 +5677,10 @@ function renderClock() {
     if (only) card.appendChild(mgrEl('div', 'mgr-legend clock-by-report', 'השעות של הקבוצה נרשמות עם הדיווח, בלי שעון.'));
     if (plan.length) {
       card.appendChild(mgrEl('div', 'mgr-sub clock-plan-h', 'בסידור היום:'));
-      plan.forEach(function (c) { card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה עכשיו · ' + clockChoiceHtml(c), function () { clockChoose(c); })); });
+      plan.forEach(function (c) {
+        card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה עכשיו · ' + clockChoiceHtml(c), function () { clockChoose(c); }));
+        clockTillLink(card, c);
+      });
       clockReportEl(card, clockReportsToday(d));
       card.appendChild(clockBtn('btn btn-secondary clock-other', '▶ משהו אחר…', function () { clockOpenSheet('pick'); }));
     } else {
@@ -7166,7 +7183,7 @@ function renderMatrixInto(containerId, data, pills, cycleFn, keep) {
   });
 }
 
-function renderConstraintsMatrix(keep) {
+function renderConstraintsMatrix(keep, newWeek) {
   if (!keep) {
     weeklyTouched = {};
     sentWeeklyMarks = {};
@@ -7180,7 +7197,7 @@ function renderConstraintsMatrix(keep) {
   if (!keep) {
     availHookInputs();
     showSavedAvailability(SafeStorage.get(SENT_KEY + (clockOwner() || identityKey())));
-    availDraftRestore();
+    if (!newWeek) availDraftRestore();
     availStatusRender();
   }
 }
@@ -7538,10 +7555,36 @@ function showSavedAvailability(saved, press) {
   availStatusRender();
 }
 
+// A phone left open can cross Sunday. A rejected press keeps its old week on
+// disk until the next read or login, but the new form must never restore it.
+function updateAvailabilityWeek(res) {
+  if (!res.week || res.week === AppState.nextSundayStr) return;
+  var fixed = fixedWeeklyMarks;
+  AppState.nextSundayStr = res.week;
+  document.getElementById('weekDatesSubtitle').textContent = 'השבוע שמתחיל ביום ראשון ' + yearOff(res.week);
+  document.getElementById('constraintComments').value = '';
+  document.getElementById('targetShiftsInput').value = '3';
+  renderConstraintsMatrix(false, true);
+  applyFixedToWeekly(fixed);
+  if (window.FreakOneLine) window.FreakOneLine.touched('constraints');
+  if (!res.success) loadMyConstraints();
+}
+
+function refreshAvailability() {
+  if (!document.hidden && AppState.currentUserId &&
+      !document.getElementById('btnSubmitConstraints').disabled) loadMyConstraints();
+}
+document.addEventListener('visibilitychange', refreshAvailability);
+window.addEventListener('online', refreshAvailability);
+
 function loadMyConstraints() {
   var gen = loginGen, seq = ++constraintsSeq;
   api('getMyConstraints').then(function (res) {
-    if (gen === loginGen && seq === constraintsSeq && res && res.success) showSavedAvailability(res);
+    if (gen !== loginGen || seq !== constraintsSeq || !res || !res.success) return;
+    updateAvailabilityWeek(res);
+    var stored = availDraftStoreGet();
+    if (stored && stored.owner === clockOwner() && stored.week !== res.week) availDraftStoreRemove();
+    showSavedAvailability(res);
   });
 }
 
@@ -7565,12 +7608,14 @@ function doSubmitConstraintsV2() {
     showToast('אין שינויים לשלוח.', 'error');
     return;
   }
+  constraintsSeq++;
   btn.disabled = true;
   btn.textContent = 'שולחים…';
   api('constraints', { payload: press }, { post: true }).then(function (res) {
     if (gen !== loginGen || press.weekStartDate !== AppState.nextSundayStr) return;
     btn.disabled = false;
     btn.textContent = 'לשלוח אילוצים';
+    if (res && !res.success) updateAvailabilityWeek(res);
     var saved = res && res.success && res.saved;
     if (!saved || saved.week !== press.weekStartDate || !Array.isArray(saved.entries)) {
       var why = res && res.error;

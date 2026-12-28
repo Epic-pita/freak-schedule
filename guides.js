@@ -982,6 +982,11 @@
       send();
     },
     prepare: function () { if (el) getPass().catch(function () {}); },
+    // The same placement app link as the groups screen. Give tasks only the address.
+    collectionLink: function () {
+      if (!el) return Promise.resolve('');
+      return call('mHome', {}, 45000, 0).then(function (r) { return r.ok ? url(r.app) : ''; });
+    },
     open: function () {
       if (!el) return;
       if (MGR && (!S.mode || (managing() && !MGR.started()))) start();
