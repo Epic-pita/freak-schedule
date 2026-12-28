@@ -1298,7 +1298,13 @@ function tskTeamHtml(d) {
     waiting.forEach(function (t) { h += tskTaskHtml(t, { showTo: true }); });
     h += '</details>';
   }
-  h += '<details class="mgr-fold"' + (tskFold.team ? ' open' : '') + ' ontoggle="tskFoldSet(\'team\', this.open)"><summary>📋 כל המשימות הפתוחות · ' +
+  // 28/12/2026 (Chris): a worker does not see other people's tasks. Here only the shift's that stand nowhere else on the screen; a manager sees every one.
+  if (!d.isManager) {
+    var listed = tskList(tasks.opening).concat(tskList(tasks.closing)).map(function (t) { return t.id; });
+    team = team.filter(function (t) { return t.forRole && !t.mine && listed.indexOf(t.id) === -1; });
+    if (!team.length) return h;
+  }
+  h += '<details class="mgr-fold"' + (tskFold.team ? ' open' : '') + ' ontoggle="tskFoldSet(\'team\', this.open)"><summary>📋 ' + (d.isManager ? 'כל המשימות הפתוחות' : 'משימות של המשמרת') + ' · ' +
           team.length + '</summary>';
   if (!team.length) h += '<div class="mgr-empty">אין משימות פתוחות</div>';
   team.forEach(function (t) { h += tskTaskHtml(t, { showTo: true, cancel: true, noPics: t.mine }); });   // the pictures of my own task are taken in "mine"
@@ -1310,7 +1316,7 @@ function tskGivenHtml(d) {
   if (!given.length) return '';
   var h = '<details class="mgr-fold"' + (tskFold.given ? ' open' : '') + ' ontoggle="tskFoldSet(\'given\', this.open)"><summary>📤 משימות שנתתי · ' +
           given.length + '</summary>';
-  given.forEach(function (t) { h += tskTaskHtml(t, { showTo: true, cancel: true, noPics: true }); });   // it is handed in from "mine" or from the list of all the open tasks
+  given.forEach(function (t) { h += tskTaskHtml(t, { showTo: true, cancel: true, noPics: true }); });   // it is handed in from "mine" or from the list of the open tasks
   return h + '</details>';
 }
 function tskMgrHtml() {
