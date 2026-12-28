@@ -70,8 +70,9 @@ async function onPush() {
   if (!items.length) return show('יש עדכון חדש. לפתוח את האפליקציה.', 'freak');
   const mark = i => i.id + (i.ring ? '@' + i.ring : '');   // 24/12: the same alert that rings again after some hours is a new one for the phone
   const fresh = items.filter(i => shown.indexOf(mark(i)) === -1);
-  // everything was shown already: the newest one again, on its own tag, so it replaces itself
-  for (const i of (fresh.length ? fresh : items.slice(0, 1)).reverse()) {
+  // A shift task rings once. Only the older alert types can repeat on an empty wake.
+  const repeat = items.filter(i => !String(i.id).startsWith('SND-')).slice(0, 1);
+  for (const i of (fresh.length ? fresh : repeat).reverse()) {
     const id = String(i.id), title = String(i.title);
     await show(title, String(i.tag || id), { link: i.link || '', ask: i.ask === true ? { id, title } : null }, { renotify: true });   // one line for a subject (tag): it takes the place of the one before
   }

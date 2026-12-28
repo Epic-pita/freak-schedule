@@ -258,6 +258,7 @@ function tskDraftBack(it) {
   var toOf = function (to) {
     to = tskStr(to);
     if (!to || to === 'next' || to === 'opener') return to || 'next';
+    if (to === 'shop' || to.indexOf('shift:') === 0) return to === 'shop' ? to : 'shift';
     if (!tskData || !Array.isArray(tskData.people)) return to;   // R3-SF1: the list is not loaded yet — never "gone" by a guess
     if (tskList(tskData.people).some(function (x) { return x.id === to; })) return to;
     gone.push(to);
@@ -294,7 +295,13 @@ function tskDraftBack(it) {
   if (it.action === 'taskAdd') {
     if (tskStr(tskDraft.add.text).trim()) return said([{ text: p.text }], '');
     var need = Array.isArray(p.need) ? p.need : [], one = need.length === 1;
-    tskDraft.add = { text: tskStr(p.text), to: toOf(p.to), due: 'none', time: '', pic: !need.length ? 'none' : one ? 'one' : 'many', names: need.length > 1 ? need.map(tskStr) : ['', ''] };
+    var recipient = tskStr(p.to).replace(/^steps:/, '');
+    tskDraft.add = { text: tskStr(p.text), to: toOf(recipient), due: 'none', time: '', pic: !need.length ? 'none' : one ? 'one' : 'many', names: need.length > 1 ? need.map(tskStr) : ['', ''] };
+    tskDraft.add.steps = Array.isArray(p.steps) ? p.steps.join('\n') : '';
+    if (tskDraft.add.to === 'shift') {
+      tskDraft.add.day = recipient.slice(6, 16);
+      tskDraft.add.slot = recipient;
+    }
     tskFold.add = true;
     blur();
     return 'מה שהוקלד חזר לטופס' + (gone.length ? ' (מי שנבחר כבר לא ברשימה — חזר כ"המשמרת הבאה")' : '');
@@ -522,7 +529,12 @@ function tskTaskOf(id) {
 /** The drafts: what is typed survives every redraw. */
 function tskDraftSet(path, v) {
   var p = tskStr(path).split('.');
-  if (p[0] === 'add' && ['text', 'to', 'due', 'time', 'pic'].indexOf(p[1]) !== -1) tskDraft.add[p[1]] = tskStr(v).slice(0, 120);
+  if (path === 'add.steps') tskDraft.add.steps = tskStr(v);
+  else if (p[0] === 'add' && ['text', 'to', 'due', 'time', 'pic', 'day', 'slot'].indexOf(p[1]) !== -1) {
+    tskDraft.add[p[1]] = tskStr(v).slice(0, 120);
+    if (p[1] === 'day') tskDraft.add.slot = '';
+    if (p[1] === 'slot' && v) tskDraft.add.day = v.slice(6, 16);
+  }
   else if (p[0] === 'pic' && /^\d+$/.test(p[1]) && +p[1] < tskDraft.add.names.length) tskDraft.add.names[+p[1]] = tskStr(v).slice(0, 40);
   else if (p[0] === 'sum' && p[1] === 'calls') tskDraft.sum.calls = tskStr(v);
   else if (p[0] === 'sum' && p[1] === 'note') tskDraft.sum.note = tskStr(v).slice(0, 80);
@@ -585,14 +597,28 @@ function tskAddTask() {
   if (text.length < 2) { tskMsg = { ok: false, text: 'לכתוב מה המשימה' }; tasksRender(); return; }
   var to = a.to === 'opener' || a.to === 'next' || TSK_EMP_RE.test(tskStr(a.to)) ? a.to : 'next';
   var due = '';
-  if (a.due === 'today' || a.due === 'tomorrow') {
+  if (a.to === 'shift' || a.to === 'shop') {
+    var choices = tskData && tskData.shiftChoices;
+    to = a.to === 'shop' ? 'shop' : a.slot;
+    if (!choices || !to || (to === 'shop' && !choices.now)) {
+      tskMsg = { ok: false, text: 'צריך לבחור משמרת' };
+      tasksRender();
+      return;
+    }
+  } else if (a.due === 'today' || a.due === 'tomorrow') {
     due = a.due === 'today' ? tskDay() : tskNextDay(tskDay());
     if (/^([01]\d|2[0-3]):[0-5]\d$/.test(tskStr(a.time))) due += ' ' + a.time;
   }
   var pic = tskNeedOf(a), p = { text: text, to: to, due: due };
   if (pic.err) { tskMsg = { ok: false, text: pic.err }; tasksRender(); return; }
   if (pic.need.length) p.need = pic.need;
-  tskDraft.add = { text: '', to: a.to, due: a.due, time: '', pic: 'none', names: ['', ''] };
+  var steps = tskStr(a.steps).split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+  if (steps.length) {
+    if (!tskData || !tskData.taskSteps) { tskMsg = { ok: false, text: 'צריך לרענן את הדף' }; tasksRender(); return; }
+    p.steps = steps;
+    p.to = 'steps:' + to;
+  }
+  tskDraft.add = { text: '', to: a.to, day: a.day, slot: a.slot, due: a.due, time: '', pic: 'none', names: ['', ''] };
   tskPress('taskAdd', p, '＋ ' + text + (pic.need.length ? ' · 📷 ' + pic.need.length : ''));
 }
 function tskNextDay(iso) {
@@ -852,7 +878,7 @@ function tskTaskHtml(t, opt) {
   var h = '<div class="tsk-task' + (closed ? ' closed' : '') + (t.overdue ? ' late' : '') + '">' +
           '<div class="tsk-task-t">' + esc(t.text) + '</div>' +
           '<div class="tsk-task-s">' + (opt.showTo ? 'ל' + esc(t.toLabel) + ' · ' : '') + 'מאת ' + esc(t.by) +
-          (t.dueLabel ? ' · ' + esc(t.dueLabel) : '') + (t.overdue ? ' · <b>באיחור</b>' : '') + '</div>';
+          (t.dueLabel ? ' · ' + esc(t.dueLabel) : '') + (t.overdue ? ' · <b>' + (t.shiftTask ? 'לא בוצע' : 'באיחור') + '</b>' : '') + '</div>';
   if (!closed && Array.isArray(t.items) && t.items.length) {
     var choose = t.canNotFound && tskNf === t.id && t.items.length > 1;
     h += '<div class="tsk-items-h">' + (choose ? 'מה לא מצאת? צריך לבחור לפחות מוצר אחד' : 'המוצרים בהזמנה:') + '</div>';
@@ -1086,19 +1112,51 @@ function tskSummaryHtml(d) {
   h += '<button class="btn" type="button" onclick="tskSaveSummary()">💾 שמור סיכום</button>';
   return h + '</div>';
 }
+function tskShiftHtml(choices, a) {
+  if (!choices) return '<div class="tsk-err">צריך לרענן את הדף</div>';
+  if (a.to === 'shop') {
+    if (choices.now) return '';
+    var next = choices.next;
+    return '<div class="tsk-card-s">אין צוות בחנות עכשיו</div>' + (next ?
+      '<button type="button" class="mgr-chip" onclick="tskDraftSet(\'add.to\',\'shift\');tskDraftSet(\'add.slot\',\'' + esc(next.to) + '\');tasksRender()">המשמרת הבאה · ' +
+      esc(next.label) + ' · ' + esc(next.start) + '</button>' : '');
+  }
+  var day = choices.days.filter(function (x) { return x.day === a.day; })[0] || choices.days[0];
+  var h = '<label>יום</label><select onchange="tskDraftSet(\'add.day\',this.value);tasksRender()">' +
+    choices.days.map(function (x) {
+      return '<option value="' + x.day + '"' + (day === x ? ' selected' : '') + '>' + esc(x.label) + '</option>';
+    }).join('') + '</select>';
+  var slots = day.slots;
+  if (!day.published) {
+    h += '<div class="tsk-card-s">הסידור עוד לא פורסם</div>';
+    slots = [{ to: 'shift:' + day.day + ':all', label: 'כל המשמרות ביום הזה' }];
+  }
+  if (!slots.length) return h + '<div class="tsk-card-s">אין משמרות ביום הזה</div>';
+  h += '<label>משמרת</label><select onchange="tskDraftSet(\'add.slot\',this.value);tasksRender()"><option value="">לבחור משמרת</option>';
+  return h + slots.map(function (s) {
+    return '<option value="' + esc(s.to) + '"' + (a.slot === s.to ? ' selected' : '') + '>' +
+      esc(s.label) + (s.empty ? ' · אין שיבוץ' : '') + '</option>';
+  }).join('') + '</select>';
+}
+
 function tskAddHtml(d) {
   var a = tskDraft.add;
   var h = '<details class="mgr-fold"' + (tskFold.add ? ' open' : '') + ' ontoggle="tskFoldSet(\'add\', this.open)"><summary>＋ משימה חדשה</summary>' +
           '<label>מה צריך לעשות?</label><input type="text" maxlength="120" value="' + esc(a.text) + '" oninput="tskDraftSet(\'add.text\', this.value)">' +
-          '<label>למי?</label><select onchange="tskDraftSet(\'add.to\', this.value)">' + tskToOptions(d, a.to) + '</select>' +
-          '<label>עד מתי?</label><div class="tsk-chips">';
+          '<label>למי?</label><select onchange="tskDraftSet(\'add.to\', this.value);tasksRender()">' + tskToOptions(d, a.to) +
+          (d.shiftChoices ? '<option value="shift"' + (a.to === 'shift' ? ' selected' : '') + '>משמרת ביום שנבחר</option>' +
+           '<option value="shop"' + (a.to === 'shop' ? ' selected' : '') + '>מי שבחנות עכשיו</option>' : '') + '</select>';
+  var shift = a.to === 'shift' || a.to === 'shop';
+  if (shift) h += tskShiftHtml(d.shiftChoices, a);
+  else h += '<label>עד מתי?</label><div class="tsk-chips">';
   var late = tskStr(d.now).slice(0, 10) !== tskStr(d.today);   // after midnight the work day has ended: no "היום" (R3 nit)
   if (late && a.due === 'today') a.due = 'none';
-  [['today', 'היום'], ['tomorrow', 'מחר'], ['none', 'בלי תאריך']].filter(function (x) { return !(late && x[0] === 'today'); }).forEach(function (x) {
+  if (!shift) [['today', 'היום'], ['tomorrow', 'מחר'], ['none', 'בלי תאריך']].filter(function (x) { return !(late && x[0] === 'today'); }).forEach(function (x) {
     h += '<button class="mgr-chip' + (a.due === x[0] ? ' on' : '') + '" type="button" onclick="tskReportBlur();tskDraftSet(\'add.due\',\'' + x[0] + '\');tasksRender()">' + x[1] + '</button>';
   });
-  h += '</div>' + (a.due === 'none' ? '' : '<label>שעה (לא חובה)</label><input type="time" value="' + esc(a.time) + '" oninput="tskDraftSet(\'add.time\', this.value)">') +
-       '<label>צריך תמונה?</label><div class="tsk-chips">' + [['none', 'בלי תמונה'], ['one', 'תמונה אחת'], ['many', 'כמה תמונות']].map(function (x) {
+  if (!shift) h += '</div>' + (a.due === 'none' ? '' : '<label>שעה (לא חובה)</label><input type="time" value="' + esc(a.time) + '" oninput="tskDraftSet(\'add.time\', this.value)">');
+  if (d.taskSteps) h += '<label>שלבים (לא חובה)</label><textarea rows="3" placeholder="שלב בכל שורה" oninput="tskDraftSet(\'add.steps\',this.value)">' + esc(tskStr(a.steps)) + '</textarea>';
+  h += '<label>צריך תמונה?</label><div class="tsk-chips">' + [['none', 'בלי תמונה'], ['one', 'תמונה אחת'], ['many', 'כמה תמונות']].map(function (x) {
          return '<button class="mgr-chip' + (a.pic === x[0] ? ' on' : '') + '" type="button" onclick="tskReportBlur();tskDraftSet(\'add.pic\',\'' + x[0] + '\');tasksRender()">' + x[1] + '</button>';
        }).join('') + '</div>' +
        (a.pic === 'many' ? '<label>מה יש בכל תמונה?</label>' + a.names.map(function (n, i) {
