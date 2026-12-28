@@ -48,6 +48,9 @@
     'הפרטים עברו למנהל החוגים.': 'The details went to the groups manager.', 'אפשר לכתוב רק תאריך שכבר היה.': 'You can only write a date that has passed.', 'השם הזה כבר ברשימת הקבוצה. מסמנים אותו ב"מי הגיע".': 'This name is already on the group\'s list. Mark it under "Who came".',
     // what waits on the phone
     'שומר…': 'Saving…', 'שולח…': 'Sending…', 'לשלוח עכשיו': 'Send now', 'עוד לא נשמר במערכת': 'Not saved in the system yet', 'לשמור את הסימון שלי': 'Save my marks', 'לוותר על הדיווח': 'Drop the report',
+    'הדיווח לא נשמר כי החודש כבר נסגר. להגיד למנהל החוגים.': 'The report was not saved because the month is closed. Tell the activities manager.', 'קראתי': 'Got it',
+    'הנוכחות כבר נשמרה. לא חסר דבר.': 'Attendance is already saved. Nothing is missing.',
+    'הבקשה לא התקבלה. יש לבדוק את הפרטים.': 'The request was refused. Check the details.',
     'הסימונים שמורים במכשיר הזה ויישלחו לבד כשהאפליקציה פתוחה.': 'The marks are kept on this device and will be sent by themselves while the app is open.',
     'המכשיר לא מצליח לשמור את הסימונים. לא לסגור את האפליקציה עד שהם נשלחים.': 'This device cannot keep the marks. Do not close the app until they are sent.',
     // hours, gigs, links

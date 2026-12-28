@@ -149,7 +149,12 @@
   }
   function tellHost() { if (host.onWaiting) try { host.onWaiting(waiting()); } catch (e) {} }
   function mine() { return owner() ? qRead().filter(function (x) { return x.owner === owner(); }) : []; }
-  function waiting() { return mine().length; }
+  var CLOSED_REPORT = 'הדיווח לא נשמר כי החודש כבר נסגר. להגיד למנהל החוגים.';   // hours may be missing: never "nothing to do"
+  function closedReport(x) {
+    return x.closed || (x.state === 'stuck' && x.code === 'REFUSED' && /החודש (כבר נסגר|סגור)/.test(x.text));
+  }
+  function actionable(x) { return !closedReport(x) && !x.saved && !x.read; }
+  function waiting() { return mine().filter(actionable).length; }
   /** fn(item) → the item as it should be, or null to take it out. The store is read again each time: two windows live side by side. */
   function qSet(id, fn) {
     var out = [];
@@ -187,7 +192,14 @@
         draw();
         return;
       }
-      qSet(it.rid, function (x) { x.state = 'stuck'; x.code = r.code; x.text = words(r); return x; });
+      qSet(it.rid, function (x) {
+        x.state = 'stuck'; x.code = r.code; x.text = words(r);
+        x.closed = !!(r.more && r.more.closed);
+        x.saved = !!(r.more && r.more.saved);
+        if (closedReport(x)) { x.closed = true; x.text = x.text || CLOSED_REPORT; }
+        return x;
+      });
+      if (r.more && (r.more.saved || r.more.closed) && S.duty) loadAlerts();
       draw();
       return send();
     });
@@ -203,7 +215,7 @@
   function dMine(x) { return x.owner === owner() && x.gid === S.gid; }
   function dSave() {
     if (!S.g) return;
-    var list = dRead().filter(function (x) { return !dMine(x); });
+    var list = dRead().filter(function (x) { return !dMine(x) || x.month !== S.g.month; });
     if (dirty()) list.push({ owner: owner(), gid: S.g.gid, month: S.g.month, week: S.g.week, date: S.g.dates[S.g.week - 1] || '', at: Date.now(), d: S.d });
     try { if (list.length) root.localStorage.setItem(D_KEY, JSON.stringify(list)); else root.localStorage.removeItem(D_KEY); } catch (e) {}
   }
@@ -277,7 +289,10 @@
    * moved on to another session since, the screen stays on the old one (stale) until the person saves them there or gives them up.
    */
   function take(r) {
-    var had = S.g && dirty() ? { month: S.g.month, week: S.g.week, date: S.g.dates[S.g.week - 1] || '', d: S.d } : dRead().filter(dMine)[0], first = !S.g;
+    var drafts = dRead().filter(dMine);
+    var had = S.g && dirty() ? { month: S.g.month, week: S.g.week, date: S.g.dates[S.g.week - 1] || '', d: S.d } :
+      drafts.filter(function (x) { return x.month === r.month; })[0] || drafts[0], first = !S.g;
+    if (S.g && dirty() && S.g.month !== r.month) dSave();
     if (S.focus && r.act && r.dates[S.focus - 1] && r.ahead.indexOf(S.focus) < 0) { r.week = S.focus; r.late = false; }   // the report names its session, so the turn of the month does not matter
     else {
       if (S.focus && r.grid && r.makeups && r.ahead.indexOf(S.focus) >= 0) { S.grid = true; say(true, 'את התאריך של ההשלמה כותבים בטבלה שלמטה.'); }   // called off before its day: it stands only in the table
@@ -286,7 +301,7 @@
     S.g = r; S.gState = ''; S.gAt = Date.now(); S.d = dNew(); S.stale = false; S.newDate = '';
     mine().forEach(function (x) { if (x.state === 'wait') overlay(x.body); });
     if (!had) return;
-    if (had.month !== r.month) { dSave(); say(false, 'הסימונים' + (had.date ? ' של ' + had.date : '') + ' לא נשמרו והחודש שלהם כבר נסגר. לפנות למנהל החוגים.'); return; }
+    if (had.month !== r.month) { say(true, CLOSED_REPORT); return; }
     Object.assign(S.d, had.d);
     if (dirtySession() && (had.week !== r.week || r.late)) {
       S.stale = true; S.newDate = r.late ? '' : r.dates[r.week - 1] || ''; r.week = had.week;
@@ -468,7 +483,12 @@
       (sending && !wait[0].code ? '' : '<span>' + (noStore ? 'המכשיר לא מצליח לשמור את הסימונים. לא לסגור את האפליקציה עד שהם נשלחים.' : esc(TEXTS[wait[0].code] || '') + ' הסימונים שמורים במכשיר הזה ויישלחו לבד כשהאפליקציה פתוחה.') + '</span>' +
         '<button type="button" class="gd-b2" data-a="sendNow"' + (sending ? ' disabled' : '') + '>' + (sending ? 'שולח…' : 'לשלוח עכשיו') + '</button>') + '</div>';
     list.forEach(function (x) {
-      if (x.state !== 'stuck') return;
+      if (x.state !== 'stuck' || x.read) return;
+      if (!actionable(x)) {
+        h += '<p class="gd-dim" role="status">' + esc(x.label) + ' · <span>' + esc(x.text || CLOSED_REPORT) + '</span>' +
+          ' <button type="button" class="gd-b2" data-a="qRead" data-id="' + esc(x.rid) + '">קראתי</button></p>';
+        return;
+      }
       h += '<div class="gd-stuck" role="alert"><b>לא נשמר: ' + esc(x.label) + '</b><span>' + esc(x.text) + '</span><div class="gd-row">' +
         '<button type="button" class="gd-b2" data-a="' + (x.code === 'CONFLICT' ? 'qForce' : 'qAgain') + '" data-id="' + esc(x.rid) + '">' + (x.code === 'CONFLICT' ? 'לשמור את הסימון שלי' : 'לנסות שוב') + '</button>' +
         two('qDrop', x.rid, 'לוותר על הדיווח', 'למחוק? עוד לחיצה') + '</div></div>';
@@ -618,8 +638,11 @@
     if (S.gState === 'loading') return h + loader('טוען את הקבוצה…');
     if (S.gState === 'error') return h + failed(S.gErr, 'groupAgain');
     var g = S.g, d = S.d, w = g.week;
+    if (mine().some(function (x) { return closedReport(x) && x.body.gid === g.gid && x.body.month === g.month; })) {
+      return h + '<p class="gd-dim">' + CLOSED_REPORT + '</p>';
+    }
     h += '<div class="gd-card gd-head"><div><b class="gd-h">' + esc(g.name) + '</b><p class="gd-dim">' + esc(sub(g)) + '</p>' +
-      '<p>מפגש ' + w + (g.dates[w - 1] ? ' · ' + esc(g.dates[w - 1]) : '') + ' · ' + (mine().some(function (x) { return x.body.gid === g.gid && x.body.week === w; }) ? 'הדיווח עוד לא נשמר' : g.statuses[w - 1] ? 'דווח: ' + esc(g.statuses[w - 1]) : 'עוד לא דווח') + '</p>' +
+      '<p>מפגש ' + w + (g.dates[w - 1] ? ' · ' + esc(g.dates[w - 1]) : '') + ' · ' + (mine().some(function (x) { return actionable(x) && x.body.gid === g.gid && x.body.month === g.month && x.body.week === w; }) ? 'הדיווח עוד לא נשמר' : g.statuses[w - 1] ? 'דווח: ' + esc(g.statuses[w - 1]) : 'עוד לא דווח') + '</p>' +
       (g.cover ? '<p class="gd-tagline">החלפה. השעות יירשמו על שמך.</p>' + (g.coverDay && !g.statuses[w - 1] ? '<div class="gd-row">' + two('coverOff', g.gid, 'לבטל את ההחלפה', 'לבטל? המפגש חוזר למנחה הקבוע', 'gd-b2') + '</div>' : '') : '') +
       needSubHtml(g) + '</div>' +
       (g.code ? '<div class="gd-code"><span>קוד Companion להיום</span><b dir="ltr">' + esc(g.code) + '</b>' + (g.codeNote ? '<span>' + esc(g.codeNote) + '</span>' : '') + '</div>' : '') + '</div>';
@@ -808,6 +831,7 @@
       send(); draw();
     },
     qForce: function (id) { DO.qAgain(id, true); },
+    qRead: function (id) { qSet(id, function (x) { if (x.owner === owner() && !actionable(x)) x.read = true; return x; }); draw(); },
     qDrop: function (id) { qSet(id, function () { return null; }); draw(); if (S.gid) openGroup(S.gid, true); },
     coverOff: function (id) { act('coverOff', { gid: id }, function (r) { if (r.ok) closeGroup(); }); },
     needSub: function (id) {
@@ -982,7 +1006,7 @@
     first: function () { var b = el && S.gid && el.querySelector('[data-a="back"]'); if (b) b.click(); },
     part: function (make) {
       MGR = make({ str: str, esc: esc, url: url, has: has, call: call, act: act, say: say, bad: bad, words: words, draw: draw, two: two, off: off, opt: opt, failed: failed, scrollUp: scrollUp, group: groupHtml,
-        openGroup: openGroup, links: linksHtml, help: help, helpPart: helpPart, qBtn: qBtn, loadPart: loadPart, waitsFor: function (gid) { return mine().some(function (x) { return x.body.gid === gid; }); }, letters: LETTERS, leave: leave, start: start, owner: owner,
+        openGroup: openGroup, links: linksHtml, help: help, helpPart: helpPart, qBtn: qBtn, loadPart: loadPart, waitsFor: function (gid) { return mine().some(function (x) { return actionable(x) && x.body.gid === gid; }); }, letters: LETTERS, leave: leave, start: start, owner: owner,
         state: function () { return S; }, el: function () { return el; } });
     }
   };
