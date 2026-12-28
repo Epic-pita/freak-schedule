@@ -92,7 +92,7 @@ function tskStoreWrite(o) {
 /** A stored press as the queue keeps it, or null. */
 function tskQItem(it) {
   if (!it || typeof it !== 'object' || !/^[A-Za-z0-9-]{8,40}$/.test(tskStr(it.tapId))) return null;
-  if (['taskTick', 'taskSummary', 'taskAdd', 'taskSet', 'taskStep', 'taskUse', 'taskReport'].indexOf(it.action) === -1 || !it.params || typeof it.params !== 'object') return null;
+  if (['taskTick', 'taskSummary', 'taskAdd', 'taskSet', 'taskStep', 'taskExample', 'taskUse', 'taskReport'].indexOf(it.action) === -1 || !it.params || typeof it.params !== 'object') return null;
   return { tapId: it.tapId, action: it.action, params: it.params, label: tskStr(it.label).slice(0, 140), deviceAt: tskStr(it.deviceAt),
            holdUntil: Number(it.holdUntil) || 0, wait: !!it.wait, tries: Number(it.tries) || 0, why: tskStr(it.why) };
 }
@@ -143,9 +143,10 @@ function tskQLoad() {
   tskRefused = owner ? tskList(o.refused[owner]).filter(function (r) { return /^[A-Za-z0-9-]{8,40}$/.test(tskStr(r.tapId)); }) : [];
   if (tskQ.length) { tskQ.forEach(function (it) { it.why = 'net'; }); tskSendNext(); }
   if (typeof tspLoad === 'function') tspLoad();   // APP-53 (taskpics.js): this person's pictures that wait
+  if (typeof tsfLoad === 'function') tsfLoad();   // APP-112 (taskfiles.js): the videos and files that wait
 }
 /** The presses of this person still on the phone (for the logout warning). */
-function tskQWaitingCount() { return tskQ.length + (typeof tspWaiting === 'function' ? tspWaiting() : 0); }
+function tskQWaitingCount() { return tskQ.length + (typeof tspWaiting === 'function' ? tspWaiting() : 0) + (typeof tsfWaiting === 'function' ? tsfWaiting() : 0); }
 /** Review SF5: did the phone's storage refuse the last write? Then the presses are NOT kept after a logout (the warning says so). */
 function tskQLost() { return tskNoStore || (typeof tspNoStore !== 'undefined' && tspNoStore); }
 
@@ -214,6 +215,7 @@ function tskAnswer(it, res) {
     tskQ = tskQ.filter(function (x) { return x.tapId !== it.tapId; });
     tskQSave(it.tapId);
     if (res.lists) { tskData = res; tskAt = Date.now(); tskSeq++; tskSeenOrders = tskOrderIds(res); }   // a poll already on its way is now older than this answer: dropped
+    if (typeof tsfAnswered === 'function') tsfAnswered(it, res);
     if (it.action === 'taskReport' && typeof tspSend === 'function') tspSend();   // its picture goes after it, and needs to know who I am (tskData)
     if (it.action === 'taskTick' && !tskQ.some(function (x) { return x.action === 'taskTick'; }) && typeof alrAgain === 'function') alrAgain();   // the alert of a list that was finished goes now
     tskMsg = it.action === 'taskTick' || it.action === 'taskStep' ? null : { ok: true, text: tskStr(res.message) || '✓ נשמר' };   // a tick is seen in its own line: a message above the list would move it from under the finger
@@ -241,7 +243,9 @@ function tskAnswer(it, res) {
   if (typeof tspAnswered === 'function') tspAnswered(it, res);
   tskQ = tskQ.filter(function (x) { return x.tapId !== it.tapId; });
   it.why2 = res.error;
-  var back = tskDraftBack(it);   // review SF7 / R2-SF2: what was typed in a refused summary / task goes back into its form, or onto this line
+  var back = tskDraftBack(it);
+  if (typeof tsfAnswered === 'function') tsfAnswered(it, res);   // after the draft: an example file goes back to the form with its text
+  // review SF7 / R2-SF2: what was typed in a refused summary / task goes back into its form, or onto this line
   tskQSave(it.tapId, { tapId: it.tapId, label: tskCut(it.label + (back ? ' · ' + back : ''), 600), error: tskStr(res.error).slice(0, 200) });
   tskMsg = null;
   tasksRender();
@@ -295,8 +299,8 @@ function tskDraftBack(it) {
   if (it.action === 'taskAdd') {
     if (tskStr(tskDraft.add.text).trim()) return said([{ text: p.text }], '');
     var need = Array.isArray(p.need) ? p.need : [], one = need.length === 1;
-    var recipient = tskStr(p.to).replace(/^steps:/, '');
-    tskDraft.add = { text: tskStr(p.text), to: toOf(recipient), due: 'none', time: '', pic: !need.length ? 'none' : one ? 'one' : 'many', names: need.length > 1 ? need.map(tskStr) : ['', ''] };
+    var recipient = tskStr(p.to).replace(/^steps:/, '').replace(/^file:/, '');
+    tskDraft.add = { text: tskStr(p.text), to: toOf(recipient), due: 'none', time: '', pic: p.file || (!need.length ? 'none' : one ? 'one' : 'many'), names: need.length > 1 ? need.map(tskStr) : ['', ''] };
     tskDraft.add.steps = Array.isArray(p.steps) ? p.steps.join('\n') : '';
     if (tskDraft.add.to === 'shift') {
       tskDraft.add.day = recipient.slice(6, 16);
@@ -319,6 +323,7 @@ try { window.addEventListener('online', function () { tskQ.forEach(function (x) 
 /* ---- reading ---- */
 function tasksReset() {
   if (typeof tspReset === 'function') tspReset();
+  if (typeof tsfReset === 'function') tsfReset();
   tskWho = {};
   tskData = null; tskAt = 0; tskState = ''; tskErr = ''; tskSeq++; tskQ = []; tskRefused = []; tskSending = ''; tskMsg = null;
   tskReportBtn(false); tskReportErr = ''; tskReportTap = '';
@@ -409,7 +414,7 @@ function tasksLoad() {
   tasksRender();
   api('tasksMe').then(function (res) {
     if (seq !== tskSeq || gen !== loginGen) return;
-    if (res && res.success) { tskData = res; tskAt = Date.now(); tskState = ''; tskErr = ''; tskSeenOrders = tskOrderIds(res); if (typeof tspSend === 'function') tspSend(); }
+    if (res && res.success) { tskData = res; tskAt = Date.now(); tskState = ''; tskErr = ''; tskSeenOrders = tskOrderIds(res); if (typeof tspSend === 'function') tspSend(); if (typeof tsfSend === 'function') tsfSend(); }
     else { tskState = 'error'; tskErr = res && res.transport ? 'אין חיבור לשרת — מה שמסומן נשמר במכשיר' : tskStr(res && res.error) || 'שגיאה בטעינה'; }
     tasksRender();
   });
@@ -612,14 +617,20 @@ function tskAddTask() {
   var pic = tskNeedOf(a), p = { text: text, to: to, due: due };
   if (pic.err) { tskMsg = { ok: false, text: pic.err }; tasksRender(); return; }
   if (pic.need.length) p.need = pic.need;
+  var file = a.pic === 'video' || a.pic === 'file' ? a.pic : '', example = a.example;
+  if (file) {   // "file:" before the recipient: a server that does not know files refuses the task instead of forgetting what was asked
+    p.file = file;
+    p.to = 'file:' + to;
+  }
   var steps = tskStr(a.steps).split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
   if (steps.length) {
     if (!tskData || !tskData.taskSteps) { tskMsg = { ok: false, text: 'צריך לרענן את הדף' }; tasksRender(); return; }
     p.steps = steps;
-    p.to = 'steps:' + to;
+    p.to = 'steps:' + p.to;
   }
   tskDraft.add = { text: '', to: a.to, day: a.day, slot: a.slot, due: a.due, time: '', pic: 'none', names: ['', ''] };
-  tskPress('taskAdd', p, '＋ ' + text + (pic.need.length ? ' · 📷 ' + pic.need.length : ''));
+  var tap = tskPress('taskAdd', p, '＋ ' + text + (pic.need.length ? ' · 📷 ' + pic.need.length : file === 'video' ? ' · 🎬' : file ? ' · 📎' : ''));
+  if (example && typeof tsfExampleKeep === 'function') tsfExampleKeep(example, tap);
 }
 function tskNextDay(iso) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tskStr(iso));
@@ -710,6 +721,7 @@ function tskPendingOf(kind, list, id) {
 }
 function tasksRender() {
   if (typeof tspPrune === 'function') tspPrune();
+  if (typeof tsfPrune === 'function') tsfPrune();
   var order = tskNf && tskTaskOf(tskNf);
   if (tskNf && (!order || order.state !== TSK_ST.OPEN)) {
     if (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.order === tskNf) tskReportBlur();
@@ -763,6 +775,7 @@ function tasksRender() {
   tskPut('tskAdd', tskAddHtml(d));
   tskPut('tskReport', tskList(d.report && d.report.systems).length ? '<button class="btn btn-action tsk-report-b" type="button" onclick="tskReportOpen()">📝 דיווח: תקלה או שיפור</button>' : '');
   tskPut('tskTeam', tskTeamHtml(d) + tskGivenHtml(d));
+  tskPut('tskFiles', typeof tsfListHtml === 'function' ? tsfListHtml() : '');
   tskPut('tskMgr', (d.isManager || (typeof AppState !== 'undefined' && AppState.isViewer)) ? tskMgrHtml() : '');   // 23/11/2026: a viewer sees the managers' table too (read only)
   if (tskWant) {   // an alert led here
     var to = tskEl({ opening: 'tskOpening', closing: 'tskClosing', late: 'tskLate' }[tskWant]);
@@ -895,13 +908,17 @@ function tskTaskHtml(t, opt) {
   if (!closed) h += tskWhoHtml(t);   // A10: who ordered
   var pics = Array.isArray(t.need) && (t.need.length || t.ask) && typeof tspFormHtml === 'function';   // APP-53: a task that asks for pictures (taskpics.js)
   if (pics && !closed && (opt.noPics || !(t.canDone && t.mine))) h += tspNeedHtml(t);
+  var file = t.wantFile && typeof tsfOn === 'function' && !!tsfOn();   // APP-112: a task that asks for a video or a file (taskfiles.js)
+  if (file && !closed && (opt.noPics || !(t.canDone && t.mine))) h += tsfNeedHtml(t);
+  if (!closed && typeof tsfExampleHtml === 'function' && TSK_TASK_RE.test(tskStr(t.id))) h += tsfExampleHtml(t);
   if (closed) h += '<div class="tsk-task-s">' + esc(t.state) + (t.stateBy ? ' · ' + esc(t.stateBy) : '') + (t.stateAt ? ' · ' + esc(t.stateAt) : '') + '</div>' +
-    (t.state === TSK_ST.CANCELLED && t.stateNote ? '<div class="tsk-mark late">⛔ ' + esc(t.stateNote) + '</div>' : '') + (pics ? tspClosedHtml(t) : '');   // CST-44: an order cancelled on the site says so
+    (t.state === TSK_ST.CANCELLED && t.stateNote ? '<div class="tsk-mark late">⛔ ' + esc(t.stateNote) + '</div>' : '') + (pics ? tspClosedHtml(t) : '') + (file ? tsfClosedHtml(t) : '');   // CST-44: an order cancelled on the site says so
   else if (pend) h += '<div class="tsk-task-s">⏳ ' + esc(pend.params.state) + '…</div>';
   else if (TSK_TASK_RE.test(tskStr(t.id))) {
     var b = '';
     if (pics && !opt.noPics) h += tspFormHtml(t);
-    if (t.canDone && !pics && !Object.keys(pendingSteps).length) b += '<button class="btn tsk-yes" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.DONE + '\')">✓ בוצע</button>';
+    if (file && !opt.noPics) h += tsfFormHtml(t);
+    if (t.canDone && !pics && !file && !Object.keys(pendingSteps).length) b += '<button class="btn tsk-yes" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.DONE + '\')">✓ בוצע</button>';
     if (t.canNotNeeded && !(t.canCancel && opt.cancel)) b += '<button class="btn btn-action" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.NOT_NEEDED + '\')">לא צריך</button>';
     if (t.canCancel && opt.cancel) b += '<button class="btn btn-action" type="button" onclick="tskTaskSet(\'' + t.id + '\',\'' + TSK_ST.CANCELLED + '\')">לבטל את המשימה</button>';
     if (t.canNotFound) b += '<button class="btn btn-action tsk-no" type="button" onclick="tskNfOpen(\'' + t.id + '\')">🔍 לא מצאתי</button>';
@@ -1157,13 +1174,16 @@ function tskAddHtml(d) {
   });
   if (!shift) h += '</div>' + (a.due === 'none' ? '' : '<label>שעה (לא חובה)</label><input type="time" value="' + esc(a.time) + '" oninput="tskDraftSet(\'add.time\', this.value)">');
   if (d.taskSteps) h += '<label>שלבים (לא חובה)</label><textarea rows="3" placeholder="שלב בכל שורה" oninput="tskDraftSet(\'add.steps\',this.value)">' + esc(tskStr(a.steps)) + '</textarea>';
-  h += '<label>צריך תמונה?</label><div class="tsk-chips">' + [['none', 'בלי תמונה'], ['one', 'תמונה אחת'], ['many', 'כמה תמונות']].map(function (x) {
+  var files = typeof tsfOn === 'function' && !!tsfOn();
+  if (!files && (a.pic === 'video' || a.pic === 'file')) a.pic = 'none';
+  h += '<label>' + (files ? 'מה צריך לקבל בחזרה?' : 'צריך תמונה?') + '</label><div class="tsk-chips">' + [['none', files ? 'כלום' : 'בלי תמונה'], ['one', 'תמונה אחת'], ['many', 'כמה תמונות']].concat(files ? [['video', 'סרטון'], ['file', 'קובץ']] : []).map(function (x) {
          return '<button class="mgr-chip' + (a.pic === x[0] ? ' on' : '') + '" type="button" onclick="tskReportBlur();tskDraftSet(\'add.pic\',\'' + x[0] + '\');tasksRender()">' + x[1] + '</button>';
        }).join('') + '</div>' +
        (a.pic === 'many' ? '<label>מה יש בכל תמונה?</label>' + a.names.map(function (n, i) {
          return '<input type="text" class="tsp-name" maxlength="40" aria-label="תמונה ' + (i + 1) + '" placeholder="' + (['למשל: צד קדמי', 'למשל: צד אחורי'][i] || 'עוד תמונה') + '" value="' + esc(n) + '" oninput="tskDraftSet(\'pic.' + i + '\', this.value)">';
        }).join('') + '<button class="link-btn" type="button" onclick="tskPicLine()">＋ עוד תמונה</button>' : '') +
-       (a.pic === 'none' ? '' : '<div class="tsk-card-s">אי אפשר לסגור את המשימה כבוצעה בלי ' + (a.pic === 'one' ? 'התמונה' : 'כל התמונות') + '. מי שמגיש יכול גם לכתוב תשובה.</div>') +
+       (a.pic === 'none' ? '' : '<div class="tsk-card-s">אי אפשר לסגור את המשימה כבוצעה בלי ' + ({ one: 'התמונה', many: 'כל התמונות', video: 'הסרטון', file: 'הקובץ' }[a.pic]) + '. מי שמגיש יכול גם לכתוב תשובה.</div>') +
+       (files ? tsfAddHtml(a) : '') +
        '<button class="btn" type="button" onclick="tskAddTask()">שלח משימה</button>' +
        '<div class="tsk-card-s">כולם רואים מי נתן את המשימה; מי שנתן אותה ומנהלים יכולים לבטל אותה.</div></details>';
   return h;
@@ -1323,7 +1343,7 @@ function tskMgrHtml() {
     h += '<div class="tsk-sec-h">✓ בוצעו לאחרונה · ' + tskN(m.doneCount != null ? m.doneCount : dn.length) + '</div>';
     dn.forEach(function (t) {
       h += '<div class="tsk-mark">' + esc(t.text) + ' · ל' + esc(t.toLabel) + ' · מאת ' + esc(t.by) + ' · סומן ' + esc(t.stateBy) +
-           ' ' + esc(t.stateAt) + (t.stateNote ? ' · ' + esc(t.stateNote) : '') + (Array.isArray(t.pics) && typeof tspClosedHtml === 'function' ? tspClosedHtml(t) : '') + '</div>';
+           ' ' + esc(t.stateAt) + (t.stateNote ? ' · ' + esc(t.stateNote) : '') + (Array.isArray(t.pics) && typeof tspClosedHtml === 'function' ? tspClosedHtml(t) : '') + (typeof tsfClosedHtml === 'function' ? tsfClosedHtml(t) : '') + '</div>';
     });
   }
   var nf = tskList(m.notFound);

@@ -43,6 +43,7 @@ const SHELL = [
   './keys.js?v=p58',
   './desk.js?v=p58',
   './taskpics.js?v=p58', // 23/12: the pictures of a task — the same ?v= as app.js
+  './taskfiles.js?v=p58', // 28/12: a video or a file of a task — the same ?v= as app.js
   './help.js?v=p58',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
   './help.css?v=p58',
   './quickstart.html',
