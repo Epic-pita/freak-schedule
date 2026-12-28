@@ -143,27 +143,40 @@ function tsfWithout(it) {
   tsfForget(up);
   tskQSave();
 }
-/** "לנסות שוב" reads this one example and nothing else: what was taken back meanwhile stays taken back. */
+/**
+ * "לנסות שוב" reads this one example and nothing else: what was taken back meanwhile stays taken back. It asks again after ten seconds, also beside a reading of
+ * the opening that never answered; an answer that comes later still counts for as long as the press waits.
+ */
 function tsfReadAgain(it) {
-  var key = 'f|' + clockOwner() + '|' + it.exampleUp, gen = loginGen;
-  it.exampleReading = true;
-  return Promise.race([tspAll(), tsfWait(10000).then(function () { return []; })]).then(function (all) { return all; }, function () { return []; }).then(function (all) {
-    if (gen !== loginGen || !it.exampleReading) return;
-    it.exampleReading = false;
+  var up = it.exampleUp, key = 'f|' + clockOwner() + '|' + up, gen = loginGen, turn = it.exampleReading = tspRef();
+  var ours = function () { return gen === loginGen && tskQ.indexOf(it) !== -1 && it.exampleUp === up; };
+  var go = function () { tasksRender(); tskSendNext(); };
+  var ask = function () {
+    if (!ours() || it.exampleReading !== turn) return;
+    it.exampleReading = '';
+    if (!tsfItems[up]) tsfAskAbout(it);
+    go();
+  };
+  tspAll().then(function (all) {
     var v = (all.filter(function (x) { return x[0] === key; })[0] || [])[1];
-    if (tskQ.indexOf(it) === -1) return;
-    if (v && !tsfItems[it.exampleUp]) { v.tap = it.tapId; v.kept = true; tsfItems[it.exampleUp] = v; }
-    if (!tsfItems[it.exampleUp]) tsfAskAbout(it);
-    tasksRender();
-    tskSendNext();
-  });
+    if (!v) return ask();
+    if (!ours() || tsfItems[up]) return;
+    v.tap = it.tapId;
+    v.kept = true;
+    tsfItems[up] = v;
+    it.exampleReading = '';
+    it.exampleChoice = false;
+    go();
+  }, ask);
+  tsfWait(10000).then(ask);
 }
 function tsfExampleChoice(tap, without) {
   var it = tskQ.filter(function (q) { return q.tapId === tap; })[0];
   if (!it || !it.exampleChoice || tskSending === tap) return;
-  it.exampleChoice = it.exampleWaiting = false;
-  if (without) tsfWithout(it);
-  else if (!tsfLoading) tsfReadAgain(it);   // a reading that still runs is waited for once more
+  if (!tskDropAnswered()) {   // another window of the phone may have sent it meanwhile: then its film is that window's
+    it.exampleChoice = it.exampleWaiting = false;
+    if (without) tsfWithout(it); else tsfReadAgain(it);
+  }
   tasksRender();
   tskSendNext();
 }

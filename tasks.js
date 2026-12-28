@@ -184,20 +184,22 @@ function tskDismiss(tapId) {
   tasksRender();
 }
 
+/** What was answered or undone in another window of the phone leaves this window's queue. True when something left. */
+function tskDropAnswered() {
+  var done = tskStoreRead().answered, n = tskQ.length;
+  tskQ = tskQ.filter(function (q) { return done.indexOf(q.tapId) === -1; });
+  return tskQ.length < n;
+}
 /** Send the first press that may go now — one at a time, in order. */
 function tskSendNext() {
   if (tskSending) return;
+  tskDropAnswered();   // R2-N2, and before a press is asked about
   // a new task that waits for its example steps behind the presses after it: they do not need it
   var waits = function (q) { return q.action === 'taskAdd' && !!q.exampleUp && typeof tsfWaitForExample === 'function' && tsfWaitForExample(q); };
   var left = tskQ.length;
   while (left && waits(tskQ[0])) { tskQ.push(tskQ.shift()); left--; }
   if (tskQ.length && !left) return;
   var now = Date.now(), it = tskQ[0];
-  if (it && tskStoreRead().answered.indexOf(it.tapId) !== -1) {   // R2-N2: answered or undone in another window of the phone
-    tskQ.shift();
-    tskSendNext();
-    return;
-  }
   if (!it) { tskTimers(); return; }
   if (it.holdUntil > now) {
     if (!tskHoldT) tskHoldT = setTimeout(function () { tskHoldT = 0; tskSendNext(); }, it.holdUntil - now + 20);
