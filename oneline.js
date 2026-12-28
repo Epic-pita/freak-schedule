@@ -90,16 +90,17 @@ function olnMissing() {
     text: (d.length === 1 ? 'חסר דיווח מפגש: ' : 'חסרים ' + d.length + ' דיווחי מפגש. הראשון: ') + olnStr(d[0].group) + ', ' + olnStr(d[0].date) });
   return list;
 }
-/** A shift of the clock that a manager refused in the last two weeks and the person did not open yet: the day and the reason (25/12, APP-79). What was opened is remembered on this phone. */
+/** Unread refusals in editable months. Older ones stay next to the read-only record. */
 var OLN_NO_STORE = 'freak_no_seen';
 function olnNoSeen() { try { var v = JSON.parse(localStorage.getItem(OLN_NO_STORE) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function olnRefused() {
   if (typeof clockData === 'undefined' || !clockData) return [];
-  var seen = olnNoSeen(), had = {}, from = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10), out = [];
+  var seen = olnNoSeen(), had = {}, out = [];
   [clockData.month, clockData.prevMonth, clockData.prev].forEach(function (m) {
     olnList(m && m.pairs).forEach(function (p) {
       var a = p.answer, k = olnStr(p.pairId) + '|' + olnStr(a && a.at);
-      if (!a || a.ok || a.own || p.pending || had[k] || seen.indexOf(k) !== -1 || olnStr(a.at).slice(0, 10) < from) return;
+      if (!a || a.ok || a.own || had[k] || seen.indexOf(k) !== -1 || p.locked ||
+          (typeof clockLocked === 'function' && clockLocked(p))) return;
       had[k] = 1;
       out.push({ kind: 'no', key: k, text: 'המנהל לא אישר את ' + olnDay(olnStr(p.date || p.start).slice(0, 10)) + (a.reason ? ': ' + olnStr(a.reason) : '') });
     });

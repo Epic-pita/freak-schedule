@@ -5401,6 +5401,12 @@ function clockFlush(manual) {
     // answered for good: the tap leaves the queue — recorded, or onto the "לא נרשמה" list with the server's reason (the principle)
     var refused = !r.success, why = String(r.error || 'הלחיצה לא נרשמה.');
     clockQ = clockQ.filter(function (x) { return x.tapId !== it.tapId; });
+    // Persist the exit's destination in the same write that acknowledges the entry.
+    if (r.success && it.action === 'clockIn' && r.pairId) {
+      it.pairId = String(r.pairId);
+      var next = clockQ[0];
+      if (next && next.action === 'clockOut' && !next.params.pairId) next.params.pairId = it.pairId;
+    }
     clockQSave(function (st, me) {
       st.answered = st.answered.filter(function (x) { return x !== it.tapId; }).concat([it.tapId]);
       if (!refused) return;
@@ -5408,9 +5414,11 @@ function clockFlush(manual) {
         .concat([{ tapId: it.tapId, action: it.action, deviceAt: it.deviceAt, label: it.label, error: why }]);
     });
     if (r.success) {
-      if (it.action === 'clockIn' && r.pairId) it.pairId = String(r.pairId);   // the pair it opened: "⏹ יציאה" names it until clockMe comes back
+      // An acknowledged tap may have created only a request. The server
+      // already returned the live pair, even if the next refresh fails.
+      if (Object.prototype.hasOwnProperty.call(r, 'open')) it.live = r.open;
       clockLanded.push({ item: it, seq: clockSeq });
-      clockMsg = r.message ? { ok: true, text: String(r.message) } : null;
+      clockMsg = r.message ? { ok: true, text: String(r.message), pairId: r.pairId } : null;
     } else {
       // a final refusal of an exit (its pair is a missing exit): the red card of that pair starts with the minute the exit was pressed
       if (it.action === 'clockOut' && it.params.pairId) clockStaleTime(String(it.params.pairId), it.deviceAt);
@@ -5466,7 +5474,9 @@ function clockView() {
   var v = { open: open, stale: stale, last: null };
   clockLanded.map(function (x) { return x.item; }).concat(clockQ).forEach(function (it) {
     v.last = it;
-    v.open = it.action === 'clockIn' ? { label: it.label, start: it.deviceAt, purpose: it.params.purpose, ref: it.params.ref, pairId: String(it.pairId || ''), local: it } : null;
+    if ('live' in it) v.open = it.live;
+    else if (it.action === 'clockIn') v.open = { label: it.label, start: it.deviceAt, purpose: it.params.purpose, ref: it.params.ref, pairId: String(it.pairId || ''), local: it };
+    else if (!it.params.pairId || !v.open || v.open.pairId === it.params.pairId) v.open = null;
   });
   return v;
 }
@@ -5611,10 +5621,14 @@ function renderClock() {
     card.appendChild(mgrEl('div', 'mgr-legend clock-is-now', 'הכניסה נרשמת להיום, לשעה של הלחיצה.'));
     if (d) card.appendChild(clockBtn('btn btn-secondary clock-past', CLOCK_PAST, function () { clockOpenSheet('add'); }));
   }
-  if (clockMsg) card.appendChild(mgrEl('div', 'clock-msg ' + (clockMsg.ok ? 'ok' : 'no'), (clockMsg.ok ? '' : '⚠️ ') + esc(clockMsg.text)));
+  if (clockMsg && !clockList(d && d.pastIssues).some(function (p) { return p.pairId === clockMsg.pairId && !p.mixed && clockMsg.text !== CLOCK_SHUT; })) {
+    card.appendChild(mgrEl('div', 'clock-msg ' + (clockMsg.ok ? 'ok' : 'no'), (clockMsg.ok ? '' : '⚠️ ') + esc(clockMsg.text)));
+  }
   // the principle (FIX_ROUND2): a tap the server refused for good is said with what it was and when it was pressed, until the person dismisses it
   clockQRefused().forEach(function (x) {
-    var line = mgrEl('div', 'mgr-note clock-refused', '⚠️ לא נרשמה: ' + (x.action === 'clockIn' ? 'כניסה' + (x.label ? ' (' + esc(x.label) + ')' : '') : 'יציאה') +
+    var shut = clockLocked({ start: x.deviceAt });
+    var line = shut ? mgrEl('div', 'mgr-legend clock-locked', '<bdi>' + clockWhen(x.deviceAt) + '</bdi> · ' + esc(x.error) + ' · ' + CLOCK_SHUT) :
+      mgrEl('div', 'mgr-note clock-refused', '⚠️ לא נרשמה: ' + (x.action === 'clockIn' ? 'כניסה' + (x.label ? ' (' + esc(x.label) + ')' : '') : 'יציאה') +
       ' שנלחצה ב-<bdi>' + clockWhen(x.deviceAt) + '</bdi> — ' + esc(x.error.replace(/[.\s]+$/, '')) + (/לא נכנסים בשעון/.test(x.error) ? '. ' : '. אפשר לבקש תיקון ב׳🧾 השעות שלי׳. '));   // an own group is reported, not corrected (APP-61)
     var ok = mgrEl('button', 'btn btn-sm btn-secondary clock-refused-ok', '✕ הבנתי'); ok.type = 'button';
     ok.onclick = function () { clockQDismiss(x.tapId); };
@@ -5644,7 +5658,7 @@ function clockQueueEl(card) {
   } else if (why === 'net') {
     var t0 = clockMs(h.deviceAt), late = !isNaN(t0) && clockServerMs() - t0 > CLOCK_LATE_MIN * 60000;
     card.appendChild(mgrEl('div', 'mgr-note clock-queue', '⏳ ממתין לרשת — ' + (n === 1 ? 'הלחיצה תישלח' : n + ' לחיצות יישלחו') + ' כשהרשת תחזור.' +
-      (late ? ' עברו יותר מ-10 דקות מהלחיצה, אז תירשם שעת השליחה — אחר כך לבקש תיקון ב"🧾 השעות שלי".' : '')));
+      (late ? ' עברו יותר מ-10 דקות מהלחיצה, אז ' + (n === 1 ? 'השעה שלחצת תישלח' : 'השעות שלחצת יישלחו') + ' לאישור מנהל. אין צורך לבקש תיקון.' : '')));
   } else if (why === 'retry') {   // the server said "try again" (B5): the network is fine, and it goes again by itself — its words once (R4)
     var words = clockRetryWords(h.msg);
     if (clockQNoStore) words = words.replace(/\s*הלחיצה נשמרת במכשיר ותישלח לבד$/, '');   // OQ-4: never "kept on the phone" when it is not
@@ -5653,13 +5667,29 @@ function clockQueueEl(card) {
   }
 }
 
+var CLOCK_SHUT = 'החודש סגור. אין מה לעשות.';
+function clockLocked(p) {
+  var from = clockData && clockData.editable && clockData.editable.from;
+  var day = String(p.date || p.start || '').slice(0, 10);
+  return p.locked === true || !!(from && day && day < from);
+}
+function clockPastLine(p) {
+  var a = p.answer, reason = a && !a.ok && !a.own ? a.reason : !a && p.rejected && p.rejected.reason;
+  var pd = p.pending, st = clockAt(p, 'start');
+  var mixed = p.mixed || (pd && pd.start && clockData && clockData.editable && pd.start >= clockData.editable.from);
+  return mgrEl('div', 'mgr-legend clock-locked', '<bdi>' + clockDM(st) + ' · ' + clockHM(st) + '</bdi> · ' +
+    esc(p.label) + (pd ? ' · ' + clockPendText(pd) : '') + (reason ? ' · הבקשה נדחתה. ' + esc(reason) : '') +
+    ' · ' + (mixed ? 'הבקשה מחכה למנהל.' : CLOCK_SHUT));
+}
+
 /* ---- a missing exit: the red card, never in the way of a new entry ---- */
 function clockStaleEl(p) {
+  if (clockLocked(p)) return clockPastLine(p);
   var st = clockAt(p, 'start'), id = String(p.pairId || ''), tag = 'stale:' + id;
   var c = mgrEl('div', 'card clock-stale');
   c.appendChild(mgrEl('div', 'clock-stale-h', '⚠️ לא נרשמה יציאה · <bdi>' + clockDM(st) + '</bdi> · ' + esc(p.label) + ' · נכנסת <bdi>' + clockHM(st) + '</bdi>'));
-  if (p.pending || clockFixSent[id] || clockFlag(p, 'pending')) { c.appendChild(mgrEl('div', 'clock-msg ok clock-sent', '⏳ נשלח לאישור')); return c; }
-  if (p.locked === true) { c.appendChild(mgrEl('div', 'mgr-legend clock-locked', 'אי אפשר כבר לתקן את החודש הזה מהטלפון — לפנות למנהל.')); return c; }
+  if (p.answer && !p.answer.ok && !p.answer.own) c.appendChild(mgrEl('div', 'mgr-legend', 'הבקשה נדחתה. ' + esc(p.answer.reason)));
+  if (p.pending || (clockFixSent[id] && !p.answer) || clockFlag(p, 'pending')) { c.appendChild(mgrEl('div', 'clock-msg ok clock-sent', '⏳ נשלח לאישור')); return c; }
   var dr = clockDraft.stale[id] || (clockDraft.stale[id] = { time: '', reason: '' });
   var row = mgrEl('div', 'mgr-day-times');
   row.appendChild(mgrEl('label', 'mgr-day-lbl', 'מתי יצאת?'));
@@ -5802,7 +5832,7 @@ function clockFixRun(tag, body, action) {
       if (clockSheet && (clockSheet.mode === 'fix' || clockSheet.mode === 'add')) clockSheet = null;
       if (tag === 'add') clockDraft.add = clockFormDraft(); else if (tag.indexOf('fix:') === 0) clockDraft.fix = clockFormDraft();
       var sent = body.days && body.days.length > 1 ? body.days.length + ' ימים נשלחו לאישור מנהל' : 'נשלח לאישור מנהל';
-      if (tag === 'add') clockMsg = { ok: true, text: sent };
+      if (tag === 'add') clockMsg = { ok: true, text: sent, pairId: r.pairId };
       showToast(tag === 'add' ? sent : r.message || 'נשלח לאישור ✓', 'success');
       loadClock();
       if (window.FreakMyMonth) window.FreakMyMonth.open();      // the card of the month shows the same shift: it is read again with it
@@ -5833,9 +5863,7 @@ function clockPairById(id) {
 
 /** A pair can be corrected by its person: in the editable window, not void, no request of it waiting (one at a time — the server's rule). */
 function clockEditable(p) {
-  var from = clockData && clockData.editable && clockData.editable.from ? String(clockData.editable.from) : '';
-  var day = String(p.date || clockAt(p, 'start')).slice(0, 10);
-  return !!p.pairId && p.status !== 'void' && p.status !== 'pending-add' && !p.pending && !clockFixSent[p.pairId] && !(from && day < from);
+  return !!p.pairId && p.status !== 'void' && p.status !== 'pending-add' && !p.pending && !clockFixSent[p.pairId] && !clockLocked(p);
 }
 
 /** What a waiting request asks for ("יציאה 22:00"), escaped. */
@@ -5869,6 +5897,11 @@ function clockMarks(p, current, forMgr) {
 }
 
 function clockPairEl(p, current, fixable, onFix, forMgr, onDrop) {
+  if (!forMgr && clockLocked(p)) {
+    var quiet = mgrEl('div', 'clock-pair');
+    quiet.appendChild(clockPastLine(p));
+    return quiet;
+  }
   var st = clockAt(p, 'start'), en = clockAt(p, 'end');
   var row = mgrEl('div', 'clock-pair' + (p.status === 'void' ? ' void' : ''));
   var hrs = p.status === 'closed' ? ' · <b>' + clockNum(p.hours) + '</b> ש׳' : '';
@@ -5928,6 +5961,8 @@ function renderClockHours() {
   add.onclick = function () { clockOpenSheet('add'); };
   box.appendChild(add);
   if (d.prevMonth && typeof d.prevMonth === 'object') clockMonthEl(box, d.prevMonth, 'החודש הקודם');
+  var past = d.pastIssues || clockList(d.stale).filter(clockLocked);
+  clockList(past).forEach(function (p) { box.appendChild(clockPastLine(p)); });
   box.appendChild(mgrEl('div', 'mgr-legend clock-pilot', 'כל תיקון נשלח למנהל לאישור, והרישום המקורי נשמר. מדצמבר השעות נקבעות כאן. אם בכספית רשום אחרת, מנהל מחליט.'));
 }
 
@@ -6222,7 +6257,7 @@ var MGR_CLK_FEED_OLD_H = 36;    // a Caspit feed older than this is said to be o
 var MGR_CLK_DIFF = 0.5;         // a difference of at least this many hours is marked
 var MGR_CLK_NO_ANSWER = 'לא התקבלה תשובה מהשרת. ייתכן שנשמר — המסך נטען מחדש: לבדוק בו לפני שמנסים שוב.';
 
-function mgrClkDraftNew() { return { inline: { time: '', reason: '' }, form: clockFormDraft() }; }
+function mgrClkDraftNew() { return { inline: { time: '', reason: '' }, ends: {}, form: clockFormDraft() }; }
 mgrClkDraft = mgrClkDraftNew();
 
 /** Login / logout: the screen, the sheet and the fold belong to the previous user. The fold is closed, so the next open asks again. */
@@ -6467,7 +6502,21 @@ function mgrClkReqEl(q) {
   var on = !!mgrClkInline && mgrClkInline.kind === 'reject' && mgrClkInline.id === id;
   var acts = mgrEl('div', 'mgr-acts');
   if (!on) {
-    acts.appendChild(mgrClkBtn('btn btn-sm mgr-clk-ok', '✓ אשר', 'ok:' + id, function () {
+    var missing = k === 'add' && q.after && !q.after.end;
+    if (q.needsEnd && mgrCanEdit()) {
+      w.appendChild(mgrEl('label', 'mgr-day-lbl', 'שעת יציאה'));
+      w.appendChild(mgrToolInput('mgr-clk-end', 'HH:MM', 5, 'time', function () { return mgrClkDraft.ends[id] || ''; }, function (x) { mgrClkDraft.ends[id] = x; }));
+    }
+    if (missing && !q.needsEnd) w.appendChild(mgrEl('div', 'mgr-legend', 'חסרה שעת היציאה.'));
+    else if (missing) acts.appendChild(mgrClkBtn('btn btn-sm mgr-clk-ok', 'אישור עם שעת יציאה', 'ok:' + id, function () {
+      var hm = mgrClkDraft.ends[id];
+      if (!CLOCK_TIME_RE.test(hm)) { mgrClkFail('חסרה שעת היציאה.'); return; }
+      var end = clockEndAfter(q.after.start, hm);
+      openAppModal('✓ אישור בקשה', String(q.name || '') + ' · ' + q.after.start + ' עד ' + end, false, 'אשר', function () {
+        mgrClkRun('ok:' + id, 'mgrClockDecide', { reqId: id, approve: true, reason: '', end: end }, 'אושר ✓');
+      });
+    }));
+    else acts.appendChild(mgrClkBtn('btn btn-sm mgr-clk-ok', '✓ אשר', 'ok:' + id, function () {
       openAppModal('✓ אישור בקשה', String(q.name || '') + ' — ' + (CLOCK_KIND_LABEL[k] || k) + '.\nלאשר? הרישום המקורי נשמר, והתיקון נרשם בשמך.', false, 'אשר', function () {
         mgrClkRun('ok:' + id, 'mgrClockDecide', { reqId: id, approve: true, reason: '' }, 'אושר ✓');
       });
@@ -6497,7 +6546,7 @@ function mgrWaitShow() {
 }
 
 /** The requests that go together: not the manager's own, and nothing is recorded on their hours (stop; a server that does not say it gives no print, and there is no button). */
-function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.stop === false && q.own !== true && q.closed !== true && typeof q.print === 'string'; }); }
+function mgrClkEasy() { return clockList(mgrClk && mgrClk.requests).filter(function (q) { return q.stop === false && q.own !== true && q.closed !== true && !(q.kind === 'add' && q.after && !q.after.end) && typeof q.print === 'string'; }); }
 function mgrClkKey(q) { return String(q.reqId) + '|' + q.print; }
 /** One request in one line: who, the day, from-to, the hours, the reason. */
 function mgrClkShort(q) {
@@ -6800,7 +6849,10 @@ function mgrClkRun(tag, action, body, okText) {
         return { name: q ? q.name : '', day: q && q.after ? clockDM(q.after.start || q.after.end) : '', text: String(x.text || '') };
       });
       mgrClkAll = null;
+      var ends = mgrClkDraft.ends;
+      if (body.reqId) delete ends[body.reqId];
       mgrClkTap = null; mgrClkInline = null; mgrClkForm = null; mgrClkDraft = mgrClkDraftNew();
+      mgrClkDraft.ends = ends;
       showToast(r.message || okText, 'success');
     } else if (r && r.transport) {
       mgrClkWriteErr = MGR_CLK_NO_ANSWER; mgrClkSheetScroll = 0;
