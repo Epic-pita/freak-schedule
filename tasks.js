@@ -1071,12 +1071,12 @@ function tskShopOpen() {
   var fail = function (text) { if (tskShop !== my) return; my.loading = false; my.err = text; tskShopDraw(); };   // closed, opened again or signed out in the meantime: dropped
   return api('collectPass', {}, { post: true }).then(function (r) {
     if (tskShop !== my) return;
-    if (r && r.success && r.none) return fail('הרשימה פתוחה לעובדי החנות.');
+    if (r && r.success && r.none) return fail('הרשימה לא פתוחה למשתמש שלך. לשאול מנהל.');
     if (!r || !r.success || !r.pass || !TSK_URL_RE.test(tskStr(r.api))) return fail('הרשימה לא נטענה. לנסות שוב בעוד רגע.');
     return fetchT(r.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ app: 'guides', a: 'shopCollect', p: r.pass }) }, TSK_SHOP_MS)
       .then(function (x) { return x.json(); }).then(function (o) {
         if (tskShop !== my) return;
-        if (!o || o.ok !== true || !Array.isArray(o.fams) || !Array.isArray(o.past)) return fail(o && o.code === 'NO_ACCESS' ? 'הרשימה פתוחה לעובדי החנות.' : 'הרשימה לא נטענה. לנסות שוב בעוד רגע.');
+        if (!o || o.ok !== true || !Array.isArray(o.fams) || !Array.isArray(o.past)) return fail(o && o.code === 'NO_ACCESS' ? 'הרשימה לא פתוחה למשתמש שלך. לשאול מנהל.' : 'הרשימה לא נטענה. לנסות שוב בעוד רגע.');
         my.loading = false; my.data = o; tskShopDraw();
       });
   }).catch(function () { fail('אין תשובה. לבדוק את האינטרנט ולנסות שוב.'); });
