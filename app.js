@@ -715,7 +715,7 @@ function doLogout(sure) {
   fixedLoaded = false;   // הבא על אותו טלפון לא שומר לפני ששלו נטען
   if (fOut) fOut.value = '';
   setFixedStatusText('');
-  availDraft = null; sentWeeklyMarks = {}; fixedWeeklyMarks = {}; savedAt = null; constraintsSeq++;
+  availDraft = null; availLost = false; sentWeeklyMarks = {}; fixedWeeklyMarks = {}; savedAt = null; constraintsSeq++;
   availStatusRender();
 
   appHomeSync(false);
@@ -5621,7 +5621,7 @@ function clockChoose(c) {
 
 /** Only an assigned stall on today's plan. The till is a link, never a clock tap. */
 function clockTillLink(card, shift) {
-  if (!/^(custom|event|tpl):/.test(shift.purpose) || !/(^|[^א-ת])דוכן(?![א-ת])/.test(shift.label)) return;
+  if (!/^(custom|event|tpl):/.test(shift.purpose) || !/(^|[^א-ת])[בהלמ]?דוכן(?![א-ת])/.test(shift.label)) return;
   var link = mgrEl('a', 'btn btn-secondary clock-till', FAULT_FROM.till[1]);
   link.setAttribute('href', 'https://epic-pita.github.io/freak-pos/');
   link.setAttribute('target', '_blank');
@@ -7355,6 +7355,7 @@ var fixedWeeklyMarks = {};
 var sentWeeklyMarks = {};
 var savedAt = null;
 var availDraft = null;
+var availLost = false;   // marks of a week that ended were dropped unsent: said in the form until the next mark, a send or another person
 var constraintsSeq = 0;
 
 function availDraftStoreGet() {
@@ -7365,6 +7366,15 @@ function availDraftStoreGet() {
 }
 function availDraftStoreSet(obj) {
   try { window.localStorage.setItem(AVAIL_DRAFT_KEY, JSON.stringify(obj)); return true; } catch (e) { return false; }
+}
+function availPending(d) {
+  return !!d && (d.notesEdited || d.targetEdited || Object.keys(d.marks || {}).some(function (k) { return d.marks[k]; }));
+}
+/** A draft of another week goes: whoever typed it is told, never in silence. */
+function availDraftDrop(week) {
+  [availDraft, availDraftStoreGet()].forEach(function (d) {
+    if (d && d.owner === clockOwner() && d.week && d.week !== week && availPending(d)) availLost = true;
+  });
 }
 function availDraftStoreRemove() {
   try { window.localStorage.removeItem(AVAIL_DRAFT_KEY); } catch (e) {}
@@ -7449,7 +7459,7 @@ function availDraftRestore() {
   var raw = availDraftStoreGet();
   if (!raw) return;
   var d = availDraftClean(raw, owner, week);
-  if (!d) { availDraftStoreRemove(); return; }
+  if (!d) { availDraftDrop(week); availDraftStoreRemove(); return; }
   availDraft = d;
   Object.keys(d.marks).forEach(function (k) {
     var parts = k.split('|');
@@ -7494,10 +7504,11 @@ function availDraftLineEl() {
 function availStatusRender() {
   // a fixed mark that was taken off for this week is remembered in the draft and is nothing to send
   var d = availDraft, dl = availDraftLineEl();
-  var pending = !!d && (d.notesEdited || d.targetEdited || Object.keys(d.marks).some(function (k) { return d.marks[k]; }));
+  var pending = availPending(d);
+  if (pending || savedAt) availLost = false;
   if (dl) {
-    dl.style.display = pending ? '' : 'none';
-    dl.textContent = pending ? 'יש סימונים שלא נשלחו' : '';
+    dl.style.display = pending || availLost ? '' : 'none';
+    dl.textContent = pending ? 'יש סימונים שלא נשלחו' : availLost ? 'השבוע התחלף. הסימונים לשבוע הקודם לא נשלחו.' : '';
   }
   var el = document.getElementById('sentLine');
   if (el) {
@@ -7560,6 +7571,7 @@ function showSavedAvailability(saved, press) {
 function updateAvailabilityWeek(res) {
   if (!res.week || res.week === AppState.nextSundayStr) return;
   var fixed = fixedWeeklyMarks;
+  availDraftDrop(res.week);
   AppState.nextSundayStr = res.week;
   document.getElementById('weekDatesSubtitle').textContent = 'השבוע שמתחיל ביום ראשון ' + yearOff(res.week);
   document.getElementById('constraintComments').value = '';
