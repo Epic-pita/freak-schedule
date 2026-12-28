@@ -737,6 +737,7 @@ function switchTab(tabId) {
   if (activeNav) activeNav.classList.add('active');
 
   if (tabId === 'tabSwaps') loadOpenSwaps();
+  if (tabId === 'tabConstraints') refreshAvailability();
   if (tabId === 'tabWeek') loadWeekBoard();
   if (tabId === 'tabSkills') loadMySkills();
   if (tabId === 'tabManager') openManagerTab();   // stage 7: the last answers at once, the fresh ones behind them
@@ -7166,7 +7167,7 @@ function renderMatrixInto(containerId, data, pills, cycleFn, keep) {
   });
 }
 
-function renderConstraintsMatrix(keep) {
+function renderConstraintsMatrix(keep, newWeek) {
   if (!keep) {
     weeklyTouched = {};
     sentWeeklyMarks = {};
@@ -7180,7 +7181,7 @@ function renderConstraintsMatrix(keep) {
   if (!keep) {
     availHookInputs();
     showSavedAvailability(SafeStorage.get(SENT_KEY + (clockOwner() || identityKey())));
-    availDraftRestore();
+    if (!newWeek) availDraftRestore();
     availStatusRender();
   }
 }
@@ -7538,10 +7539,36 @@ function showSavedAvailability(saved, press) {
   availStatusRender();
 }
 
+// A phone left open can cross Sunday. A rejected press keeps its old week on
+// disk until the next read or login, but the new form must never restore it.
+function updateAvailabilityWeek(res) {
+  if (!res.week || res.week === AppState.nextSundayStr) return;
+  var fixed = fixedWeeklyMarks;
+  AppState.nextSundayStr = res.week;
+  document.getElementById('weekDatesSubtitle').textContent = 'השבוע שמתחיל ביום ראשון ' + yearOff(res.week);
+  document.getElementById('constraintComments').value = '';
+  document.getElementById('targetShiftsInput').value = '3';
+  renderConstraintsMatrix(false, true);
+  applyFixedToWeekly(fixed);
+  if (window.FreakOneLine) window.FreakOneLine.touched('constraints');
+  if (!res.success) loadMyConstraints();
+}
+
+function refreshAvailability() {
+  if (!document.hidden && AppState.currentUserId &&
+      !document.getElementById('btnSubmitConstraints').disabled) loadMyConstraints();
+}
+document.addEventListener('visibilitychange', refreshAvailability);
+window.addEventListener('online', refreshAvailability);
+
 function loadMyConstraints() {
   var gen = loginGen, seq = ++constraintsSeq;
   api('getMyConstraints').then(function (res) {
-    if (gen === loginGen && seq === constraintsSeq && res && res.success) showSavedAvailability(res);
+    if (gen !== loginGen || seq !== constraintsSeq || !res || !res.success) return;
+    updateAvailabilityWeek(res);
+    var stored = availDraftStoreGet();
+    if (stored && stored.owner === clockOwner() && stored.week !== res.week) availDraftStoreRemove();
+    showSavedAvailability(res);
   });
 }
 
@@ -7565,12 +7592,14 @@ function doSubmitConstraintsV2() {
     showToast('אין שינויים לשלוח.', 'error');
     return;
   }
+  constraintsSeq++;
   btn.disabled = true;
   btn.textContent = 'שולחים…';
   api('constraints', { payload: press }, { post: true }).then(function (res) {
     if (gen !== loginGen || press.weekStartDate !== AppState.nextSundayStr) return;
     btn.disabled = false;
     btn.textContent = 'לשלוח אילוצים';
+    if (res && !res.success) updateAvailabilityWeek(res);
     var saved = res && res.success && res.saved;
     if (!saved || saved.week !== press.weekStartDate || !Array.isArray(saved.entries)) {
       var why = res && res.error;
