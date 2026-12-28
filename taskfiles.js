@@ -6,9 +6,11 @@
  * (taskSet, through the queue of tasks.js) with the receipts, and the schedule's server closes it only with them.
  *
  * Rules kept here:
- * - Nothing of it shows while tskData.taskFiles is missing (the server's address is not set, or the server is older).
+ * - One task, one file. More than one is more than one task.
+ * - Everything that is drawn asks tsfOn() first: nothing of it shows while tskData.taskFiles is missing (switched off, or an older server). What was already on the
+ *   screen (a player, a line in the queue) goes at the next refresh.
  * - The file is sent only after "להגיש": what is in the folder is what was handed in.
- * - The file is in the phone's storage before it leaves and until the task was recorded. How much arrived is asked from the server every time, never guessed:
+ * - The file is in the phone's storage before it can be handed in, and until the task was recorded. A phone that does not store it says so at once. How much arrived is asked from the server every time, never guessed:
  *   after a cut, a closed app or a new sign-in it goes on from there by itself (every minute, when the network is back, when the screen is back).
  * - A part starts small, grows while the network is good and shrinks after a cut.
  * - The player is a sheet of its own: the lists are redrawn every minute and a video inside them would start over. A file is opened as a video, a picture or a
@@ -18,19 +20,31 @@ var TSF_STEP = 262144, TSF_PART = 4194304;   // Drive takes parts in multiples o
 var TSF_API_RE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,120}\/exec$/;
 var TSF_VIDEO_RE = /\.(mp4|m4v|mov|webm|3gp|3g2|mkv|avi|mpe?g|hevc)$/i;
 var TSF_TRIES = 5;                           // after so many troubles in a row it waits for the timer
+var TSF_STORE_MS = 60000;                    // a storage that did not answer by then is a storage that refused
 
-var tsfItems = {};    // upload number → {up, taskId, tap, what: 'hand' | 'example', name, size, mime, file, at, sent, receipt, why, said}
-var tsfHands = {};    // task id → {taskId, text, answer, files: [{up, name}], at}: handed in, waits for ALL the files that were chosen to arrive
-var tsfPasses = {};   // upload number, or task|place → {pass, size, until}; in memory only
+var tsfItems = {};    // upload number → {up, taskId, tap, what: 'hand' | 'example', name, size, mime, file, at, kept, sent, receipt, why, said}; kept = in the phone's storage; tap 'draft' = the example of a task that is still being written
+var tsfHands = {};    // task id → {taskId, up, text, answer, at}: handed in, waits for its file to arrive
+var tsfPasses = {};   // upload number, or task|answer, task|example → {pass, size, until}; in memory only
 var tsfNotes = {};    // task id → the words under its button
 var tsfTarget = null, tsfSending = false, tsfTimer = 0, tsfLock = null, tsfOpenNow = null, tsfList = { state: '', tasks: null };
 
 function tsfOn() { var f = tskData && tskData.taskFiles; return f && TSF_API_RE.test(tskStr(f.api)) ? f : null; }
-function tsfOf(id) { return Object.keys(tsfItems).map(function (k) { return tsfItems[k]; }).filter(function (x) { return x.what === 'hand' && x.taskId === id; }).sort(function (a, b) { return a.at - b.at; }); }
+/** A line of the queue that is only about a file. */
+function tsfHidden(action) { return action === 'taskExample' && !tsfOn(); }
+function tsfAll() { return Object.keys(tsfItems).map(function (k) { return tsfItems[k]; }); }
+/** The file that was chosen for a task; the example of the task that is being written. */
+function tsfOf(id) { return tsfAll().filter(function (x) { return x.what === 'hand' && x.taskId === id; })[0] || null; }
+function tsfDraft() { return tsfAll().filter(function (x) { return x.tap === 'draft'; })[0] || null; }
 function tsfMb(n) { return n < 104858 ? 'פחות מ-0.1 מגה' : (n / 1048576).toFixed(1).replace(/\.0$/, '') + ' מגה'; }
-/** loose = the phone's storage did not take it: it lives only until the app is closed, and the form says so. */
-function tsfSave(it) { return tspPut('f', it.up, it).then(function (ok) { if (it.loose === !ok) return; it.loose = !ok; tasksRender(); }); }
-function tsfForget(up) { delete tsfItems[up]; delete tsfPasses[up]; tspPut('f', up, null); }
+/** The phone's storage: true, or false when it refused or did not answer. Beside the pictures (taskpics.js), and not their word about it. */
+function tsfPut(kind, id, v) {
+  var key = kind + '|' + clockOwner() + '|' + id;
+  return Promise.race([
+    Promise.resolve().then(function () { return tspDb('readwrite', function (s) { return v ? s.put(v, key) : s.delete(key); }); }).then(function () { return true; }, function () { return false; }),
+    tsfWait(TSF_STORE_MS).then(function () { return false; })
+  ]);
+}
+function tsfForget(up) { delete tsfItems[up]; delete tsfPasses[up]; tsfPut('f', up, null); }
 function tsfName(n) { return '<bdi>' + esc(n) + '</bdi>'; }   // a name in English never turns the words beside it around
 function tsfWord(t) { return t.wantFile === 'video' ? 'סרטון' : 'קובץ'; }
 
@@ -43,11 +57,15 @@ function tsfLoad() {
     all.forEach(function (x) {
       var k = x[0].split('|'), v = x[1], id = k.slice(2).join('|');
       if (k[1] !== owner || !v || (k[0] !== 'f' && k[0] !== 'g')) return;
-      if (Date.now() - v.at > TSP_KEEP_MS) { tspPut(k[0], id, null); return; }
+      if (Date.now() - v.at > TSP_KEEP_MS) { tsfPut(k[0], id, null); return; }
       if (k[0] === 'g' && !tsfHands[id]) tsfHands[id] = v;
       if (k[0] === 'f' && !tsfItems[id]) {
-        // the app closed between the answer to a new task and this file learning its number
-        if (v.tap && !tskQ.some(function (q) { return q.tapId === v.tap; })) { tspPut('f', id, null); tskMsg = { ok: false, text: 'הקובץ לדוגמה לא צורף למשימה: ' + tskStr(v.name) }; return; }
+        if (v.tap && !tskQ.some(function (q) { return q.tapId === v.tap; })) {   // of a task that was never sent, or the app closed before its number came
+          tsfPut('f', id, null);
+          if (v.tap !== 'draft' && tsfOn()) tskMsg = { ok: false, text: 'הקובץ לדוגמה לא צורף למשימה.' };
+          return;
+        }
+        v.kept = true;
         tsfItems[id] = v;
       }
     });
@@ -64,7 +82,7 @@ function tsfReset() {
   if (el) el.innerHTML = '';
 }
 /** For the warning before signing out: what did not leave the phone yet. */
-function tsfWaiting() { return Object.keys(tsfHands).length + Object.keys(tsfItems).filter(function (k) { return !tsfItems[k].receipt; }).length; }
+function tsfWaiting() { return tsfAll().filter(function (x) { return !x.receipt; }).length; }
 
 /* ---- choosing or filming ---- */
 /** target: {taskId} for a task, {example: true} for the form of a new task. film = the phone's camera. */
@@ -73,7 +91,7 @@ function tsfTake(id, film) {
   if (!input || (id && !t)) return;
   tspBlur();
   tsfTarget = id ? { taskId: id } : { example: true };
-  if (!film) { input.accept = t && t.wantFile === 'video' ? 'video/*' : ''; input.multiple = !!id; }
+  if (!film) input.accept = t && t.wantFile === 'video' ? 'video/*' : '';
   input.value = '';
   input.click();
 }
@@ -87,34 +105,35 @@ function tsfBad(f, video) {
   return '';
 }
 function tsfFile(input) {
-  var to = tsfTarget, files = Array.prototype.slice.call(input.files || []);
+  var to = tsfTarget, f = input.files && input.files[0], t = to && to.taskId ? tskTaskOf(to.taskId) : null;
   tsfTarget = null;
-  if (!to || !files.length) return;
-  if (to.example) {
-    var bad = tsfBad(files[0], false);
-    if (bad) tskMsg = { ok: false, text: bad }; else tskDraft.add.example = files[0];
-    tasksRender();
-    return;
+  if (!to || !f || (to.taskId && (!t || !t.wantFile || tsfHands[t.id]))) return;
+  var bad = tsfBad(f, !!t && t.wantFile === 'video'), old = t ? tsfOf(t.id) : tsfDraft();
+  tsfSay(to.taskId, bad);
+  if (!bad) {
+    if (old) tsfForget(old.up);   // chosen again: in place of the one before
+    tsfKeep(f, t ? { taskId: t.id, what: 'hand' } : { tap: 'draft', what: 'example' });
   }
-  var t = tskTaskOf(to.taskId), said = '';
-  if (!t || !t.wantFile || tsfHands[t.id]) return;
-  files.forEach(function (f) {
-    var no = tsfBad(f, t.wantFile === 'video') || (tsfOf(t.id).length >= tsfOn().maxFiles ? 'אפשר לצרף עד ' + tsfOn().maxFiles + ' קבצים.' : '');
-    if (no) said = no; else tsfKeep(f, { taskId: t.id, what: 'hand' });
-  });
-  tsfNotes[t.id] = said;
   tasksRender();
 }
+/** Under the button of the task, or at the head for an example. */
+function tsfSay(id, text) { if (id) tsfNotes[id] = text; else if (text) tskMsg = { ok: false, text: text }; }
+/** Into the phone's storage first. What it does not take is not kept: it is said at once, and there is nothing to hand in. */
 function tsfKeep(f, o) {
-  var it = { up: tspRef(), taskId: o.taskId || '', tap: o.tap || '', what: o.what, name: tskStr(f.name).slice(0, 80), size: f.size, mime: tskStr(f.type).slice(0, 80), file: f, at: Date.now() + Object.keys(tsfItems).length / 100,
-             sent: 0, receipt: '', why: '', said: '', loose: false };
+  var it = { up: tspRef(), taskId: o.taskId || '', tap: o.tap || '', what: o.what, name: tskStr(f.name).slice(0, 80), size: f.size, mime: tskStr(f.type).slice(0, 80), file: f, at: Date.now(),
+             kept: false, sent: 0, receipt: '', why: '', said: '' };
   tsfItems[it.up] = it;
-  return tsfSave(it);
+  return tsfPut('f', it.up, it).then(function (ok) {
+    if (tsfItems[it.up] !== it) return;
+    it.kept = ok;
+    if (!ok) { tsfForget(it.up); tsfSay(it.taskId, 'הקובץ לא נשמר במכשיר. לפנות בו מקום ולבחור שוב.'); }
+    tasksRender();
+  });
 }
-function tsfDrop(up) { tspBlur(); if (tsfItems[up] && !tsfItems[up].receipt && !tsfHands[tsfItems[up].taskId]) tsfForget(up); tasksRender(); }
-function tsfExampleDrop() { tspBlur(); delete tskDraft.add.example; tasksRender(); }
+function tsfDrop(up) { tspBlur(); if (tsfItems[up] && !tsfHands[tsfItems[up].taskId]) tsfForget(up); tasksRender(); }
+function tsfExampleDrop() { var x = tsfDraft(); if (x) tsfDrop(x.up); }
 /** A new task was pressed: its example waits for the task's number (tsfAnswered). */
-function tsfExampleKeep(f, tap) { tsfKeep(f, { tap: tap, what: 'example' }); }
+function tsfExampleSent(tap) { var x = tsfDraft(); if (x && tsfOn()) { x.tap = tap; tsfPut('f', x.up, x); } }
 
 /* ---- the taskfiles server ---- */
 /** A pass for one file: {pass, size} or {why, said}. Asked again a minute before it ends, by the time that passed here and not by the phone's clock. */
@@ -162,7 +181,7 @@ async function tsfRun(it) {
   var on = function () { return gen === loginGen && tsfItems[it.up] === it; };
   var r = await tsfAsk(it.up, ask, { a: 'open' });
   while (on()) {
-    if (r.ok && r.done) { it.receipt = tskStr(r.receipt); it.sent = it.size; it.why = ''; tsfSave(it); return; }   // not waited for: a storage that hangs never holds back a file that arrived
+    if (r.ok && r.done) { it.receipt = tskStr(r.receipt); it.sent = it.size; it.why = ''; return; }   // not stored: whoever asks again gets the same receipt
     if (r.ok) {
       it.sent = r.at; it.why = '';
       tasksRender();
@@ -193,7 +212,7 @@ async function tsfRun(it) {
 function tsfSend() {
   tsfPrune();
   tsfReady();
-  var wait = Object.keys(tsfItems).map(function (k) { return tsfItems[k]; }).filter(function (x) { return !x.receipt && x.why !== 'bad' && x.taskId && (x.what === 'example' || tsfHands[x.taskId]); }).sort(function (a, b) { return a.at - b.at; });
+  var wait = tsfAll().filter(function (x) { return !x.receipt && x.why !== 'bad' && x.taskId && (x.what === 'example' ? !tsfPressed(x) : tsfHands[x.taskId]); }).sort(function (a, b) { return a.at - b.at; });
   if (!wait.length) { if (tsfTimer) { clearInterval(tsfTimer); tsfTimer = 0; } if (!tsfSending) tsfAwake(false); return Promise.resolve(); }
   if (!tsfTimer) tsfTimer = setInterval(tsfSend, TSK_RESEND_MS);
   if (tsfSending || !tsfOn()) return Promise.resolve();
@@ -203,7 +222,7 @@ function tsfSend() {
   return tsfRun(it).catch(function () { it.why = 'retry'; }).then(function () {
     if (gen !== loginGen) return;
     tsfSending = false;
-    if (it.why === 'bad' && it.what === 'hand') tsfBack(it.taskId);
+    if (it.why === 'bad') { if (it.what === 'hand') tsfBack(it.taskId); else { tsfForget(it.up); if (tsfOn()) tsfSay('', 'הקובץ לדוגמה לא צורף. ' + it.said); } }
     tasksRender();
     if (it.receipt || it.why === 'bad' || tsfItems[it.up] !== it) return tsfSend();   // the rest wait for the timer: the same trouble would meet them too
     tsfAwake(false);
@@ -215,70 +234,64 @@ try {
 } catch (e) {}
 
 /* ---- handing in ---- */
-/** Only a fresh list can say that a task was closed: its files leave the phone. */
+/** Only a fresh list can say that a task was closed: its file leaves the phone. And that the switch is off: what is open closes. */
 function tsfPrune() {
+  if (tsfOpenNow && !tsfOn()) tsfClose();
   if (!tskData || !tskData.tasks) return;
   var closed = function (id) { var t = tskTaskOf(id); return !t || t.state !== TSK_ST.OPEN; };
-  Object.keys(tsfHands).forEach(function (id) { if (closed(id)) { delete tsfHands[id]; tspPut('g', id, null); } });
-  Object.keys(tsfItems).forEach(function (up) { if (tsfItems[up].taskId && closed(tsfItems[up].taskId)) tsfForget(up); });
+  Object.keys(tsfHands).forEach(function (id) { if (closed(id)) { delete tsfHands[id]; tsfPut('g', id, null); } });
+  tsfAll().forEach(function (x) { if (x.taskId && closed(x.taskId)) tsfForget(x.up); });
 }
 function tsfHandIn(id) {
   tskReportBlur();
-  var t = TSK_TASK_RE.test(tskStr(id)) ? tskTaskOf(id) : null, items = tsfOf(id);
+  var t = TSK_TASK_RE.test(tskStr(id)) ? tskTaskOf(id) : null, it = tsfOf(id);
   if (!t || !t.wantFile || tsfHands[id] || tskPendingOf('task', '', id)) return;
-  if (!items.length) { tsfNotes[id] = 'צריך לצרף ' + tsfWord(t) + ' לפני ההגשה.'; tasksRender(); return; }
-  tsfNotes[id] = '';
-  items.forEach(function (x) { if (x.why === 'bad') { x.why = ''; x.said = ''; } });
-  tsfHands[id] = { taskId: id, text: t.text, answer: tskStr(tspAnswers[id]).replace(/\s+/g, ' ').trim(), files: items.map(function (x) { return { up: x.up, name: x.name }; }), at: Date.now() };
-  tspPut('g', id, tsfHands[id]);
+  tsfNotes[id] = !it ? 'צריך לצרף ' + tsfWord(t) + ' לפני ההגשה.' : !it.kept ? 'הקובץ עוד נשמר במכשיר. ללחוץ שוב בעוד רגע.' : '';
+  if (tsfNotes[id]) { tasksRender(); return; }
+  it.why = it.said = '';
+  tsfHands[id] = { taskId: id, up: it.up, text: t.text, answer: tskStr(tspAnswers[id]).replace(/\s+/g, ' ').trim(), at: Date.now() };
+  tsfPut('g', id, tsfHands[id]);
   tsfSend();
   tasksRender();
 }
-/** Before it was recorded: the form is open again, the files and the answer stay. */
+/** Before it was recorded: the form is open again, the file and the answer stay. */
 function tsfBack(id) {
   if (!tsfHands[id]) return;
   tspAnswers[id] = tsfHands[id].answer;
   delete tsfHands[id];
-  tspPut('g', id, null);
+  tsfPut('g', id, null);
   tasksRender();
 }
+/** Is this example already in the tasks' queue. */
+function tsfPressed(x) { return tskQ.some(function (q) { return q.action === 'taskExample' && q.params.taskId === x.taskId; }); }
 function tsfReady() {
   Object.keys(tsfHands).forEach(function (id) {
-    var h = tsfHands[id], gone = h.files.filter(function (f) { return !tsfItems[f.up]; }), items = h.files.map(function (f) { return tsfItems[f.up]; });
-    if (gone.length) {   // the storage did not take it and the app was closed: never handed in with less than what was chosen
-      tsfBack(id);
-      tsfNotes[id] = { lost: gone.map(function (f) { return f.name; }) };
-      tasksRender();
-      return;
-    }
-    if (!items.every(function (x) { return x.receipt; })) return;
+    var h = tsfHands[id], it = tsfItems[h.up];
+    if (!it) return tsfBack(id);
+    if (!it.receipt) return;
     delete tsfHands[id];
     tspAnswers[id] = h.answer;
-    tskPress('taskSet', { taskId: id, state: TSK_ST.DONE, files: items.map(function (x) { return x.receipt; }), ups: h.files.map(function (f) { return f.up; }), answer: h.answer }, '✓ הוגש: ' + h.text);   // in the tasks' own queue first
-    tspPut('g', id, null);
+    tskPress('taskSet', { taskId: id, state: TSK_ST.DONE, file: it.receipt, answer: h.answer }, '✓ הוגש: ' + h.text);   // in the tasks' own queue first
+    tsfPut('g', id, null);
   });
-  Object.keys(tsfItems).forEach(function (up) {
-    var x = tsfItems[up];
-    if (x.what !== 'example' || !x.receipt || tskQ.some(function (q) { return q.action === 'taskExample' && q.params.taskId === x.taskId; })) return;
-    tskPress('taskExample', { taskId: x.taskId, file: x.receipt }, 'קובץ לדוגמה: ' + x.name);
-  });
+  tsfAll().forEach(function (x) { if (x.what === 'example' && x.receipt && !tsfPressed(x)) tskPress('taskExample', { taskId: x.taskId, file: x.receipt }, 'קובץ לדוגמה'); });
 }
 /** The server answered a press (tasks.js). */
 function tsfAnswered(it, res) {
   var p = it.params || {}, id = p.taskId;
   if (it.action === 'taskAdd') {
-    Object.keys(tsfItems).forEach(function (up) {
-      var x = tsfItems[up];
+    tsfAll().forEach(function (x) {
       if (x.tap !== it.tapId) return;
-      if (res.success && TSK_TASK_RE.test(tskStr(res.newTaskId))) { x.tap = ''; x.taskId = res.newTaskId; tsfSave(x); return; }
-      if (!res.success && tskDraft.add.text === tskStr(p.text)) tskDraft.add.example = x.file;   // the text went back to the form, and its file with it
-      tsfForget(up);
+      if (res.success && TSK_TASK_RE.test(tskStr(res.newTaskId))) { x.tap = ''; x.taskId = res.newTaskId; }
+      else if (!res.success && tskDraft.add.text === tskStr(p.text) && !tsfDraft()) x.tap = 'draft';   // the text went back to the form, and its file with it
+      else return tsfForget(x.up);
+      tsfPut('f', x.up, x);
     });
   } else if (it.action === 'taskExample') {
-    Object.keys(tsfItems).forEach(function (up) { if (tsfItems[up].what === 'example' && tsfItems[up].taskId === id) tsfForget(up); });
-  } else if (it.action === 'taskSet' && Array.isArray(p.files)) {
-    var gone = res.success || /כבר סגורה/.test(tskStr(res.error));
-    tsfOf(id).forEach(function (x) { if (gone) tsfForget(x.up); else { x.receipt = ''; tsfSave(x); } });   // refused: a new receipt is asked for at the next press, the file is not sent again
+    tsfAll().forEach(function (x) { if (x.what === 'example' && x.taskId === id) tsfForget(x.up); });
+  } else if (it.action === 'taskSet' && p.file) {
+    var gone = res.success || /כבר סגורה/.test(tskStr(res.error)), x = tsfOf(id);
+    if (x && gone) tsfForget(x.up); else if (x) x.receipt = '';   // refused: a new receipt is asked for at the next press, the file is not sent again
     if (gone) delete tspAnswers[id]; else if (!tspAnswers[id]) tspAnswers[id] = tskStr(p.answer);
   } else return;
   tsfSend();
@@ -295,10 +308,10 @@ function tsfFind(id) {
   var d = tskData && tskData.tasks, all = d ? tskList(d.mine).concat(tskList(d.given), tskList(d.team), tskList(d.opening), tskList(d.closing), tskList(tskMgrData && tskMgrData.done)) : [];
   return all.filter(function (t) { return t.id === id; });
 }
-/** at = the place of a file that was handed in, or 'example'. */
+/** at = 'answer' (what was handed in) or 'example'. */
 async function tsfShow(id, at) {
   if (!TSK_TASK_RE.test(tskStr(id)) || !tsfOn()) return;
-  var f = tsfFind(id).map(function (t) { return at === 'example' ? t.example : (t.files || [])[at]; }).filter(Boolean)[0];
+  var f = tsfFind(id).map(function (t) { return at === 'example' ? t.example : t.file; }).filter(Boolean)[0];
   if (!f) return;
   tspBlur();
   tsfClose();
@@ -351,9 +364,10 @@ function tsfBar(got, all, word) {
   return '<div class="tsk-task-s">' + word + ' · ' + tsfMb(got) + ' מתוך ' + tsfMb(all) + '</div><progress class="tsf-bar" max="100" value="' + Math.floor(100 * got / Math.max(all, 1)) + '"></progress>';
 }
 function tsfState(it) {
+  if (!it.kept) return '<div class="tsk-task-s">נשמר במכשיר…</div>';
   if (it.receipt) return '<div class="tsk-task-s">✓ נשמר · ' + tsfMb(it.size) + '</div>';
   if (it.why === 'bad') return '<div class="tsk-task-s no">' + esc(it.said) + '</div>';
-  if (it.what === 'hand' && !tsfHands[it.taskId]) return '<div class="tsk-task-s">' + tsfMb(it.size) + (it.sent ? ' · חלק כבר נשלח' : '') + '</div>';
+  if (it.tap === 'draft' || (it.what === 'hand' && !tsfHands[it.taskId])) return '<div class="tsk-task-s">' + tsfMb(it.size) + (it.sent ? ' · חלק כבר נשלח' : '') + '</div>';
   var why = { net: 'אין קליטה. הקובץ שמור במכשיר וימשיך לבד מאותו מקום.', retry: 'השליחה נעצרה. ננסה שוב בעוד דקה.', FULL: 'אין מקום בדרייב של החנות. לפנות למנהלים. הקובץ מחכה במכשיר.' }[it.why];
   return tsfBar(it.sent, it.size, 'נשלח') + (why ? '<div class="tsk-task-s no">' + why + '</div>' : '');
 }
@@ -363,40 +377,37 @@ function tsfNeedHtml(t) { return '<div class="tsk-task-s">' + (t.wantFile === 'v
 function tsfExampleHtml(t) {
   if (!tsfOn()) return '';
   var h = t.example ? '<button class="btn btn-action tsp-see tsf-b" type="button" onclick="tsfShow(\'' + t.id + '\',\'example\')">📎 קובץ לדוגמה: ' + tsfName(t.example.name) + '</button>' : '';
-  Object.keys(tsfItems).forEach(function (up) { var x = tsfItems[up]; if (x.what === 'example' && x.taskId === t.id) h += '<div class="tsp-t"><b>📎 קובץ לדוגמה: ' + tsfName(x.name) + '</b>' + tsfState(x) + '</div>'; });
+  tsfAll().forEach(function (x) { if (x.what === 'example' && x.taskId === t.id) h += '<div class="tsp-t"><b>📎 קובץ לדוגמה: ' + tsfName(x.name) + '</b>' + tsfState(x) + '</div>'; });
   return h;
+}
+function tsfRow(x, locked) {
+  return '<div class="tsp-row"><div class="tsp-t"><b>' + tsfName(x.name) + '</b>' + tsfState(x) + '</div>' +
+         (locked ? '' : '<button class="btn btn-action" type="button" onclick="tsfDrop(\'' + x.up + '\')">להוריד</button>') + '</div>';
 }
 /** The form inside an open task that asks for a video or a file; '' when this person cannot hand it in. */
 function tsfFormHtml(t) {
   if (!t.canDone) return '';
   if (!t.mine && tspOpenId !== t.id) return '<div class="tsk-acts"><button class="btn tsk-yes" type="button" onclick="tspOpenForm(\'' + t.id + '\')">להגיש ' + tsfWord(t) + '</button></div>';
-  var hand = tsfHands[t.id], items = tsfOf(t.id), h = '<div class="tsp">';
-  items.forEach(function (x) {
-    h += '<div class="tsp-row"><div class="tsp-t"><b>' + tsfName(x.name || tsfWord(t)) + '</b>' + tsfState(x) + '</div>' +
-         (hand || x.receipt ? '' : '<button class="btn btn-action" type="button" onclick="tsfDrop(\'' + x.up + '\')">להוריד</button>') + '</div>';
-  });
-  if (items.some(function (x) { return x.loose; })) h += '<div class="tsk-q no">הטלפון לא שומר את הקובץ. לא לסגור את האפליקציה עד שהמשימה מוגשת.</div>';
-  if (hand) return h + '<div class="tsk-task-s">⏳ המשימה תוגש לבד אחרי שהכול יישמר. עדיף להשאיר את המסך פתוח. אם הוא נסגר, השליחה תמשיך מאותו מקום בפתיחה הבאה.</div><button class="btn btn-action" type="button" onclick="tsfBack(\'' + t.id + '\')">לחזור ולתקן</button></div>';
+  var hand = tsfHands[t.id], x = tsfOf(t.id), h = '<div class="tsp">' + (x ? tsfRow(x, hand) : '');
+  if (hand) return h + '<div class="tsk-task-s">⏳ המשימה תוגש לבד אחרי שהקובץ יישמר. עדיף להשאיר את המסך פתוח. אם הוא נסגר, השליחה תמשיך מאותו מקום בפתיחה הבאה.</div><button class="btn btn-action" type="button" onclick="tsfBack(\'' + t.id + '\')">לחזור ולתקן</button></div>';
   h += '<div class="tsk-acts">' + (t.wantFile === 'video' ? '<button class="btn btn-action" type="button" onclick="tsfTake(\'' + t.id + '\',true)">🎥 לצלם</button>' : '') +
-       '<button class="btn btn-action" type="button" onclick="tsfTake(\'' + t.id + '\')">📎 ' + (items.length ? 'לבחור עוד' : 'לבחור מהמכשיר') + '</button></div>';
+       '<button class="btn btn-action" type="button" onclick="tsfTake(\'' + t.id + '\')">📎 ' + (x ? 'לבחור אחר' : 'לבחור מהמכשיר') + '</button></div>';
   h += '<label>תשובה (לא חובה)</label><textarea rows="2" maxlength="300" oninput="tspAnswer(\'' + t.id + '\', this.value)">' + esc(tskStr(tspAnswers[t.id])) + '</textarea>' +
        '<button class="btn tsk-yes" type="button" onclick="tsfHandIn(\'' + t.id + '\')">להגיש את המשימה</button>';
-  var note = tsfNotes[t.id];
-  if (note) h += '<div class="tsk-msg no" role="alert">' + (note.lost ? 'לא נשאר במכשיר: ' + note.lost.map(tsfName).join(', ') + '. לבחור שוב ואז להגיש.' : esc(note)) + '</div>';
+  if (tsfNotes[t.id]) h += '<div class="tsk-msg no" role="alert">' + esc(tsfNotes[t.id]) + '</div>';
   return h + '</div>';
 }
-/** A task that was handed in: the answer and a button for each file. '' when this phone may not see them. */
+/** A task that was handed in: the answer, and a button for the file. '' when this phone may not see them. */
 function tsfClosedHtml(t) {
-  if (!Array.isArray(t.files) || !tsfOn()) return '';
-  return (t.answer ? '<div class="tsp-ans">תשובה: ' + esc(t.answer) + '</div>' : '') + t.files.map(function (f, i) {
-    return '<button class="btn btn-action tsp-see tsf-b" type="button" onclick="tsfShow(\'' + t.id + '\',' + i + ')">' + (tsfType(f.mime, f.name).indexOf('video') === 0 ? '🎬' : '📎') + ' לפתוח: ' + tsfName(f.name) + ' · ' + tsfMb(Number(f.size) || 0) + '</button>';
-  }).join('');
+  if (!t.file || !tsfOn()) return '';
+  return (t.answer ? '<div class="tsp-ans">תשובה: ' + esc(t.answer) + '</div>' : '') + '<button class="btn btn-action tsp-see tsf-b" type="button" onclick="tsfShow(\'' + t.id + '\',\'answer\')">' +
+         (tsfType(t.file.mime, t.file.name).indexOf('video') === 0 ? '🎬' : '📎') + ' לפתוח: ' + tsfName(t.file.name) + ' · ' + tsfMb(Number(t.file.size) || 0) + '</button>';
 }
 /** In the form of a new task. */
-function tsfAddHtml(a) {
+function tsfAddHtml() {
   if (!tsfOn()) return '';
-  return '<label>קובץ לדוגמה (לא חובה)</label>' + (a.example ? '<div class="tsp-row"><div class="tsp-t"><b>' + tsfName(a.example.name) + '</b><div class="tsk-task-s">' + tsfMb(a.example.size) + '</div></div><button class="btn btn-action" type="button" onclick="tsfExampleDrop()">להוריד</button></div>'
-    : '<button class="btn btn-action" type="button" onclick="tsfTake()">📎 לצרף קובץ</button>');
+  var x = tsfDraft();
+  return '<label>קובץ לדוגמה (לא חובה)</label>' + (x ? tsfRow(x) : '<button class="btn btn-action" type="button" onclick="tsfTake()">📎 לצרף קובץ</button>');
 }
 
 /* ---- the tasks of the main folder, the newest first ---- */
@@ -421,7 +432,7 @@ function tsfListHtml() {
   if (tsfList.tasks && !tsfList.tasks.length) h += '<div class="mgr-empty">עוד לא הוגשו סרטונים</div>';
   tskList(tsfList.tasks).forEach(function (t) {
     if (!/^[A-Za-z0-9_-]{10,80}$/.test(tskStr(t.dir))) return;
-    h += '<div class="tsk-mark"><b>' + esc(t.dayLabel) + ' · ' + esc(t.text) + '</b><br>הוגש על ידי ' + esc(t.stateBy) + ' · ' + esc(t.stateAt) + ' · ' + (tskN(t.files) === 1 ? 'קובץ אחד' : tskN(t.files) + ' קבצים') +
+    h += '<div class="tsk-mark"><b>' + esc(t.dayLabel) + ' · ' + esc(t.text) + '</b><br>הוגש על ידי ' + esc(t.stateBy) + ' · ' + esc(t.stateAt) +
          '<br><a class="tsf-link" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/' + t.dir + '">📁 לפתוח את התיקייה בדרייב</a></div>';
   });
   return h + '</details>';

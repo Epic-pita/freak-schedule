@@ -42,7 +42,7 @@ function tspDb(mode, fn) {
 function tspPut(kind, id, v) {
   var key = kind + '|' + clockOwner() + '|' + id;
   return Promise.resolve().then(function () { return tspDb('readwrite', function (s) { return v ? s.put(v, key) : s.delete(key); }); })
-    .then(function () { if (v) tspNoStore = false; return true; }, function () { if (v) { tspNoStore = true; tasksRender(); } return false; });
+    .then(function () { if (v) tspNoStore = false; }, function () { if (v) { tspNoStore = true; tasksRender(); } });
 }
 /** Everything in the storage: [[key, value]]. Also for taskfiles.js, whose files are kept beside the pictures. */
 function tspAll() {
