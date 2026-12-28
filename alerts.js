@@ -189,7 +189,7 @@ function alrTeam(a) {
   if (t.of === null) return 'ראו ' + Number(t.seen);
   if (!t.of) return 'לפי הסידור אין היום מי שצריך לאשר';
   if (Number(t.seen) >= Number(t.of)) return 'כולם ראו';
-  return 'ראו ' + Number(t.seen) + ' מתוך ' + Number(t.of) + (a.open === false ? '. ההתראה נסגרה' : '. עוד לא: ' + (t.missing || []).map(alrStr).join(', '));
+  return 'ראו ' + Number(t.seen) + ' מתוך ' + Number(t.of) + (a.open === false ? '' : '. עוד לא: ' + (t.missing || []).map(alrStr).join(', '));
 }
 function alrLine(cls, text) { return text ? '<div class="' + cls + '">' + esc(text) + '</div>' : ''; }
 /** The groups' screen may still be loading: the row the alert speaks of is brought into view when it is there. */
@@ -294,7 +294,7 @@ function alrFoldHtml(shown) {
         .filter(Boolean).join(' · ')) + '</div>';
     }).join('') +
     alrNotes.map(function (n) { return alrLine('alr-s', n); }).join('') +
-    (rest.length || alrNotes.length || Object.keys(shown).length ? '' : alrLine('alr-s', 'אין התראות היום.')) +
+    (rest.length || alrNotes.length || Object.keys(shown).length ? '' : alrLine('alr-s', 'אין עכשיו התראות פתוחות.')) +
     (ALR_PUSH_PAGE ? '<a class="alr-push" href="./push/">🔔 התראות גם כשהאפליקציה סגורה</a>' : '') + '</details>';
 }
 /** The strip's place: inside #mainScreen under the one line (oneline.js), above every tab, made once with its style. */

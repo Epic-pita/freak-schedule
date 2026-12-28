@@ -1356,6 +1356,11 @@ function tskMgrHtml() {
            ' ' + esc(t.stateAt) + (t.stateNote ? ' · ' + esc(t.stateNote) : '') + (Array.isArray(t.pics) && typeof tspClosedHtml === 'function' ? tspClosedHtml(t) : '') + '</div>';
     });
   }
+  var ca = tskList(m.closedAlerts);
+  if (ca.length) {   // APP-122: an alert that was closed is on nobody's screen; what, who closed it and when is here only, folded
+    h += '<details class="mgr-fold"' + (tskFold.closed ? ' open' : '') + ' ontoggle="tskFoldSet(\'closed\', this.open)"><summary>🔔 התראות שנסגרו · ' + ca.length + '</summary>' +
+      ca.map(function (a) { return '<div class="tsk-mark">' + esc(a.title) + ' · ' + (a.by ? 'סגירה: ' + esc(a.by) + ' · ' : '') + esc(a.at) + '</div>'; }).join('') + '</details>';
+  }
   var nf = tskList(m.notFound);
   if (nf.length) {   // an order task whose product was not on the shelf: its own line, with the reason (a decision for the owner of the order)
     h += '<div class="tsk-sec-h">🔍 לא נמצא השבוע · ' + nf.length + '</div>';
