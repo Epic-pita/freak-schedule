@@ -497,7 +497,7 @@
     /* ---------- gigs ---------- */
     function closed(g) { return g.status === 'בוטל' || g.status === 'הסתיים'; }
     function gigPicker(g, r) {
-      if (!may() || closed(g) || g.past) return '';
+      if (!may() || closed(g) || g.past || !Array.isArray(r.guides)) return '';   // a groups' server from before mGigIn sends no list: nothing to offer, and nothing false is said
       if (g.dms.length >= g.slots) return dim('הגיג כבר מאויש במלואו.');
       var names = (r.guides || []).filter(function (n) { return g.dms.indexOf(n) < 0; });
       if (!names.length) return empty('אין עוד מנחים פעילים לשיבוץ.');
@@ -581,7 +581,6 @@
         '<p class="gd-dim">מנחה חדש מוסיפים באפליקציית השיבוץ, כי צריך לקבוע לו תעריף.</p>'],
       ['gigs', 'גיגים', '<ol><li>"+ גיג חדש": סוג, שם, תאריך, שעות, כמה מנחים, מקום ומה צריך לדעת. כישורים שמסמנים כאן נדרשים מכל מי שנרשם.</li>' +
         '<li>"לפרסם למנחים" מציג את הגיג אצל כל המנחים.</li>' +
-        '<li>תחת "מנחים" בחרו מנחה ולחצו "לשבץ". אם חסרים כישורים, תוכלו ללחוץ "לשבץ בכל זאת".</li>' +
         '<li>בגיג קיים: "לערוך את הגיג", "לבטל את הגיג", שמוריד אותו גם מהיומן, או "להוריד" מנחה ושוב לאישור.</li>' +
         '<li>"גם גיגים שעברו או בוטלו" מראה את כל הגיגים.</li></ol>' +
         '<p class="gd-dim">בונוס למנחה קובעים באפליקציית השיבוץ.</p>'],

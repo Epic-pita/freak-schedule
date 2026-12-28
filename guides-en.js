@@ -223,8 +223,7 @@
       '<li>Cancelled with a make-up in hours? Write when the make-up is. If there will be none, tap "There will be no make-up". If the date passes with no report, an alert shows.</li>' +
       '<li>Tap "Done, save". Your hours are written with the report.</li>' +
       '<li>Forgot an earlier session? "Correct other sessions of the month": mark in the table, choose what happened on each date and tap "Save the corrections".</li>' +
-      '<li>A session that was cancelled and took place on another day: in the same table tap "There was a make-up", choose the date, mark who came and save.</li>' +
-      '<li>Cannot make it to a session? Tap "I need a cover" and tap again to confirm. The groups manager gets an alert and the group is marked for the other guides. To cancel: "Cancel cover request".</li></ol>' +
+      '<li>A session that was cancelled and took place on another day: in the same table tap "There was a make-up", choose the date, mark who came and save.</li></ol>' +
       '<p class="gd-dim">A session that has not happened yet can only be cancelled. Report it after it takes place.</p>'],
     ['queue', 'No signal', '<ol><li>A report that you saved without a signal waits on the device in an orange frame, "Not saved in the system yet". It is sent by itself when there is a signal and the app is open.</li>' +
       '<li>"Send now" tries at once.</li>' +

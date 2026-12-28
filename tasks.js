@@ -790,6 +790,7 @@ function tskQueueHtml() {
 }
 /* ---- A10: the customer of a site order, at a press only. In memory of the open page, never stored on the phone; gone after TEN minutes, at a sign-out and with the task. ---- */
 const TSK_WHO_DOOR = 'https://script.google.com/macros/s/AKfycbwaPesMvNhcVo7B4NXsboUhtA5P-8ZMZVkKVmWnm16o_s_S28Vz9MQ06ollCUasQ0Y/exec', TSK_WHO_KEEP = 600000;
+const TSK_WHO_ON = false;   // true only once the site orders' script with 15_WhoDoor is live: the live one refuses this question (28/12/2026)
 let tskWho = {};
 async function tskWhoGet(id) {
   tskReportBlur();
@@ -834,7 +835,7 @@ function tskWhoText(name, n) {
 }
 function tskWhoHtml(t) {
   const n = (/הזמנה מהאתר (\d{3,10})(?!\d)/.exec(tskStr(t.text)) || [])[1], w = tskWho[t.id];
-  if (t.src !== 'ORD' || !n || !(t.canWho || t.canDone || t.canStep) || !TSK_TASK_RE.test(tskStr(t.id))) return '';
+  if (!TSK_WHO_ON || t.src !== 'ORD' || !n || !(t.canWho || t.canDone || t.canStep) || !TSK_TASK_RE.test(tskStr(t.id))) return '';
   if (!w || w.err) return (w ? '<div class="tsk-mark late" role="alert">' + esc(w.err) + '</div>' : '') + '<div class="tsk-acts"><button class="btn btn-action" type="button" onclick="tskWhoGet(\'' + t.id + '\')">פרטי הלקוח</button></div>';
   if (w.busy) return '<div class="tsk-acts"><button class="btn btn-action" type="button" disabled>פרטי הלקוח נטענים…</button></div>';
   const tel = w.phone.replace(/[^\d+]/g, '');
