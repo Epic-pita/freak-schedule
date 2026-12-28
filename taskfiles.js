@@ -125,6 +125,8 @@ function tsfWaitForExample(it) {
 /** The question itself: in the queue's lines and in the form of a new task, and once as a short message, wherever the giver stands. */
 function tsfAskAbout(it) {
   it.exampleWaiting = false;
+  tskDropAnswered();
+  if (tskQ.indexOf(it) === -1) return tasksRender();   // another window sent it meanwhile: there is nothing to ask
   if (tskData && !tsfOn()) return tsfWithout(it);   // switched off meanwhile: nothing of files is said or asked
   it.exampleChoice = true;
   if (typeof showToast === 'function') showToast('המשימה עוד לא נשלחה: לא הצלחנו לקרוא את הקובץ לדוגמה. הבחירה מחכה בלשונית המשימות.', 'error');
@@ -172,8 +174,9 @@ function tsfReadAgain(it) {
 }
 function tsfExampleChoice(tap, without) {
   var it = tskQ.filter(function (q) { return q.tapId === tap; })[0];
-  if (!it || !it.exampleChoice || tskSending === tap) return;
-  if (!tskDropAnswered()) {   // another window of the phone may have sent it meanwhile: then its film is that window's
+  if (!it || !it.exampleChoice || tskSending === tap) return tasksRender();
+  tskDropAnswered();
+  if (tskQ.indexOf(it) !== -1) {   // another window of the phone may have sent it meanwhile: then its film is that window's
     it.exampleChoice = it.exampleWaiting = false;
     if (without) tsfWithout(it); else tsfReadAgain(it);
   }
