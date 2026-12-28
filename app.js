@@ -5619,6 +5619,16 @@ function clockChoose(c) {
   clockTap('clockIn', { purpose: String(c.purpose), ref: String(c.ref == null ? '' : c.ref), note: '' }, String(c.label || ''));
 }
 
+/** Only an assigned stall on today's plan. The till is a link, never a clock tap. */
+function clockTillLink(card, shift) {
+  if (!/^(custom|event|tpl):/.test(shift.purpose) || !/(^|[^א-ת])דוכן(?![א-ת])/.test(shift.label)) return;
+  var link = mgrEl('a', 'btn btn-secondary clock-till', FAULT_FROM.till[1]);
+  link.setAttribute('href', 'https://epic-pita.github.io/freak-pos/');
+  link.setAttribute('target', '_blank');
+  link.setAttribute('rel', 'noopener');
+  card.appendChild(link);
+}
+
 function renderClock() {
   var box = document.getElementById('clockCard');
   if (!box) return;
@@ -5657,6 +5667,9 @@ function renderClock() {
     acts.appendChild(clockBtn('btn clock-out', '⏹ יציאה', function () { clockTap('clockOut', o.pairId ? { pairId: String(o.pairId) } : {}, ''); }));
     acts.appendChild(clockBtn('btn btn-secondary clock-switch', '🔁 עברתי ל…', function () { clockOpenSheet('switch'); }));
     card.appendChild(acts);
+    clockList(d && d.plan).forEach(function (c) {
+      if (c.purpose === o.purpose) clockTillLink(card, c);
+    });
     clockReportEl(card, clockReportsToday(d));
   } else {
     if (v.last && v.last.action === 'clockOut') card.appendChild(mgrEl('div', 'clock-now clock-left', '⏹ יציאה ב-<bdi>' + clockHM(v.last.deviceAt) + '</bdi> ' + clockTapMark(v.last)));
@@ -5664,7 +5677,10 @@ function renderClock() {
     if (only) card.appendChild(mgrEl('div', 'mgr-legend clock-by-report', 'השעות של הקבוצה נרשמות עם הדיווח, בלי שעון.'));
     if (plan.length) {
       card.appendChild(mgrEl('div', 'mgr-sub clock-plan-h', 'בסידור היום:'));
-      plan.forEach(function (c) { card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה עכשיו · ' + clockChoiceHtml(c), function () { clockChoose(c); })); });
+      plan.forEach(function (c) {
+        card.appendChild(clockBtn('btn clock-go clock-plan', '▶ כניסה עכשיו · ' + clockChoiceHtml(c), function () { clockChoose(c); }));
+        clockTillLink(card, c);
+      });
       clockReportEl(card, clockReportsToday(d));
       card.appendChild(clockBtn('btn btn-secondary clock-other', '▶ משהו אחר…', function () { clockOpenSheet('pick'); }));
     } else {

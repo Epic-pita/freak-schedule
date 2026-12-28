@@ -39,6 +39,7 @@ var TSK_USE_ST = { DONE: 'בוצע', FAILED: 'לא הצלחתי', NOT_MINE: 'ל�
 var TSK_URL_RE = /^https:\/\/[^\s"'<>\\]{4,290}$/;
 
 var tskData = null;       // the last tasksMe answer (memory only)
+var tskCollection = null;
 var tskAt = 0;            // when it came (Date.now())
 var tskState = '';        // '' | 'loading' | 'error'
 var tskErr = '';
@@ -318,6 +319,7 @@ try { window.addEventListener('online', function () { tskQ.forEach(function (x) 
 
 /* ---- reading ---- */
 function tasksReset() {
+  tskCollection = null;
   if (typeof tspReset === 'function') tspReset();
   tskWho = {};
   tskData = null; tskAt = 0; tskState = ''; tskErr = ''; tskSeq++; tskQ = []; tskRefused = []; tskSending = ''; tskMsg = null;
@@ -749,6 +751,7 @@ function tasksRender() {
   tskSaid = tskMsg;
   tskPut('tskQueue', tskQueueHtml());
   if (!d) { ['tskUse', 'tskMine', 'tskLate', 'tskOpening', 'tskClosing', 'tskAdd', 'tskReport', 'tskTeam', 'tskMgr'].forEach(function (id) { tskPut(id, ''); }); return; }
+  tskReadCollection(d);
   tskPut('tskUse', tskUseHtml(d));
   tskPut('tskMine', tskMineHtml(d));
   var r2 = d.roles || {};
@@ -992,10 +995,30 @@ function tskUseMgrHtml(m) {
   });
   return h;
 }
+function tskReadCollection(d) {
+  if (d.askCalls !== true) { tskCollection = null; return; }
+  var guides = window.FreakGuides, tab = tskEl('tabTasks');
+  if (!guides || !guides.collectionLink || !tab || tab.style.display === 'none') return;
+  if (tskCollection && (tskCollection.loading || tskCollection.url || tskCollection.data === d)) return;
+  var request = tskCollection = { data: d, loading: true, url: '' };
+  guides.collectionLink().then(function (url) {
+    if (tskCollection !== request) return;
+    request.loading = false;
+    request.url = url;
+    if (url) tasksRender();
+  });
+}
+
+function tskCollectionHtml(d) {
+  if (d.askCalls !== true || !tskCollection || !tskCollection.url) return '';
+  return '<a class="btn btn-secondary" target="_blank" rel="noopener" href="' + esc(tskCollection.url) + '">לרשימת הגבייה</a>';
+}
+
 function tskMineHtml(d) {
   var mine = tskActive(d.tasks && d.tasks.mine);
-  var h = '<div class="tsk-sec-h">המשימות שלי</div>';
-  if (!mine.length) return h + '<div class="mgr-empty">אין משימות בשבילך כרגע</div>';
+  var link = tskCollectionHtml(d);
+  var h = '<div class="tsk-sec-h">המשימות שלי</div>' + link;
+  if (!mine.length && !link) return h + '<div class="mgr-empty">אין משימות בשבילך כרגע</div>';
   mine.forEach(function (t) { h += tskTaskHtml(t, { cancel: true, showTo: t.earlierShift }); });
   return h;
 }
@@ -1093,7 +1116,7 @@ function tskSummaryHtml(d) {
   if (d.askCalls !== false) {
     var calls = tskStr(sd.calls).trim();
     var error = calls ? 'כתבת מספר לא תקין. יש לכתוב מספר שלם בין 0 ל 999.' : 'חסר מספר. לא היו? כותבים 0.';
-    h += '<label>כמה שיחות גבייה עשית?</label>' + (tskSumErr && !/^\d{1,3}$/.test(calls) ? '<div class="tsk-miss">' + error + '</div>' : '') + '<div class="tsk-num">' +
+    h += '<label>כמה שיחות גבייה?</label>' + tskCollectionHtml(d) + (tskSumErr && !/^\d{1,3}$/.test(calls) ? '<div class="tsk-miss">' + error + '</div>' : '') + '<div class="tsk-num">' +
        '<button class="btn btn-action" type="button" onclick="tskCalls(-1)">−</button>' +
        '<input type="text" inputmode="numeric" value="' + esc(sd.calls) + '" oninput="tskDraftSet(\'sum.calls\', this.value)">' +
        '<button class="btn btn-action" type="button" onclick="tskCalls(1)">＋</button></div>';
