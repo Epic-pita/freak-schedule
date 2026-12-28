@@ -1435,6 +1435,7 @@ var mgrBoardScrolled = ''; // the week already scrolled to today on first open (
 var mgrBoardData = null;   // the last mgrBoard answer (cleared on login and logout)
 var mgrOvData = null;      // the last mgrOverview answer — the strip at the top reads it
 var mgrPending = {};       // "label|dd/MM" -> {label, day, title, expect, ops:[{op, empId, name, time}], reason, changed}; nothing is sent until "save"
+var mgrLostMarks = [];
 var mgrPendingWeek = '';   // the board week the pending changes were marked on (a different week on reload drops them)
 var mgrSaving = false;     // one save at a time (no automatic retry — it may have landed)
 var mgrPickCtx = null;     // the open picker: {label, day}
@@ -1509,7 +1510,7 @@ function mgrBoardInvalidate() { if (mgrBoardFlight) mgrBoardDropped = true; mgrB
 function mgrBoardRefreshIfDropped() { if (mgrBoardDropped && !mgrBoardFlight) loadMgrBoard(); }
 
 function mgrResetState() {
-  mgrBoardData = null; mgrBoardScrolled = ''; mgrOvData = null; mgrPending = {}; mgrPendingWeek = ''; mgrSaving = false;
+  mgrBoardData = null; mgrBoardScrolled = ''; mgrOvData = null; mgrLostMarks = []; mgrPending = {}; mgrPendingWeek = ''; mgrSaving = false;
   mgrPickCtx = null; mgrPickTime = ''; mgrAddOpen = false; mgrAdding = false; mgrAddDraftReset(); mgrBoardSeq++; mgrPickRepeat = false;
   mgrOvSeq++; mgrOvFlight = 0; mgrBoardFlight = 0; mgrBoardDropped = false; mgrDecideBusy = {}; mgrOpened = false; mgrStaleFail = false; mgrOvCached = false; mgrBoardCached = false; mgrInfoSaving = null; mgrDayErr = ''; mgrToolBusyOn = '';
   mgrBs = null; mgrBsPlan = null; mgrBsSeq++; mgrBsScroll = 0; mgrBsDraft = { title: '', from: '', to: '', staff: true, text: '' };
@@ -2425,6 +2426,16 @@ function mgrKey(label, short) { return label + '|' + short; }
 function mgrFold(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
 
 /** The board for assigning — the live tab (the draft when there is one). Reloads keep the grid on screen until the answer. */
+// A partial read cannot establish that a marked cell was removed.
+function mgrCompleteForPending(res) {
+  if (!mgrPendingWeek) return true;
+  if (!res.week || !Array.isArray(res.days) || !res.days.length || !Array.isArray(res.rows)) return false;
+  return res.days.every(function (d) { return d && d.short; }) && res.rows.every(function (row) {
+    return row && row.label && Array.isArray(row.cells) && row.cells.length === res.days.length &&
+      row.cells.every(function (cell) { return cell && typeof cell.v === 'string'; });
+  });
+}
+
 function loadMgrBoard() {
   var box = document.getElementById('mgrAssign');
   if (!box) return;
@@ -2449,6 +2460,12 @@ function loadMgrBoard() {
       renderMgrFresh();
       return;
     }
+    if (!mgrCompleteForPending(res)) {
+      mgrStaleFail = true;
+      renderMgrFresh();
+      showToast('הלוח נטען חלקית. השינויים נשמרו על המסך. לנסות שוב.', 'error');
+      return;
+    }
     var goneR = mgrSyncPending(res);
     if (goneR) showToast('💡 ' + mgrPropGoneText(goneR), 'info');
     mgrBoardData = res; mgrBoardCached = false;
@@ -2465,7 +2482,7 @@ function loadMgrBoard() {
 function mgrBoardFromAnswer(r) {
   var nb = r && r.success && r.board && typeof r.board === 'object' && r.board.success !== false && Array.isArray(r.board.days) ? r.board : null;
   mgrGoneLast = 0;   // nothing left yet for this answer
-  if (!nb) return false;
+  if (!nb || !mgrCompleteForPending(nb)) return false;
   mgrBoardInvalidate();   // an older reload still in flight must not overwrite this newer board
   mgrBoardDropped = false;   // this board stands in its place
   var goneA = mgrSyncPending(nb);
@@ -2497,6 +2514,12 @@ function mgrFindCell(res, label, short) {
   return row && di >= 0 ? (row.cells || [])[di] || null : null;
 }
 
+function mgrReportLostMarks(p) {
+  p.ops.forEach(function (op) {
+    mgrLostMarks.push(p.title + ': ' + (op.op === 'remove' ? '− ' : '+ ') + op.name + (op.time ? ' ' + op.time : ''));
+  });
+}
+
 /** After a reload: another week drops the marks; a cell that changed meanwhile is flagged and re-based (the server checks again).
  *  Returns how many proposal marks it dropped because their cell holds a name now. */
 function mgrSyncPending(res) {
@@ -2504,6 +2527,7 @@ function mgrSyncPending(res) {
   var keys = Object.keys(mgrPending), gone = 0;
   if (!keys.length) { mgrPendingWeek = ''; return 0; }
   if (mgrPendingWeek && String(res.week || '') !== mgrPendingWeek) {
+    keys.forEach(function (k) { mgrReportLostMarks(mgrPending[k]); });
     mgrPending = {}; mgrPendingWeek = '';
     closeAppModal();   // a save confirm opened for the dropped marks is stale
     showToast('הלוח עבר לשבוע אחר — השינויים שסומנו בוטלו.', 'error');
@@ -2512,11 +2536,20 @@ function mgrSyncPending(res) {
   keys.forEach(function (k) {
     var p = mgrPending[k], cell = mgrFindCell(res, p.label, p.day);
     if (!cell) {
+      mgrReportLostMarks(p);
+      closeAppModal();
       if (mgrProposal && mgrProposal.cells) delete mgrProposal.cells[k];
       delete mgrPending[k];
       return;
     }
     if (cell.v !== p.expect) { p.expect = cell.v; p.changed = true; p.reason = ''; }
+    if (p.ops.some(function (op) { return op.src === 'proposal' && !mgrStillCandidate(res, p.label, op.empId); })) {
+      mgrReportLostMarks(p);
+      closeAppModal();
+      if (mgrProposal && mgrProposal.cells) delete mgrProposal.cells[k];
+      delete mgrPending[k];
+      return;
+    }
     // B-WS-3 (second review 14/11): the proposal fills EMPTY cells only — a cell that holds a name now (another manager typed one, or
     // the save that just came back wrote it) loses its proposal mark, so it can never be saved beside or after that name unchecked
     if (cell && cell.v !== '' && p.ops.some(function (o) { return o.src === 'proposal'; })) {
@@ -2652,7 +2685,7 @@ function mgrCellEl(res, row, day, cell) {
   } else if (row.kind === 'event' || day.closed) {
     h += cell.v && !day.closed ? '<span class="mgr-txt">' + esc(cell.v) + '</span>' : '';
   } else {
-    mgrCellParts(res, row, cell.v).forEach(function (pt) {
+    (cell.parts || mgrCellParts(res, row, cell.v)).forEach(function (pt) {
       var ini = pt.id && by[pt.id] ? String(by[pt.id]).trim().charAt(0) : '';   // who placed this person (the first letter of the manager's name)
       h += '<span class="mgr-chp' + (pt.id && gone[pt.id] ? ' rm' : '') + '">' + esc(pt.text) + (ini ? '<i>' + esc(ini) + '</i>' : '') + '</span>';
     });
@@ -3024,7 +3057,7 @@ function renderMgrPicker() {
   sheet.appendChild(head);
 
   // who is in the cell now (✕ marks a removal — shift rows only) and what is already marked for it
-  var parts = isShift ? mgrCellParts(res, row, cell.v) : [];
+  var parts = isShift ? (cell.parts || mgrCellParts(res, row, cell.v)) : [];
   var cur = mgrEl('div', 'mgr-cur');
   if (!isShift) cur.appendChild(mgrEl('div', 'mgr-legend', 'האירוע: ' + esc(String(cell.v).replace(/\s*\[דרוש עובד\]$/, ''))));
   parts.forEach(function (pt) {
@@ -3238,8 +3271,22 @@ function renderMgrSaveBar() {
   if (!box) return;
   box.innerHTML = '';
   var n = mgrPendCount();
-  if (!n) { box.style.display = 'none'; return; }
+  if (!n && !mgrLostMarks.length) { box.style.display = 'none'; return; }
   box.style.display = 'block';
+  if (mgrLostMarks.length) {
+    var loss = mgrEl('div', 'mgr-bar-err');
+    loss.style.maxHeight = '24vh';
+    loss.style.overflowY = 'auto';
+    loss.textContent = 'הסימונים האלה בוטלו כי הלוח או רשימת העובדים השתנו:';
+    mgrLostMarks.forEach(function (line) { loss.appendChild(mgrEl('div', '', esc(line))); });
+    var dismiss = mgrEl('button', 'btn btn-secondary btn-sm mgr-dismiss-loss');
+    dismiss.type = 'button';
+    dismiss.textContent = 'הבנתי';
+    dismiss.onclick = function () { mgrLostMarks = []; renderMgrSaveBar(); };
+    loss.appendChild(dismiss);
+    box.appendChild(loss);
+  }
+  if (!n) return;
   var row = mgrEl('div', 'mgr-savebar-row');
   var sv = mgrEl('button', 'btn btn-sm mgr-save'); sv.type = 'button';
   sv.textContent = mgrSaving ? MGR_BUSY + ' שומר…' : (n === 1 ? '💾 שמור שינוי אחד' : '💾 שמור ' + n + ' שינויים');
@@ -3342,7 +3389,7 @@ function mgrSavePending() {
       }
       // the server answers a saved batch with the fresh board (stage 5): draw it, no reload; an older server sends none — ONE reload
       var nb = r && r.success && r.board && typeof r.board === 'object' && r.board.success !== false && Array.isArray(r.board.days) ? r.board : null;
-      if (nb) {
+      if (nb && mgrCompleteForPending(nb)) {
         mgrBoardInvalidate();   // an older reload still in flight must not overwrite this newer board
         mgrBoardDropped = false;   // this board stands in its place
         var goneS = mgrSyncPending(nb);
@@ -3400,6 +3447,10 @@ function mgrProposeWeek() {
   });
 }
 
+function mgrStillCandidate(res, label, id) {
+  return !res.candidates || (res.candidates[label] || []).indexOf(id) !== -1;
+}
+
 /** The answer → pending marks. Only an existing, empty, addable cell of an open day with no mark of its own gets one; the rest are skipped (said on the card). */
 function mgrProposalApply(res, r) {
   mgrProposalDrop();   // the untouched marks of an earlier proposal go first; the manager's own marks stay
@@ -3417,7 +3468,7 @@ function mgrProposalApply(res, r) {
     (res.days || []).forEach(function (d) { if (d.short === short) day = d; });
     var cell = mgrFindCell(res, label, short);
     if (mgrPending[key] || (empId && manualDay[short + '|' + empId])) { skipped++; mine++; return; }   // the manager already marked this cell: it keeps the manager's mark
-    if (!row || !day || !cell || !empId || day.closed || !mgrAssignableRow(row) || cell.v !== '' || cell.can !== 'add' || Object.prototype.hasOwnProperty.call(cells, key)) { skipped++; return; }
+    if (!row || !day || !cell || !empId || !mgrStillCandidate(res, label, empId) || day.closed || !mgrAssignableRow(row) || cell.v !== '' || cell.can !== 'add' || Object.prototype.hasOwnProperty.call(cells, key)) { skipped++; return; }
     var pe = mgrPendEntry(row, day, cell);
     pe.ops.push({ op: 'add', empId: empId, name: String(it.name || (res.people || {})[empId] || empId), time: '', repeat: false, src: 'proposal', why: String(it.why == null ? '' : it.why) });
     cells[key] = empId;
