@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p61';
+const BUILD = 'p63';
 
 /* ==================================================================
    The key (personal link)
@@ -32,11 +32,12 @@ var keySeen = '';   // what the phone's storage held when this page last read or
 function storedKey() { try { return window.localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
 (function readKey() {
   try {
-    var fromUrl = new URLSearchParams(window.location.search).get('k');
+    var q = new URLSearchParams(window.location.search), fromUrl = q.get('k');
     if (fromUrl) {
       KEY = fromUrl;
       try { window.localStorage.setItem(KEY_STORE, fromUrl); } catch (e) {}
-      try { window.history.replaceState(null, '', './'); } catch (e) {}
+      q.delete('k'); q = q.toString();   // only the key leaves the address: what the page was asked to open is read below
+      try { window.history.replaceState(null, '', './' + (q ? '?' + q : '')); } catch (e) {}
     } else {
       KEY = storedKey();
     }
@@ -66,8 +67,8 @@ var TAB_ASKED = '', PLACE_ASKED = false;
 (function readTab() {
   try {
     var tab = new URLSearchParams(window.location.search).get('tab');
-    if (tab !== 'guides' && tab !== 'place') return;   // place: the part of who waits for placement (24/12, the alert of the registrations)
-    TAB_ASKED = 'tabGuides';
+    if (tab !== 'guides' && tab !== 'place' && tab !== 'staff') return;   // place: the part of who waits for placement (24/12, the alert of the registrations); staff: the managers' list of the team (28/12, the alert of a new worker)
+    TAB_ASKED = tab === 'staff' ? 'tabManager' : 'tabGuides';
     PLACE_ASKED = tab === 'place';
     openAgain('?tab=' + tab);
     window.history.replaceState(null, '', './');
@@ -565,7 +566,7 @@ function performLogin(empId, me) {
   if (typeof trnReset === 'function') { trnReset(); trnPrefetch(); }   // S-TRN: the previous person's cards leave; the new person's are read in the background
   loadMyShifts();
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
-  if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById('navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
+  if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById(tab === 'tabManager' ? 'navManager' : 'navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { if (tab === 'tabManager') mgrGoStaff(); else switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
   if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
   if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask.indexOf('fault:') === 0) tskReportOpen.apply(null, FAULT_FROM[ask.slice(6)]); else tskOpenList(ask); }
 }
@@ -4769,6 +4770,7 @@ function mgrStaffPersonEl(sheet, p) {
   var st = String(p.status || '');
   sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-meta', [p.role, p.group].filter(function (x) { return mgrFold(x); }).map(esc).join(' · ') +
     (st && st !== 'פעיל' ? ' <em class="mgr-staff-st">' + esc(st) + '</em>' : '')));
+  if (p.back === true) sheet.appendChild(mgrStaffBackBtn(p));
 
   if (st === 'פעיל') sheet.appendChild(mgrStaffWaAppEl());
   else if (st === 'מתלמד') sheet.appendChild(mgrEl('div', 'mgr-legend mgr-staff-trnoapp', 'הכניסה לאפליקציה תיפתח כשהסטטוס בלשונית עובדים ישתנה לפעיל. אז יופיע כאן הקישור לשליחה.'));
@@ -4973,10 +4975,21 @@ function mgrStaffWaitEl(sheet, t) {
     mgrStaffRun(tag, 'mgrStaffDecide', { empId: id, name: nm, join: true, kind: kind }, 'אושר: ' + nm);
   }));
   sheet.appendChild(mgrStaffBtn('btn btn-secondary mgr-staff-waitno', 'לא מצטרפים', '', function () {
-    openAppModal('לא מצטרפים', 'לרשום ש' + nm + ' לא בצוות?\nהשורה נשארת ברשימת העובדים בסטטוס עזב. שום דבר לא נמחק.', false, 'לרשום', function () {
+    openAppModal('לא מצטרפים', 'לרשום ש' + nm + ' לא בצוות?\nהשורה נשארת ברשימת העובדים בסטטוס עזב. שום דבר לא נמחק. אפשר לחזור מזה בכרטיס שלו, תחת "עזבו".', false, 'לרשום', function () {
       mgrStaffRun(tag, 'mgrStaffDecide', { empId: id, name: nm, join: false }, 'נרשם');
     });
   }));
+}
+
+/** 28/12: the way back from the decision about a new worker (mgrStaffUndo_ in 43_AutoJoin.gs). The server says when it is open (back): after "לא מצטרפים" always, after "לאשר" for a day. */
+function mgrStaffBackBtn(p) {
+  var left = mgrStaffLeft(p), tag = 'back:' + p.id;
+  return mgrStaffBtn('btn btn-secondary mgr-staff-back', 'להחזיר להמתנה', tag, function () {
+    openAppModal('להחזיר להמתנה', 'להחזיר את ' + p.name + ' לרשימת מי שמחכה לאישור?\n' +
+      (left ? 'אחר כך אפשר לאשר.' : 'עד אישור חדש אי אפשר להיכנס לאפליקציה בשם הזה. אם כבר יש משמרות בשם הזה, צריך להוריד אותן מהסידור.'), false, 'להחזיר', function () {
+      mgrStaffRun(tag, 'mgrStaffUndo', { empId: p.id, name: p.name }, 'חזר להמתנה: ' + p.name);
+    });
+  });
 }
 
 /** "🔗 זה עובד קיים": which staff row a chugim name is — the server's suggestion first, then the active, the paused, those who left. */
@@ -5042,6 +5055,7 @@ function mgrStaffRun(tag, action, params, okText) {
       // a picker that did its job closes (a chugim-name picker goes back to its card); a person's card stays open, drawn fresh
       if (ctxAt && mgrStaffCtx === ctxAt && ctxAt.mode !== 'person') mgrStaffCtx = ctxAt.mode === 'dnd' ? { mode: 'person', id: ctxAt.id } : null;
       if (action === 'mgrStaffAddFrom101' || action === 'mgrAddPerson') loadMgrBoard();   // the week table's people list gets the new person
+      if (action === 'mgrStaffUndo') { loadMgrBoard(); if (mgrStaffCtx === ctxAt) mgrStaffCtx = null; }   // the person is in "לטיפול" again, and on no list of the schedule
       if (action === 'mgrStaffDecide' && params.join) {
         loadMgrBoard();
         if (ctxAt && mgrStaffCtx === null) mgrStaffCtx = { mode: 'person', id: params.empId };   // the card: the app's link waits there to be sent
@@ -6493,6 +6507,8 @@ function mgrGoClock() {
 }
 /** The approver's list of the month (41): the managers' tab with its fold open. */
 function mgrGoHoursOk() { switchTab('tabManager'); var f = document.getElementById('mgrDetHoursOk'); if (f) { f.open = true; f.scrollIntoView({ block: 'start' }); } }
+/** The team's list (43_AutoJoin.gs, the alert of a new worker who waits): the managers' tab with its fold open, "לטיפול" is its first part. */
+function mgrGoStaff() { switchTab('tabManager'); var f = document.getElementById('mgrDetStaff'); if (f) { f.open = true; f.scrollIntoView({ block: 'start' }); } if (mgrStaffLoaded) loadMgrStaff(); }   // a list that was read before the alert does not have the new worker yet
 function mgrGoFixes() { switchTab('tabTasks'); var el = document.getElementById('tskFixes'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }
 /** The line at the top "... מחכה לאישור שלך": one press to the list itself, not to the board (APP-87). The clock's corrections first, then the till's, then the swaps. */
 function mgrGoWaits() {

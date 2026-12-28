@@ -246,7 +246,7 @@ function alrRow(o) {
   else if (o.a.list) h += '<div class="alr-acts"><button type="button" data-alr="list" data-id="' + esc(o.a.id) + '">לרשימה</button></div>';   // APP-59
   else {
     h += '<div class="alr-acts">' + (o.a.clock ? '<button type="button" data-alr="clock">לשעון</button>' : '') + '<button type="button" data-alr="seen" data-id="' + esc(o.a.id) + '">ראיתי</button>' +
-         (o.a.go === 'tasks' || ((o.a.go === 'guides' || o.a.go === 'place' || o.a.go === 'notes') && alrHasGuides()) ? '<button type="button" data-alr="go" data-id="' + esc(o.a.id) + '">לטפל</button>' : ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
+         (o.a.go === 'tasks' || (o.a.go === 'staff' && typeof mgrGoStaff === 'function') || ((o.a.go === 'guides' || o.a.go === 'place' || o.a.go === 'notes') && alrHasGuides()) ? '<button type="button" data-alr="go" data-id="' + esc(o.a.id) + '">לטפל</button>' : ALR_LINK_RE.test(alrStr(o.a.link)) ? '<a href="' + esc(o.a.link) + '">לפתוח</a>' : '') + '</div>';
   }
   return h + '</div>';
 }
@@ -331,6 +331,7 @@ function alrBox() {
     else if (what === 'go') {   // to the place where it is handled. It is a "ראיתי" too: the strip is out of the way, and what was not done comes back after some hours
       var to = alrList.filter(function (a) { return a.id === id; })[0];
       alrSeen(id);
+      if (to && to.go === 'staff') { mgrGoStaff(); return; }   // 28/12: a new worker waits; it scrolls to the list by itself
       switchTab(to && to.go === 'tasks' ? 'tabTasks' : 'tabGuides');
       if (to && to.go === 'guides') alrSeek('applies', 20);
       if (to && to.go === 'notes') alrSeek('notes', 20);
