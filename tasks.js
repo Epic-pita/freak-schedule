@@ -40,6 +40,7 @@ var TSK_URL_RE = /^https:\/\/[^\s"'<>\\]{4,290}$/;
 
 var tskData = null;       // the last tasksMe answer (memory only)
 var tskCollection = null;
+var tskShop = null;       // STF-14: a shop worker's collection list while it is open: {loading, err, data}. Memory only: parents' names and phones never stay on the phone
 var tskAt = 0;            // when it came (Date.now())
 var tskState = '';        // '' | 'loading' | 'error'
 var tskErr = '';
@@ -337,6 +338,7 @@ try { window.addEventListener('online', function () { tskQ.forEach(function (x) 
 /* ---- reading ---- */
 function tasksReset() {
   tskCollection = null;
+  tskShopClose();
   if (typeof tspReset === 'function') tspReset();
   if (typeof tsfReset === 'function') tsfReset();
   tskWho = {};
@@ -1055,8 +1057,63 @@ function tskReadCollection(d) {
 }
 
 function tskCollectionHtml(d) {
+  if (d.shopCollect === true) return '<button class="btn btn-secondary" type="button" onclick="tskShopOpen()">לרשימת הגבייה</button>';
   if (d.askCalls !== true || !tskCollection || !tskCollection.url) return '';
   return '<a class="btn btn-secondary" target="_blank" rel="noopener" href="' + esc(tskCollection.url) + '">לרשימת הגבייה</a>';
+}
+
+/* ---- STF-14 (29/12/2026, ACT-57): the collection list of a shop worker, to read only. The schedule's server gives a pass of five minutes, the groups' server
+   gives the list. A manager keeps the link to the placement app (tskReadCollection). ---- */
+var TSK_SHOP_MS = 60000;
+function tskShopOpen() {
+  var my = tskShop = { loading: true, err: '', data: null };
+  tskShopDraw();
+  var fail = function (text) { if (tskShop !== my) return; my.loading = false; my.err = text; tskShopDraw(); };   // closed, opened again or signed out in the meantime: dropped
+  return api('collectPass', {}, { post: true }).then(function (r) {
+    if (tskShop !== my) return;
+    if (r && r.success && r.none) return fail('הרשימה פתוחה לעובדי החנות.');
+    if (!r || !r.success || !r.pass || !TSK_URL_RE.test(tskStr(r.api))) return fail('הרשימה לא נטענה. לנסות שוב בעוד רגע.');
+    return fetchT(r.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ app: 'guides', a: 'shopCollect', p: r.pass }) }, TSK_SHOP_MS)
+      .then(function (x) { return x.json(); }).then(function (o) {
+        if (tskShop !== my) return;
+        if (!o || o.ok !== true || !Array.isArray(o.fams) || !Array.isArray(o.past)) return fail(o && o.code === 'NO_ACCESS' ? 'הרשימה פתוחה לעובדי החנות.' : 'הרשימה לא נטענה. לנסות שוב בעוד רגע.');
+        my.loading = false; my.data = o; tskShopDraw();
+      });
+  }).catch(function () { fail('אין תשובה. לבדוק את האינטרנט ולנסות שוב.'); });
+}
+function tskShopClose() { tskShop = null; tskShopDraw(); }
+function tskShopDraw() {
+  var box = tskEl('tskShopSheet');
+  if (!box) return;
+  box.innerHTML = tskShop ? tskShopHtml(tskShop) : '';
+  box.style.display = tskShop ? 'flex' : 'none';
+}
+function tskShopHtml(s) {
+  var h = '<div class="mgr-sheet"><div class="mgr-sheet-h"><b id="tskShopT">רשימת הגבייה</b><button class="mgr-x" type="button" aria-label="סגור" onclick="tskShopClose()">✕</button></div>';
+  if (s.loading) return h + '<div class="loader" role="status">טוען את הרשימה…</div></div>';
+  if (s.err) return h + '<div class="tsk-err" role="alert">' + esc(s.err) + '</div><button class="btn" type="button" onclick="tskShopOpen()">לנסות שוב</button></div>';
+  var d = s.data;
+  h += '<div class="tsk-card-s">חוגים, גבייה של ' + esc(d.month) + '. לקריאה בלבד.</div>';
+  if (!d.fams.length) h += '<div class="mgr-empty">אין חובות פתוחים</div>';
+  d.fams.forEach(function (f) { h += tskShopRow(f, tskShopWhen(f)); });
+  if (d.past.length) h += '<div class="tsk-sec-h">עזבו את החוג ונשאר חוב</div>';
+  d.past.forEach(function (p) { h += tskShopRow(p, (p.left ? 'עזבו ב־' + tskStr(p.left) : '') + (p.check ? (p.left ? '. ' : '') + TSK_SHOP_CHECK : '')); });
+  if (!d.pastOk) h += '<div class="tsk-note">⚠️ חלק מהחובות של מי שעזב לא נקרא. לשאול מנהל.</div>';
+  return h + '</div>';
+}
+var TSK_SHOP_CHECK = 'נרשם תשלום אחרי העזיבה. לבדוק עם מנהל לפני שמתקשרים';
+function tskShopWhen(f) {
+  var at = f.time ? ' בשעה ' + tskStr(f.time) : '';
+  return f.state === 4 ? 'כבר טופל היום' : f.state === 3 ? 'לא להתקשר לפני ' + tskStr(f.until) + at : f.state === 1 ? (f.store ? 'אמרו שיבואו לשלם היום' : 'לחזור אליהם היום') + at : '';
+}
+function tskShopKids(list) { return tskList(list).map(function (k) { return esc(k.name) + ' ₪' + tskN(k.owe); }).join('<br>'); }
+/** One family: who, how much, the phone as a button that dials, whose debt it is. */
+function tskShopRow(f, note) {
+  var tel = /^0\d{7,9}$/.test(tskStr(f.phone)) ? tskStr(f.phone) : '';
+  return '<div class="tsk-card"><div class="tsk-card-t">' + esc(f.name) + ' · ₪' + tskN(f.total) + '</div>' +
+    (note ? '<div class="tsk-card-s"><b>' + esc(note) + '</b></div>' : '') + '<div class="tsk-card-s">' + tskShopKids(f.kids) + '</div>' +
+    (f.past ? '<div class="tsk-card-s">ועוד חוב ישן, לא כלול בסכום למעלה:<br>' + tskShopKids(f.past.kids) + (f.past.check ? '<br>' + TSK_SHOP_CHECK : '') + '</div>' : '') +
+    (tel ? '<a class="btn btn-action" href="tel:' + tel + '">📞 <span dir="ltr">' + tel + '</span></a>' : '<div class="tsk-card-s">אין מספר טלפון' + (f.phone ? ' תקין: <span dir="ltr">' + esc(f.phone) + '</span>' : '') + '</div>') + '</div>';
 }
 
 function tskMineHtml(d) {
