@@ -21,30 +21,30 @@
  *
  * Requests to other origins (the Apps Script API) are never intercepted.
  */
-const CACHE = 'freak-schedule-p58';
+const CACHE = 'freak-schedule-p59';
 
 const SHELL = [
   './',
   './index.html',
-  './app.js?v=p58',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
-  './tasks.js?v=p58', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
-  './training.js?v=p58', // S-TRN: the procedure cards and approvals — the same ?v= as app.js
-  './alerts.js?v=p58', // 22/12: the alerts strip — the same ?v= as app.js
-  './papers.js?v=p58', // 26/12: the yearly papers
-  './oneline.js?v=p58', // 24/12: the line at the top, and the team's fold — the same ?v= as app.js
-  './guides.js?v=p58', // 21/12: the guides' tab — the same ?v= as app.js
-  './guides-en.js?v=p58', // 23/12: its English — the same ?v= as app.js
-  './guides.css?v=p58',
-  './groups.js?v=p58',
-  './groups.css?v=p58',
-  './mymonth.js?v=p58', // 22/12: the hours approval and my documents: the same ?v= as app.js
-  './mymonth.css?v=p58',
-  './wide.css?v=p58', // 24/12: the computer view, and its keyboard: the same ?v= as app.js
-  './keys.js?v=p58',
-  './desk.js?v=p58',
-  './taskpics.js?v=p58', // 23/12: the pictures of a task — the same ?v= as app.js
-  './help.js?v=p58',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
-  './help.css?v=p58',
+  './app.js?v=p59',   // ?v= = BUILD: כתובת חדשה לכל גרסה (13/10)
+  './tasks.js?v=p59', // S-TSK (20/10): the "משימות" tab — the same ?v= as app.js
+  './training.js?v=p59', // S-TRN: the procedure cards and approvals — the same ?v= as app.js
+  './alerts.js?v=p59', // 22/12: the alerts strip — the same ?v= as app.js
+  './papers.js?v=p59', // 26/12: the yearly papers
+  './oneline.js?v=p59', // 24/12: the line at the top, and the team's fold — the same ?v= as app.js
+  './guides.js?v=p59', // 21/12: the guides' tab — the same ?v= as app.js
+  './guides-en.js?v=p59', // 23/12: its English — the same ?v= as app.js
+  './guides.css?v=p59',
+  './groups.js?v=p59',
+  './groups.css?v=p59',
+  './mymonth.js?v=p59', // 22/12: the hours approval and my documents: the same ?v= as app.js
+  './mymonth.css?v=p59',
+  './wide.css?v=p59', // 24/12: the computer view, and its keyboard: the same ?v= as app.js
+  './keys.js?v=p59',
+  './desk.js?v=p59',
+  './taskpics.js?v=p59', // 23/12: the pictures of a task — the same ?v= as app.js
+  './help.js?v=p59',  // 22/12: the "?" of every tab (SCR-26): the same ?v= as app.js
+  './help.css?v=p59',
   './quickstart.html',
   './guide.html',
   // 22/12: the guide's pictures (SCR-26); they change only with the guide, and a release bumps CACHE
