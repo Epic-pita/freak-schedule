@@ -1218,7 +1218,7 @@ function tskShiftHtml(choices, a) {
       esc(next.label) + ' · ' + esc(next.start) + '</button>' : '');
   }
   var day = choices.days.filter(function (x) { return x.day === a.day; })[0] || choices.days[0];
-  var h = '<label>יום</label><select onchange="tskDraftSet(\'add.day\',this.value);tasksRender()">' +
+  var h = '<label>יום</label><select onchange="tskReportBlur();tskDraftSet(\'add.day\',this.value);tasksRender()">' +
     choices.days.map(function (x) {
       return '<option value="' + x.day + '"' + (day === x ? ' selected' : '') + '>' + esc(x.label) + '</option>';
     }).join('') + '</select>';
@@ -1228,7 +1228,7 @@ function tskShiftHtml(choices, a) {
     slots = [{ to: 'shift:' + day.day + ':all', label: 'כל המשמרות ביום הזה' }];
   }
   if (!slots.length) return h + '<div class="tsk-card-s">אין משמרות ביום הזה</div>';
-  h += '<label>משמרת</label><select onchange="tskDraftSet(\'add.slot\',this.value);tasksRender()"><option value="">לבחור משמרת</option>';
+  h += '<label>משמרת</label><select onchange="tskReportBlur();tskDraftSet(\'add.slot\',this.value);tasksRender()"><option value="">לבחור משמרת</option>';
   return h + slots.map(function (s) {
     return '<option value="' + esc(s.to) + '"' + (a.slot === s.to ? ' selected' : '') + '>' +
       esc(s.label) + (s.empty ? ' · אין שיבוץ' : '') + '</option>';
@@ -1239,7 +1239,7 @@ function tskAddHtml(d) {
   var a = tskDraft.add;
   var h = '<details class="mgr-fold"' + (tskFold.add ? ' open' : '') + ' ontoggle="tskFoldSet(\'add\', this.open)"><summary>＋ משימה חדשה</summary>' +
           '<label>מה צריך לעשות?</label><input type="text" maxlength="120" value="' + esc(a.text) + '" oninput="tskDraftSet(\'add.text\', this.value)">' +
-          '<label>למי?</label><select onchange="tskDraftSet(\'add.to\', this.value);tasksRender()">' + tskToOptions(d, a.to) +
+          '<label>למי?</label><select onchange="tskReportBlur();tskDraftSet(\'add.to\', this.value);tasksRender()">' + tskToOptions(d, a.to) +
           (d.shiftChoices ? '<option value="shift"' + (a.to === 'shift' ? ' selected' : '') + '>משמרת ביום שנבחר</option>' +
            '<option value="shop"' + (a.to === 'shop' ? ' selected' : '') + '>מי שבחנות עכשיו</option>' : '') + '</select>';
   if (tskSocialOk(d, a)) h += '<label>סוג המשימה</label><div class="tsk-chips">' + [['', 'רגילה'], [TSK_SOCIAL, 'סושיאל וגרפיקה']].map(function (x) {
