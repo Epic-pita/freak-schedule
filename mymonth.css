@@ -95,3 +95,6 @@ div.mm-day::after { content: none; }
 .mm-p:last-child { border-bottom: 0; }
 #myMonthRoot .mm-in, #tskFixes .mm-in { padding-block: 0; }
 .mm-rdy > .mm-rl:last-child { border-bottom: 0; }
+/* the requests of the clock that wait for a manager, above the approval of the month (C-573) */
+.mm-asks { margin-bottom: 8px; }
+.mm-asks > b { font-size: 15px; }

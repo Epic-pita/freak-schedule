@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p72';
+const BUILD = 'p73';
 
 /* ==================================================================
    The key (personal link)
@@ -595,7 +595,7 @@ function myMonthMount() {
   M.mount($('myMonthRoot'), { api: api, isManager: function () { return AppState.isManager; },
     clockWaits: function () { return mgrCanEdit() ? mgrClkWaits() : 0; },
     toClock: mgrGoClock,
-    toFixes: mgrGoFixes,
+    toFixes: mgrGoFixes, toClock: mgrGoClock,
     docs: $('myDocsRoot'), year: $('myYearRoot'), what: monthWhat, onFixes: function () { if (typeof tskBadge === 'function') tskBadge(); if (window.FreakOneLine) window.FreakOneLine.render(); }, tag: function () { return [KEY, identityKey(), loginGen].join('|'); } });
   M.mountManager($('mgrHoursOk'));
   M.mountFixes($('tskFixes'));
@@ -5211,6 +5211,13 @@ function clockEndAfter(start, hm) {
   if (e <= s) e += 86400000;
   return clockTextOf(e);
 }
+/** Typed hours that no shift has (C-576): an exit at the hour of the entry, or before it, is read as the next day. "" or what is wrong; the server says the same (clockTooLong_). */
+function clockTooLong(start, end) {
+  var h = (clockMs(end) - clockMs(start)) / 3600000;
+  if (!(h > 16)) return '';
+  return h === 24 ? 'שעת הכניסה ושעת היציאה זהות (' + clockHM(end) + '). צריך לבדוק את השעות.'
+    : 'יוצאות ' + clockNum(h) + ' שעות, מ-' + clockHM(start) + ' עד ' + clockHM(end) + (String(start).slice(0, 10) === String(end).slice(0, 10) ? '' : ' למחרת') + '. צריך לבדוק את השעות.';
+}
 function clockList(a) { return Array.isArray(a) ? a.filter(function (x) { return x && typeof x === 'object'; }) : []; }
 function clockFlag(p, f) { return !!p && Array.isArray(p.flags) && p.flags.indexOf(f) !== -1; }
 function clockKey(c) { return String(c && c.purpose != null ? c.purpose : '') + '|' + String(c && c.ref != null ? c.ref : ''); }
@@ -5829,6 +5836,7 @@ function clockFixBody(dr, p, choices) {
     if (clockMs(s2) > now) return { err: 'שעת הכניסה עוד לא הגיעה.' };
     if (e2 && e2.slice(0, 10) !== day && (clockMs(e2) > now || clockMs(e2) - clockMs(s2) > 16 * 3600000)) return { err: 'היציאה (' + z + ') מוקדמת מהכניסה (' + a + '). לתקן את השעה הלא נכונה.' };
     if (e2 && clockMs(e2) > now) return { err: 'שעת היציאה עוד לא הגיעה.' };
+    if (e2 && clockTooLong(s2, e2)) return { err: clockTooLong(s2, e2) };
     body.kind = z === was ? 'start' : a === clockHM(st) ? 'end' : 'both';
     if (body.kind !== 'end') body.start = s2;
     if (body.kind !== 'start') body.end = e2;
@@ -5839,6 +5847,8 @@ function clockFixBody(dr, p, choices) {
     if (!at || isNaN(clockMs(at))) return { err: 'לא ברור מתי המשמרת התחילה — לפנות למנהל.' };
     if (clockMs(at) > clockServerMs() + 5 * 60000) return { err: 'השעה הזו עוד לא הגיעה.' };
     if (kind === 'start' && en && !(clockMs(at) < clockMs(en))) return { err: 'שעת הכניסה צריכה להיות לפני היציאה (' + clockHM(en) + ').' };
+    var long = kind === 'end' ? clockTooLong(st, at) : en ? clockTooLong(at, en) : '';
+    if (long) return { err: long };
     body[kind] = at;
   } else if (kind === 'purpose') {
     var c = clockChoiceOf(choices, dr.pick);
@@ -5863,6 +5873,7 @@ function clockAddBody(dr, win, choices) {
   if (!CLOCK_TIME_RE.test(from) || !CLOCK_TIME_RE.test(to)) return { err: 'צריך שעת כניסה ושעת יציאה.' };
   var start = date + ' ' + from, end = clockEndAfter(start, to);
   if (clockMs(end) > clockServerMs() + 5 * 60000) return { err: 'שעת היציאה עוד לא הגיעה.' };
+  if (clockTooLong(start, end)) return { err: clockTooLong(start, end) };
   var c = clockChoiceOf(choices, dr.pick);
   if (!c) return { err: 'לבחור על מה עבדת.' };
   var note = mgrFold(dr.note), np = clockNoteProblem(c, note);
@@ -5928,7 +5939,7 @@ function clockFixRun(tag, body, action) {
       if (tag === 'add') clockDraft.add = clockFormDraft(); else if (tag.indexOf('fix:') === 0) clockDraft.fix = clockFormDraft();
       var sent = body.days && body.days.length > 1 ? body.days.length + ' ימים נשלחו לאישור מנהל' : 'נשלח לאישור מנהל';
       if (tag === 'add') clockMsg = { ok: true, text: sent, pairId: r.pairId };
-      showToast(tag === 'add' ? sent : r.message || 'נשלח לאישור ✓', 'success');
+      showToast(tag === 'add' ? sent : r.message || (action === 'clockFixDrop' ? 'הבקשה בוטלה' : 'נשלח לאישור ✓'), 'success');
       loadClock();
       if (window.FreakMyMonth) window.FreakMyMonth.open();      // the card of the month shows the same shift: it is read again with it
     } else if (r && r.transport) {
@@ -6608,8 +6619,9 @@ function mgrClkReqEl(q) {
     else if (missing) acts.appendChild(mgrClkBtn('btn btn-sm mgr-clk-ok', 'אישור עם שעת יציאה', 'ok:' + id, function () {
       var hm = mgrClkDraft.ends[id];
       if (!CLOCK_TIME_RE.test(hm)) { mgrClkFail('חסרה שעת היציאה.'); return; }
-      var end = clockEndAfter(q.after.start, hm);
-      openAppModal('✓ אישור בקשה', String(q.name || '') + ' · ' + q.after.start + ' עד ' + end, false, 'אשר', function () {
+      var end = clockEndAfter(q.after.start, hm), bad = clockTooLong(q.after.start, end) || (clockMs(end) > clockServerMs() + 5 * 60000 ? 'שעת היציאה עוד לא הגיעה.' : '');
+      if (bad) { mgrClkFail(bad); return; }
+      openAppModal('✓ אישור בקשה', String(q.name || '') + ' · ' + clockWhen(q.after.start) + ' עד ' + clockWhen(end) + ', ' + clockNum((clockMs(end) - clockMs(q.after.start)) / 3600000) + ' שעות', false, 'אשר', function () {
         mgrClkRun('ok:' + id, 'mgrClockDecide', { reqId: id, approve: true, reason: '', end: end }, 'אושר ✓');
       });
     }));
@@ -6658,7 +6670,7 @@ function mgrClkAllEl(box, reqs) {
     box.appendChild(mgrClkBtn('btn mgr-clk-all', 'לאשר הכול (' + easy.length + ')', '', function () { mgrClkAll = mgrClkEasy().slice(); mgrClkInline = null; mgrClkLeft = []; renderMgrClock(); }));
     return;
   }
-  var shown = mgrClkAll, w = mgrEl('div', 'mgr-clk-row mgr-clk-allq'), rest = reqs.filter(function (q) { return q.stop && q.own !== true; }).length;
+  var shown = mgrClkAll, w = mgrEl('div', 'mgr-clk-row mgr-clk-allq'), rest = reqs.filter(function (q) { return q.own !== true && !shown.some(function (x) { return x.reqId === q.reqId; }); }).length;
   w.appendChild(mgrEl('div', 'mgr-sub', 'לאשר ' + shown.length + ' בקשות?'));
   shown.forEach(function (q) { w.appendChild(mgrEl('div', 'mgr-line', mgrClkShort(q))); });
   w.appendChild(mgrEl('div', 'mgr-legend', 'הבקשות יאושרו בשמך.' + (rest ? ' ' + (rest === 1 ? 'בקשה אחת נשארת לבדיקה בנפרד.' : rest + ' בקשות נשארות לבדיקה בנפרד.') : '')));
@@ -6951,6 +6963,7 @@ function mgrClkRun(tag, action, body, okText) {
       mgrClkTap = null; mgrClkInline = null; mgrClkForm = null; mgrClkDraft = mgrClkDraftNew();
       mgrClkDraft.ends = ends;
       showToast(r.message || okText, 'success');
+      if (window.FreakMyMonth) window.FreakMyMonth.openManager();   // the approval of the month waits for these answers (C-573): its list is read again
     } else if (r && r.transport) {
       mgrClkWriteErr = MGR_CLK_NO_ANSWER; mgrClkSheetScroll = 0;
       showToast(MGR_CLK_NO_ANSWER, 'error');
