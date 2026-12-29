@@ -1065,23 +1065,97 @@ function tskCollectionHtml(d) {
 /* ---- STF-14 (29/12/2026, ACT-57): the collection list of a shop worker, to read only. The schedule's server gives a pass of five minutes, the groups' server
    gives the list. A manager keeps the link to the placement app (tskReadCollection). ---- */
 var TSK_SHOP_MS = 60000;
+var TSK_SHOP_AGE = 10 * 60 * 1000;
+function tskShopNow() {
+  return typeof performance === 'undefined' ? 0 : performance.now();
+}
+function tskShopElapsed(s) {
+  return Math.max(tskShopNow() - s.started, Date.now() - s.wall);
+}
+function tskShopValid(d) {
+  function matches(lines, amount) {
+    return lines.reduce(function (sum, line) { return sum + Math.round(line.owe * 100); }, 0) === Math.round(amount * 100);
+  }
+  function kids(list, total) {
+    return Array.isArray(list) && list.length > 0 && list.every(function (k) {
+      return k && typeof k.name === 'string' && k.name.trim() && Number.isFinite(k.owe) && k.owe !== 0 &&
+        typeof k.group === 'string' && Array.isArray(k.months) && k.months.every(function (m) {
+          return m && typeof m.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m.month) &&
+            Number.isFinite(m.owe) && m.owe > 0 && typeof m.group === 'string';
+        }) && (!k.months.length || matches(k.months, k.owe));
+    }) && matches(list, total);
+  }
+  function family(f) {
+    return f && typeof f.name === 'string' && f.name.trim() && typeof f.phone === 'string' &&
+      Number.isFinite(f.total) && f.total > 0 && kids(f.kids, f.total);
+  }
+  function old(p) {
+    return p && Number.isFinite(p.total) && p.total > 0 && kids(p.kids, p.total) &&
+      typeof p.left === 'string' && typeof p.check === 'boolean';
+  }
+  return d && d.ok === true && typeof d.pastOk === 'boolean' && typeof d.month === 'string' && d.month.trim() &&
+    typeof d.readAt === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]) ([01]\d|2[0-3]):[0-5]\d$/.test(d.readAt) &&
+    Array.isArray(d.past) && d.past.every(function (p) { return family(p) && old(p); }) &&
+    Array.isArray(d.fams) && d.fams.every(function (f) {
+      return family(f) && (f.possibleDuplicate === undefined || f.possibleDuplicate === true) && [1,2,3,4].indexOf(f.state) >= 0 && typeof f.until === 'string' &&
+        (f.state !== 3 || f.until.trim()) && typeof f.time === 'string' && typeof f.store === 'boolean' &&
+        (f.past === null || old(f.past));
+    });
+}
 function tskShopOpen() {
+  if (tskShop) clearTimeout(tskShop.timer);
   var my = tskShop = { loading: true, err: '', data: null };
   tskShopDraw();
-  var fail = function (text) { if (tskShop !== my) return; my.loading = false; my.err = text; tskShopDraw(); };   // closed, opened again or signed out in the meantime: dropped
-  return api('collectPass', {}, { post: true }).then(function (r) {
-    if (tskShop !== my) return;
-    if (r && r.success && r.none) return fail('הרשימה לא פתוחה למשתמש שלך. לשאול מנהל.');
-    if (!r || !r.success || !r.pass || !TSK_URL_RE.test(tskStr(r.api))) return fail('הרשימה לא נטענה. לנסות שוב בעוד רגע.');
+  var fail = function (text) {
+    if (tskShop !== my || !my.loading) return;
+    clearTimeout(my.timer);
+    my.loading = false;
+    my.err = text;
+    tskShopDraw();
+  };
+  var noAnswer = 'אין תשובה. לבדוק את האינטרנט ולנסות שוב.';
+  var refused = 'הרשימה לא פתוחה למשתמש שלך. לשאול מנהל.';
+  var broken = 'הרשימה לא נטענה. לנסות שוב בעוד רגע.';
+  my.timer = setTimeout(function () { fail(noAnswer); }, TSK_SHOP_MS);
+  return Promise.resolve().then(function () {
+    if (tskShop === my && my.loading) return api('collectPass', {}, { post: true });
+  }).then(function (r) {
+    if (tskShop !== my || !my.loading) return;
+    if (r && r.transport) return fail(noAnswer);
+    if (r && r.success && r.none) return fail(refused);
+    if (!r || !r.success || !r.pass || !TSK_URL_RE.test(tskStr(r.api))) return fail(broken);
     return fetchT(r.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ app: 'guides', a: 'shopCollect', p: r.pass }) }, TSK_SHOP_MS)
       .then(function (x) { return x.json(); }).then(function (o) {
-        if (tskShop !== my) return;
-        if (!o || o.ok !== true || !Array.isArray(o.fams) || !Array.isArray(o.past)) return fail(o && o.code === 'NO_ACCESS' ? 'הרשימה לא פתוחה למשתמש שלך. לשאול מנהל.' : 'הרשימה לא נטענה. לנסות שוב בעוד רגע.');
-        my.loading = false; my.data = o; tskShopDraw();
+        if (tskShop !== my || !my.loading) return;
+        if (!tskShopValid(o)) return fail(o && o.code === 'NO_ACCESS' ? refused : broken);
+        clearTimeout(my.timer);
+        my.loading = false;
+        my.data = o;
+        my.started = tskShopNow();
+        my.wall = Date.now();
+        my.timer = setTimeout(tskShopAge, TSK_SHOP_AGE);
+        tskShopDraw();
       });
-  }).catch(function () { fail('אין תשובה. לבדוק את האינטרנט ולנסות שוב.'); });
+  }).catch(function () { fail(noAnswer); });
 }
-function tskShopClose() { tskShop = null; tskShopDraw(); }
+function tskShopAge() {
+  if (!tskShop || !tskShop.data) return;
+  var line = tskEl('tskShopTime');
+  if (line) line.innerHTML = tskShopTime(tskShop);
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', tskShopAge);
+function tskShopTime(s) {
+  var stamp = s.data.readAt;
+  var text = 'עודכן ב-' + stamp.slice(8, 10) + '/' + stamp.slice(5, 7) + ' ' + stamp.slice(11);
+  if (tskShopElapsed(s) >= TSK_SHOP_AGE)
+    text += ' · עברו 10 דקות מאז העדכון. <button class="btn" type="button" onclick="tskShopOpen()">לטעון שוב</button>';
+  return text;
+}
+function tskShopClose() {
+  if (tskShop) clearTimeout(tskShop.timer);
+  tskShop = null;
+  tskShopDraw();
+}
 function tskShopDraw() {
   var box = tskEl('tskShopSheet');
   if (!box) return;
@@ -1093,12 +1167,12 @@ function tskShopHtml(s) {
   if (s.loading) return h + '<div class="loader" role="status">טוען את הרשימה…</div></div>';
   if (s.err) return h + '<div class="tsk-err" role="alert">' + esc(s.err) + '</div><button class="btn" type="button" onclick="tskShopOpen()">לנסות שוב</button></div>';
   var d = s.data;
-  h += '<div class="tsk-card-s">חוגים, גבייה של ' + esc(d.month) + '. לקריאה בלבד.</div>';
-  if (!d.fams.length) h += '<div class="mgr-empty">אין חובות פתוחים</div>';
+  h += '<div id="tskShopTime" role="status">' + tskShopTime(s) + '</div>';
+  if (!d.pastOk) h += '<div class="tsk-note" role="alert">חוב ישן אחד או יותר לא נקרא. לבדוק עם מנהל.</div>';
+  if (d.pastOk && !d.fams.length && !d.past.length) h += '<div class="mgr-empty">אין חובות פתוחים כרגע</div>';
   d.fams.forEach(function (f) { h += tskShopRow(f, tskShopWhen(f)); });
   if (d.past.length) h += '<div class="tsk-sec-h">עזבו את החוג ונשאר חוב</div>';
   d.past.forEach(function (p) { h += tskShopRow(p, (p.left ? 'עזבו ב־' + tskStr(p.left) : '') + (p.check ? (p.left ? '. ' : '') + TSK_SHOP_CHECK : '')); });
-  if (!d.pastOk) h += '<div class="tsk-note">⚠️ חלק מהחובות של מי שעזב לא נקרא. לשאול מנהל.</div>';
   return h + '</div>';
 }
 var TSK_SHOP_CHECK = 'נרשם תשלום אחרי העזיבה. לבדוק עם מנהל לפני שמתקשרים';
@@ -1106,13 +1180,23 @@ function tskShopWhen(f) {
   var at = f.time ? ' בשעה ' + tskStr(f.time) : '';
   return f.state === 4 ? 'כבר טופל היום' : f.state === 3 ? 'לא להתקשר לפני ' + tskStr(f.until) + at : f.state === 1 ? (f.store ? 'אמרו שיבואו לשלם היום' : 'לחזור אליהם היום') + at : '';
 }
-function tskShopKids(list) { return tskList(list).map(function (k) { return esc(k.name) + ' ₪' + tskN(k.owe); }).join('<br>'); }
+function tskShopKids(list, past) {
+  return list.map(function (k) {
+    var lines = k.months.length ? k.months : [k];
+    return lines.map(function (m) {
+      var period = m.month ? m.month.slice(5) + '/' + m.month.slice(0, 4) : (past ? 'חוב ישן, החודש לא רשום' : 'החודש לא רשום');
+      var sum = m.owe < 0 ? 'זכות ₪' + Math.abs(m.owe) : '₪' + m.owe;
+      return esc(k.name) + ' · ' + esc(m.group || 'הקבוצה לא רשומה') + ' · ' + (m.owe < 0 ? '' : period + ' · ') + sum;
+    }).join('<br>');
+  }).join('<br>');
+}
 /** One family: who, how much, the phone as a button that dials, whose debt it is. */
 function tskShopRow(f, note) {
   var tel = /^0\d{7,9}$/.test(tskStr(f.phone)) ? tskStr(f.phone) : '';
   return '<div class="tsk-card"><div class="tsk-card-t">' + esc(f.name) + ' · ₪' + tskN(f.total) + '</div>' +
-    (note ? '<div class="tsk-card-s"><b>' + esc(note) + '</b></div>' : '') + '<div class="tsk-card-s">' + tskShopKids(f.kids) + '</div>' +
-    (f.past ? '<div class="tsk-card-s">ועוד חוב ישן, לא כלול בסכום למעלה:<br>' + tskShopKids(f.past.kids) + (f.past.check ? '<br>' + TSK_SHOP_CHECK : '') + '</div>' : '') +
+    (f.possibleDuplicate ? '<div class="tsk-card-s"><b>ייתכן שזו אותה משפחה</b></div>' : '') +
+    (note ? '<div class="tsk-card-s"><b>' + esc(note) + '</b></div>' : '') + '<div class="tsk-card-s">' + tskShopKids(f.kids, f.check !== undefined) + '</div>' +
+    (f.past ? '<div class="tsk-card-s">חוב ישן בנפרד<br>' + tskShopKids(f.past.kids, true) + (f.past.check ? '<br>' + TSK_SHOP_CHECK : '') + '</div>' : '') +
     (tel ? '<a class="btn btn-action" href="tel:' + tel + '">📞 <span dir="ltr">' + tel + '</span></a>' : '<div class="tsk-card-s">אין מספר טלפון' + (f.phone ? ' תקין: <span dir="ltr">' + esc(f.phone) + '</span>' : '') + '</div>') + '</div>';
 }
 
