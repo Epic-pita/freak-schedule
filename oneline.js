@@ -70,6 +70,7 @@ function olnWaiting() {
   if (typeof clockQWaiting === 'function') n += clockQWaiting().filter(held).length;
   if (typeof tskQ !== 'undefined') n += tskQ.filter(held).length;
   if (typeof tspWaiting === 'function') n += tspWaiting();
+  if (typeof swapQWaiting === 'function') n += swapQWaiting().filter(function (x) { return x.tries > 0 && !swapQOnWay(x); }).length;
   if (typeof alrQueue === 'function') n += alrQueue().filter(held).length;
   if (window.FreakGuides && window.FreakGuides.waiting) n += window.FreakGuides.waiting();
   return n;
@@ -185,6 +186,7 @@ function olnSend() {
   if (typeof tskSendNext === 'function') { tskQ.forEach(function (x) { x.nextAt = 0; }); tskSendNext(); }
   if (typeof tasksLoad === 'function' && (typeof tskData === 'undefined' || !tskData)) tasksLoad();
   if (typeof tspSend === 'function') tspSend();
+  if (typeof swapQFlush === 'function') swapQFlush();
   if (typeof alrSend === 'function') { alrQueue().forEach(function (x) { if (x.nextAt) { x.nextAt = 0; alrPut(x); } }); alrSend(); }
   if (window.FreakGuides && window.FreakGuides.waiting && window.FreakGuides.waiting()) switchTab('tabGuides');   // it sends when it is opened
 }

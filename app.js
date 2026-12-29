@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p68';
+const BUILD = 'p70';
 
 /* ==================================================================
    The key (personal link)
@@ -555,6 +555,7 @@ function performLogin(empId, me) {
   switchTab('tabMyShifts');
 
   updateSwapsBadge();
+  swapQFlush();           // a swap request of this person that waited on the phone
   // stage 10: the clock card — this person's taps that did not get an answer come back from the phone's storage, then the state is read
   clockReset();
   clockQLoad();
@@ -668,6 +669,12 @@ function doLogout(sure) {
       false, 'להתנתק בכל זאת', function () { doLogout(true); });
     return;
   }
+  // 29/12: and for a swap request
+  if (sure !== true && swapQWaiting().length) {
+    openAppModal('⏳ בקשת החלפה שלא נשלחה', 'יש בקשת החלפה שעוד לא נשלחה.\nאם מתנתקים עכשיו היא לא נשלחת. ' + (swapQMem ? '⚠️ הטלפון לא הצליח לשמור אותה, והיא תאבד.' : 'היא נשארת שמורה בטלפון הזה ותישלח כשמתחברים שוב מהטלפון הזה.'),
+      false, 'להתנתק בכל זאת', function () { swapQMem = null; doLogout(true); });
+    return;
+  }
   // 21/12: the same for the guides' reports that were not sent, and for marks on a group that were not saved
   if (sure !== true && window.FreakGuides && (window.FreakGuides.waiting() || window.FreakGuides.unsaved())) {
     openAppModal('⏳ דיווח של חוג שלא נשלח', 'יש דיווח נוכחות של חוג שעוד לא נשלח או לא נשמר.\nאם מתנתקים עכשיו הוא לא נשלח. הוא נשאר בטלפון הזה ' +
@@ -686,6 +693,7 @@ function doLogout(sure) {
   appOutMark();        // p29: whoever signed out here is not signed in again by the app's session at the next opening
   SafeStorage.remove('freak_emp_id');
   SafeStorage.remove('freak_user');
+  clearTimeout(swapQTimer);
   loginGen++;        // תשובה מאוחרת של השרת מהכניסה הקודמת לא נכתבת לטופס (ביקורת 10/10)
   fixedCarry = [];
   AppState.currentUser = null;
@@ -839,6 +847,7 @@ function loadMyShifts() {
       // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
       if (res && res.success === false && res.transport) {
         container.innerHTML = failHtml('המשמרות', 'loadMyShifts');
+        var rest = swapQRest([]); if (rest) container.appendChild(rest);
         return;
       }
       if (!res || !res.success) {
@@ -860,7 +869,8 @@ function renderMyShifts(res) {
   // Draft / published (15/10): while the next week is a draft the server answers with the published week, or "in progress"
   var canSwap = !!(res.shifts && res.shifts.some(function (s) { return s.swappable; }));
   var boardNote = boardNoticeHtml(res.board, 'shifts', canSwap);
-  if (res.board && res.board.shown === 'none') { container.innerHTML = boardNote; return; }
+  var rest = swapQRest(res.shifts);                  // a swap request on this phone whose shift is not in the list
+  if (res.board && res.board.shown === 'none') { container.innerHTML = boardNote; if (rest) container.appendChild(rest); return; }
 
   if (!res.shifts || res.shifts.length === 0) {
     // אזהרת התאים הדו-משמעיים ישבה **מתחת** ל-return הזה, ולכן היא
@@ -881,12 +891,14 @@ function renderMyShifts(res) {
           '<div class="card-desc">אם זה לא נכון, לפנות למנהל.</div>' +
         '</div>';
     }
+    if (rest) container.appendChild(rest);
     return;
   }
 
   // קיבוץ לפי יום: כל המשמרות של ראשון מופיעות תחת "ראשון".
   // השרת מחזיר אותן כבר ממוינות לפי סדר העמודות והשורות בלוח.
   container.innerHTML = boardNote;
+  if (rest) container.appendChild(rest);
   var order = [];
   var byDay = {};
   res.shifts.forEach(function(sh) {
@@ -937,14 +949,15 @@ function renderMyShifts(res) {
         });
       }
 
-      var request = swapAsked[swapKey(sh.day, sh.shiftType)];
+      var request = swapAsked[swapKey(sh.day, sh.shiftType)], inPhone = swapQFor(sh.day, sh.shiftType);
+      if (inPhone && !request) card.appendChild(swapQNote(inPhone));
       if (sh.swappable && request) {
         var asked = document.createElement('div');
         asked.className = 'scr-p';
         asked.textContent = 'ביקשת החלפה. עד שמנהל מאשר המשמרת נשארת שלך.';
         card.appendChild(asked);
         if (request.swapId && request.status) card.appendChild(swapUndoButton(request, true));
-      } else if (sh.swappable && !dayIsOver(sh.day)) {
+      } else if (sh.swappable && !dayIsOver(sh.day) && !inPhone) {
         var btnSwap = document.createElement('button');
         btnSwap.type = 'button';
         btnSwap.className = 'btn btn-sm btn-secondary';
@@ -7926,8 +7939,120 @@ function triggerTakeSwapConfirm(swapId, sw) {
   );
 }
 
+/* ---------- a swap request that waits for the network (C-568, 29/12/2026) ----------
+ * The press is written to the phone BEFORE it is sent, with an id of its own (tapId), and leaves it only when the server answered. No answer: the same press goes again, with the
+ * same id, when there is a network, when the app comes back to the front and every minute while it is open. The server finds a press it already has by the id, so it is one request.
+ * Kept per person (clockOwner, a hash): what waits is never sent by whoever enters next on the same phone. The reason is on the phone only until the answer.
+ * An item: {id, owner, day, what, reason, at, tries, sendingAt, no} · tries = sends that got no answer · no = the server's words when it refused: it is shown until it is read.
+ */
+var SWAP_Q_KEY = 'freak_swap_queue', SWAP_Q_AGAIN_MS = 60000, SWAP_Q_MAX = 20, swapQMem = null, swapQTimer = 0;
+function swapQRead() {
+  var o = swapQMem;
+  if (!o) { try { o = JSON.parse(window.localStorage.getItem(SWAP_Q_KEY) || 'null'); } catch (e) { o = null; } }
+  return (Array.isArray(o) ? o : []).filter(function (x) { return x && typeof x.id === 'string' && x.owner && x.day && x.what; });
+}
+/** The phone refuses to store it: it is kept in memory, and the card says not to close the app. */
+function swapQWrite(list) {
+  var raw = JSON.stringify(list);
+  try {
+    if (list.length) window.localStorage.setItem(SWAP_Q_KEY, raw); else window.localStorage.removeItem(SWAP_Q_KEY);
+    if (list.length && window.localStorage.getItem(SWAP_Q_KEY) !== raw) throw new Error('not kept');
+    swapQMem = null;
+  } catch (e) { swapQMem = list.length ? list : null; }
+}
+/** fn(item) -> the item as it should be, or null to take it out. The store is read again each time: two windows live side by side. */
+function swapQSet(id, fn) { swapQWrite(swapQRead().map(function (x) { return x.id === id ? fn(x) : x; }).filter(Boolean)); }
+function swapQMine() { var me = AppState.currentUserId ? clockOwner() : ''; return me ? swapQRead().filter(function (x) { return x.owner === me; }) : []; }
+function swapQWaiting() { return swapQMine().filter(function (x) { return !x.no; }); }
+function swapQFor(day, what) { var k = swapKey(day, what); return swapQMine().filter(function (x) { return swapKey(x.day, x.what) === k; })[0] || null; }
+function swapQOnWay(x) { return clockQOnWay(x.sendingAt); }
+/** Sends what waits, the oldest first, one at a time. A press that goes again by itself says its result with the name of the shift. */
+function swapQFlush() {
+  var gen = loginGen, x = swapQWaiting().filter(function (y) { return !swapQOnWay(y); })[0];
+  clearTimeout(swapQTimer);
+  if (!x) { swapQAgain(); return; }
+  if (swapQWaiting().some(swapQOnWay)) { swapQAgain(); return; }   // this window or another one is sending
+  var before = x.tries > 0 || x.sendingAt > 0;      // it was sent once, and what came of it is not known (also when the app was closed in the middle)
+  swapQSet(x.id, function (y) { y.sendingAt = Date.now(); return y; });
+  swapQDraw();
+  api('requestSwap', { shiftDetails: { day: x.day, shiftType: x.what }, reason: x.reason, tapId: x.id }, { post: true })
+    .then(function (res) {
+      var noNet = !!(res && res.success === false && res.transport), said = x.day + ', ' + x.what + ': ';
+      // a server from before the id says "there is an open one" to a press that landed and whose answer was lost
+      var landed = !!(res && res.success) || (before && !noNet && /כבר קיימת בקשה פתוחה/.test(String(res && res.error)));
+      swapQSet(x.id, function (y) {
+        if (landed) return null;
+        y.sendingAt = 0;
+        if (noNet) y.tries = (y.tries || 0) + 1; else y.no = String((res && res.error) || 'משהו לא עבד. לנסות שוב.');
+        return y;
+      });
+      if (gen !== loginGen) return;                  // somebody else is in by now: the store is right, and nothing of it is said to them
+      if (noNet) {
+        if (!before) showToast('עוד אין אישור שהבקשה נשלחה. היא שמורה בטלפון הזה ותישלח שוב לבד.', 'error');
+        swapQDraw(); swapQAgain();
+        return;
+      }
+      if (landed) {
+        // השרת מחזיר gridMarked, והצד הזה התעלם ממנו והודיע תמיד
+        // שהלוח סומן. בקשה שנרשמה אך לא סומנה בלוח היא מצב אמיתי
+        // (התא השתנה, היום נסגר) — והעובד היה יוצא מכאן בטוח
+        // שהמשמרת שלו מסומנת להחלפה בלוח שכולם רואים.
+        if (res.gridMarked === false) {
+          showToast('הבקשה נרשמה, אך הלוח לא סומן. יש לוודא מול המנהל', 'error');
+        } else {
+          showToast((before ? said : '') + 'בקשת ההחלפה פורסמה בלוח.', 'success');
+        }
+        if (!res.again) { AppState.openSwapsCount++; updateSwapsBadge(); swapAsked[swapKey(x.day, x.what)] = true; }     // again: it may be handled by now, the list that is read below says
+      } else showToast((before ? said : '') + 'הבקשה לא נרשמה. ' + ((res && res.error) || ''), 'error');
+      loadMyShifts();
+      swapQFlush();
+    });
+}
+function swapQAgain() {
+  clearTimeout(swapQTimer);
+  if (swapQWaiting().length) swapQTimer = setTimeout(function () { swapQFlush(); }, SWAP_Q_AGAIN_MS);
+}
+function swapQDraw() {
+  if (lastMyShifts) renderMyShifts(lastMyShifts);
+  if (window.FreakOneLine) window.FreakOneLine.render();
+}
+/** What the card of the shift says of a request that is on the phone: on its way, waiting for the network, or refused. */
+function swapQNote(x, alone) {
+  var box = document.createElement('div'), p = document.createElement('div'), add = function (text, fn) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn btn-sm btn-secondary'; b.style.marginTop = '8px'; b.textContent = text; b.onclick = fn;
+    box.appendChild(b);
+  };
+  box.className = 'swap-q'; box.setAttribute('role', 'status'); p.className = 'scr-p'; p.style.marginBottom = '0';
+  p.textContent = (alone ? x.day + ' · ' + x.what + ': ' : '') + (x.no ? 'בקשת ההחלפה לא נרשמה. ' + x.no : swapQOnWay(x) ? 'שולחים את בקשת ההחלפה…'
+    : 'עוד אין אישור שבקשת ההחלפה נשלחה. ' + (swapQMem ? 'הטלפון לא הצליח לשמור אותה, לא לסגור את האפליקציה עד שהיא נשלחת.' : 'היא שמורה בטלפון הזה ותישלח שוב לבד כשתהיה קליטה. היא לא תירשם פעמיים.'));
+  box.appendChild(p);
+  if (x.no) {
+    add('לנסות שוב', function () { swapQSet(x.id, function (y) { y.no = ''; return y; }); swapQFlush(); });
+    add('לוותר', function () { swapQSet(x.id, function () { return null; }); swapQDraw(); });
+  } else if (!swapQOnWay(x)) {
+    add('לשלוח עכשיו', function () { swapQFlush(); });
+    // it may have reached the server with its answer lost: the list is read again and shows it, with its own cancel button
+    add('לבטל את הבקשה', function () { swapQSet(x.id, function (y) { return swapQOnWay(y) ? y : null; }); loadMyShifts(); });
+  }
+  return box;
+}
+/** At the top: a request whose shift is not on the screen any more (another week, the shift was given to somebody else). */
+function swapQRest(shifts) {
+  var on = {}, box = null;
+  (shifts || []).forEach(function (s) { on[swapKey(s.day, s.shiftType)] = true; });
+  swapQMine().forEach(function (x) {
+    if (on[swapKey(x.day, x.what)]) return;
+    box = box || document.createElement('div');
+    var card = document.createElement('div');
+    card.className = 'card'; card.appendChild(swapQNote(x, true)); box.appendChild(card);
+  });
+  return box;
+}
+window.addEventListener('online', function () { swapQFlush(); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden) swapQFlush(); });
+
 function triggerShiftSwapPrompt(shift) {
-  var gen = loginGen;
   openAppModal(
     'בקשת החלפה',
     'למה צריך להחליף את המשמרת ביום ' + shift.day + ' (' + shift.shiftType + ')?\nהסיבה מוצגת רק למנהלים',
@@ -7935,35 +8060,12 @@ function triggerShiftSwapPrompt(shift) {
     'לפרסם בלוח',
     function(reason) {
       if (!reason || reason.trim() === '') return;   // the window itself asks for it and stays open
-      var sent = modalLast;
-
-      api('requestSwap', { shiftDetails: shift, reason: reason }, { post: true })
-        .then(function(res) {
-          if (gen !== loginGen) return;
-          // כשל תקשורת (היה withFailureHandler): api() אינו נופל, הוא מחזיר transport:true
-          if (res && res.success === false && res.transport) {
-            showToast(String(res.error || 'אין קליטה.').replace(/: [A-Za-z].*$/, '.') + (modalAgain(sent) ? ' מה שכתבת נשאר כאן.' : ''), 'error');
-            return;
-          }
-          if (res && res.success) {
-            // השרת מחזיר gridMarked, והצד הזה התעלם ממנו והודיע תמיד
-            // שהלוח סומן. בקשה שנרשמה אך לא סומנה בלוח היא מצב אמיתי
-            // (התא השתנה, היום נסגר) — והעובד היה יוצא מכאן בטוח
-            // שהמשמרת שלו מסומנת להחלפה בלוח שכולם רואים.
-            if (res.gridMarked === false) {
-              showToast('הבקשה נרשמה, אך הלוח לא סומן. יש לוודא מול המנהל', 'error');
-            } else {
-              showToast('בקשת ההחלפה פורסמה בלוח.', 'success');
-            }
-            AppState.openSwapsCount++;
-            updateSwapsBadge();
-            swapAsked[swapKey(shift.day, shift.shiftType)] = true;
-            loadMyShifts();
-          } else {
-            showToast('שגיאה: ' + (res ? res.error : ''), 'error');
-            loadMyShifts();   // a press whose answer was lost was saved: the card shows the request and its cancel button
-          }
-        });
+      var was = swapQFor(shift.day, shift.shiftType);
+      if (was && !was.no) return;                    // this shift's request is on its way already (two windows)
+      if (swapQMine().length >= SWAP_Q_MAX) { showToast('יש כבר הרבה בקשות שמחכות בטלפון הזה. קודם לשלוח או לבטל אותן.', 'error'); return; }
+      swapQWrite(swapQRead().filter(function (x) { return !was || x.id !== was.id; }).concat([{ id: clockTapId(), owner: clockOwner(), day: shift.day, what: shift.shiftType, reason: reason, at: Date.now(), tries: 0, sendingAt: 0, no: '' }]));
+      swapQDraw();
+      swapQFlush();
     },
     'לכתוב סיבה, גם במילה אחת'
   );
