@@ -54,6 +54,8 @@
   /* lists of cards: two columns, and a line that is not a card takes the whole row */
   #tskUse, #tskMine, #tskLate:not(:has(> details)), details.mgr-fold[open]:has(> :is(.trn-row, .tsk-card, .tsk-task))::details-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
   :is(#tskUse, #tskMine) > :not(.tsk-card, .tsk-task), details.mgr-fold > :not(summary, .trn-row, .tsk-card, .tsk-task) { grid-column: 1 / -1; }
+  .tsk-soc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }   /* MGT-30: the box of the social tasks, the same two columns */
+  .tsk-soc > .tsk-sec-h { grid-column: 1 / -1; }
   #tabTasks .mgr-empty, #mgrAssign > p { margin-bottom: 12px; }
 
   /* the groups' tab of a guide */
@@ -412,6 +414,7 @@
 }
 @media (min-width: 880px) and (max-width: 1049.9px) {
   #tskMine, #tskUse, details.mgr-fold[open]:has(> .tsk-card)::details-content { grid-template-columns: minmax(0, 1fr) !important; }
+  .tsk-soc { grid-template-columns: minmax(0, 1fr); }
   .tsk-card > .tsk-card-t { flex-basis: 200px; }
 }
 /* what the check of 25/12 found */
