@@ -17,7 +17,7 @@
    address, so the Pages CDN cannot serve an old app.js next to a new sw.js (seen 10/10 with p2).
    ================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycbyBpSBlk-Z8R3cU4g9ADhW1JxRz0RG1c6CqEiOBTVD0_Ud27UWEE3s9tEoDpmeFMJznuw/exec';
-const BUILD = 'p73';
+const BUILD = 'p74';
 
 /* ==================================================================
    The key (personal link)
@@ -273,7 +273,7 @@ function queryString(params) {
 
 // GET. Fuse 12 s, then two more tries at 20 s and 30 s on a timeout or a network
 // error (Apps Script cold starts in 1-5 s; measured on the POS: 20-110 s now and then).
-// Reads are repeat-safe, so retrying is free.
+// Reads are repeat-safe, so retrying is free. 29/12/2026 (C-597): a 5xx of the server too, after a short wait.
 async function apiGet(action, params, ms) {
   const fuses = [ms || 12000, 20000, 30000];
   const url = API_URL + '?action=' + encodeURIComponent(action) +
@@ -281,11 +281,12 @@ async function apiGet(action, params, ms) {
   for (let i = 0; i < fuses.length; i++) {
     try {
       const res = await fetchT(url, {}, fuses[i]);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { again: res.status >= 500 });
       return await res.json();
     } catch (e) {
-      const retriable = (e && e.name === 'AbortError') || (e instanceof TypeError);
+      const retriable = (e && (e.name === 'AbortError' || e.again)) || (e instanceof TypeError);
       if (!retriable || i === fuses.length - 1) throw e;
+      if (e.again) await new Promise(function (ok) { setTimeout(ok, 1500 * (i + 1)); });
     }
   }
 }
@@ -547,7 +548,8 @@ function performLogin(empId, me) {
   // הזמינות שכבר נשלחה לשבוע הבא — מהשרת, לכל מכשיר של אותו עובד (N3)
   loadMyConstraints();
 
-  myMonthMount();   // before the first tab is opened: opening it reads the card
+  latePart('month');   // before the first tab is opened: opening it reads the card
+  lateMonth();
 
   // חזרה לטאב הראשון. בלי זה המסך חוזר עם הטאב של הקודם פתוח ועם
   // ה-DOM שלו בתוכו — כולל שורות המסומנות "המשמרות שלך" בלוח השבועי,
@@ -562,14 +564,86 @@ function performLogin(empId, me) {
   loadClock();
   // S-TSK (20/10, tasks.js): the tasks of the previous person leave; this person's presses that did not get an answer come back from the
   // phone's storage and go; the tab's screen is read in the background (the badge)
-  if (typeof tasksReset === 'function') { tasksReset(); tskQLoad(); tasksPrefetch(); }
-  guidesMount();
-  if (typeof trnReset === 'function') { trnReset(); trnPrefetch(); }   // S-TRN: the previous person's cards leave; the new person's are read in the background
+  latePart('tasks');
+  latePart('guides');
+  latePart('training');   // S-TRN: the previous person's cards leave; the new person's are read in the background
   loadMyShifts();
   if (AppState.isViewer) mgrPrefetch();   // stage 7: the manager's two big answers are fetched while the first tab is read
-  if (TAB_ASKED) { var tab = TAB_ASKED, nav = document.getElementById(tab === 'tabManager' ? 'navManager' : 'navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { if (tab === 'tabManager') mgrGoStaff(); else switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
-  if (REPORT_ASKED) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
-  if (TASKS_ASKED && typeof tskOpenList === 'function') { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask.indexOf('fault:') === 0) tskReportOpen.apply(null, FAULT_FROM[ask.slice(6)]); else tskOpenList(ask); }
+  openAsked();
+}
+
+/* ---- The files after app.js (C-597, 29/12/2026) ----
+   app.js asks the server while the files after it are still coming down. A quick answer used to find them missing: the card of the hours, the guides' tab and the tasks of
+   that login were never set up, until the page was loaded again. Each part is now set up once for a login: at the login when its file is here, and else the moment it is. */
+var LATE = {
+  month: {
+    here: function () { return !!window.FreakMyMonth; },
+    set: myMonthMount,
+    open: function (tab) { var M = window.FreakMyMonth; if (tab === 'tabMyShifts') M.open(); if (tab === 'tabTasks') M.openFixes(); if (tab === 'tabManager') M.openManager(); }
+  },
+  tasks: {
+    here: function () { return typeof tasksReset === 'function'; },
+    set: function () { tasksReset(); tskQLoad(); tasksPrefetch(); },
+    open: function (tab) { if (tab === 'tabTasks') tasksOpen(); }
+  },
+  guides: {   // groups.js, the managers' side of the tab, comes right after guides.js: the tab waits for both
+    here: function () { return document.readyState !== 'loading' || !!lateIn['groups.js'] && !!window.FreakGuides; },
+    set: guidesMount,
+    open: function () {}
+  },
+  training: {
+    here: function () { return typeof trnReset === 'function'; },
+    set: function () { trnReset(); trnPrefetch(); },
+    open: function (tab) { if (tab === 'tabSkills') trnOpen(); }
+  }
+};
+var lateGen = {}, lateIn = {}, lateState = '';   // part -> the login it was set up for; the files that came; '' | 'slow' | 'bad'
+function latePart(name) {
+  if (lateGen[name] === loginGen || !LATE[name].here()) return false;
+  lateGen[name] = loginGen;
+  LATE[name].set();
+  return true;
+}
+/** A file came: the parts that the person who is in was waiting for. */
+function lateParts() {
+  if (!AppState.currentUserId) return;
+  Object.keys(LATE).forEach(function (name) {
+    if (!latePart(name)) return;
+    document.querySelectorAll('.tab-content').forEach(function (el) { if (el.style.display === 'block') LATE[name].open(el.id); });
+  });
+  openAsked();
+}
+/** The place of the hours while mymonth.js is on its way. */
+function lateMonth() {
+  var el = document.getElementById('myMonthRoot');
+  if (el && !window.FreakMyMonth) el.innerHTML = KEY && document.readyState === 'loading' ? '<div class="card mm-card"><div class="mm-h"><b>אישור שעות</b></div><div class="mm-skel">טוען…</div></div>' : '';
+}
+function lateSay(state, note) {
+  var el = document.getElementById('lateBar');
+  lateState = state;
+  if (el) el.innerHTML = !state ? '' : '<div class="card mm-card"><div class="mm-msg no">' + (state === 'bad' ? 'חלק מהאפליקציה לא נטען.' : 'חלק מהאפליקציה עוד נטען.') + (note ? ' ' + note : '') +
+    '</div><div class="mm-acts"><button type="button" class="btn" onclick="lateAgain()">לטעון שוב</button></div></div>';
+}
+function lateAgain() {
+  if (navigator.onLine === false) { lateSay(lateState, 'אין חיבור לאינטרנט.'); return; }   // loading again with no network would take away what is on the screen
+  if (OPEN_AGAIN) window.location.replace('./' + OPEN_AGAIN); else window.location.reload();
+}
+(function lateWatch() {
+  var file = function (e) { var t = e.target, m = t && t.tagName === 'SCRIPT' && /([\w-]+\.js)\?v=/.exec(t.src || ''); return m ? m[1] : ''; };
+  document.addEventListener('load', function (e) { var f = file(e); if (f) { lateIn[f] = true; lateParts(); } }, true);
+  document.addEventListener('error', function (e) { if (file(e)) lateSay('bad'); }, true);
+  document.addEventListener('DOMContentLoaded', function () { if (lateState === 'slow') lateSay(''); lateMonth(); lateParts(); });
+  setTimeout(function () { if (document.readyState === 'loading' && !lateState) lateSay('slow'); }, 15000);
+})();
+
+/** What the page was asked to open: once, when the files it needs are here, and only while the person is still on the first tab. */
+function openAsked() {
+  var first = document.getElementById('tabMyShifts');
+  if (!first || first.style.display !== 'block') return;
+  var guidesIn = lateGen.guides === loginGen;
+  if (TAB_ASKED && (guidesIn || TAB_ASKED === 'tabManager')) { var tab = TAB_ASKED, nav = document.getElementById(tab === 'tabManager' ? 'navManager' : 'navGuides'); TAB_ASKED = ''; if (nav && nav.style.display !== 'none') { if (tab === 'tabManager') mgrGoStaff(); else switchTab(tab); if (PLACE_ASKED && window.FreakGuides && window.FreakGuides.place) window.FreakGuides.place(); } PLACE_ASKED = false; }
+  if (REPORT_ASKED && guidesIn) { var asked = REPORT_ASKED.split('.'); REPORT_ASKED = ''; openGuideReport(asked[0], +asked[1]); }
+  if (TASKS_ASKED && lateGen.tasks === loginGen) { var ask = TASKS_ASKED; TASKS_ASKED = ''; if (ask.indexOf('fault:') === 0) tskReportOpen.apply(null, FAULT_FROM[ask.slice(6)]); else tskOpenList(ask); }
 }
 
 /** The guides' tab (21/12, guides.js): only for a person the server marks, entered with a personal key, once the groups are connected (init: guides). */
@@ -1086,7 +1160,7 @@ function openManagerTab() {
   renderMgrCheckButton();
   mgrStaffHook();   // stage 9: the fold "👥 צוות" asks for the staff cards on its first open, never before
   mgrClockHook();   // stage 10: the same for the fold "⏱ נוכחות"
-  if (mgrCanEdit() && !mgrClkLoaded) loadMgrClock();   // 25/12 (APP-79): how many corrections wait is said at the head of the tab, so the list is read when the tab opens
+  if (mgrCanEdit()) mgrClkFresh();   // 25/12 (APP-79): how many corrections wait is said at the head of the tab. 29/12 (A-165): at EVERY opening, for a request that was sent since, or that another manager answered
 }
 
 /** Right after a manager is in: both answers are asked for, nothing is drawn until the tab is opened. */
@@ -6344,7 +6418,7 @@ var mgrClkState = '';        // '' | 'loading' | 'error'
 var mgrClkErr = '';          // the last failed read, said at the top of the fold
 var mgrClkWriteErr = '';     // the last failed write (the server's words), said in the fold and in the open sheet
 var mgrClkSeq = 0;           // only the latest read is drawn
-var mgrClkLoaded = false;    // the fold asked once since the login: opening it again does not ask again (↻ does)
+var mgrClkGo = false;        // a button led to the list and it is being read again: when it comes, to its first request
 var mgrClkBusy = '';         // the tag of the write on its way ('' = none): its button shows the hourglass, every write button is disabled
 var mgrClkAll = null;        // "approve all" is open: the requests as they were on the screen when it opened. These are shown in it and these are sent
 var mgrClkLeft = [];         // what the last "approve all" did not approve, and why
@@ -6368,7 +6442,7 @@ mgrClkDraft = mgrClkDraftNew();
 
 /** Login / logout: the screen, the sheet and the fold belong to the previous user. The fold is closed, so the next open asks again. */
 function mgrClockReset() {
-  mgrClk = null; mgrClkState = ''; mgrClkErr = ''; mgrClkWriteErr = ''; mgrClkSeq++; mgrClkLoaded = false; mgrClkBusy = ''; swapTaken = [];
+  mgrClk = null; mgrClkState = ''; mgrClkErr = ''; mgrClkWriteErr = ''; mgrClkSeq++; mgrClkGo = false; mgrClkBusy = ''; swapTaken = [];
   mgrClkInline = null; mgrClkAll = null; mgrClkLeft = []; mgrClkCtx = null; mgrClkP = null; mgrClkPState = ''; mgrClkPErr = ''; mgrClkPSeq++; mgrClkForm = null;
   mgrClkDraft = mgrClkDraftNew(); mgrClkTap = null;
   var fold = document.getElementById('mgrDetClock');
@@ -6377,18 +6451,23 @@ function mgrClockReset() {
   renderMgrClockSheet();   // the sheet is position:fixed — emptying it is not enough, it must be hidden
 }
 
-/** The fold asks on its first open after a login (details.ontoggle); later opens show what is in memory. */
+/** Every opening of the fold asks (details.ontoggle): what is in memory stands on the screen until the answer comes. */
 function mgrClockHook() {
   var det = document.getElementById('mgrDetClock');
   if (!det) return;
-  det.ontoggle = function () { if (det.open && !mgrClkLoaded) loadMgrClock(); };
+  det.ontoggle = function () { if (det.open) mgrClkFresh(); };
 }
 
-function loadMgrClock() {
+/** A read that nobody pressed for (the tab or the fold was opened, 29/12, A-165). One that is on its way is enough. */
+function mgrClkFresh() { if (mgrClkState !== 'loading') loadMgrClock(true); }
+/** Is somebody typing in this box now? A read that nobody pressed for does not draw it again under the finger (a time that is typed halfway would be gone); the next draw shows it. */
+function mgrClkTyping(id) { var a = document.activeElement, b = document.getElementById(id); return !!(a && b && b.contains && b.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName)); }
+
+function loadMgrClock(quiet) {
   if (mgrClkBusy) return;   // a write is on its way: its answer asks again
   var gen = loginGen, seq = ++mgrClkSeq;
-  mgrClkLoaded = true; mgrClkState = 'loading';
-  renderMgrClock();
+  mgrClkState = 'loading';
+  if (!quiet || !mgrClkTyping('mgrClock')) renderMgrClock();
   return api('mgrClock', {}, { ms: 45000 }).then(function (r) {
     if (gen !== loginGen || seq !== mgrClkSeq) return;   // logged out meanwhile (shared phone), or a newer answer is coming
     if (r && r.success) {
@@ -6404,9 +6483,10 @@ function loadMgrClock() {
       mgrClk = null; mgrClkState = 'error';
       mgrClkErr = r && r.transport ? 'כשל בתקשורת מול השרת — ↻ לנסות שוב.' : 'שגיאה: ' + String(r && r.error ? r.error : 'תשובה לא תקינה מהשרת');
     }
-    renderMgrClock();
-    renderMgrClockSheet();
+    if (!quiet || !mgrClkTyping('mgrClock')) renderMgrClock();
+    if (!quiet || !mgrClkTyping('mgrClockSheet')) renderMgrClockSheet();
     mgrWaitShow();
+    mgrClkGoThere();
   });
 }
 
@@ -6525,10 +6605,20 @@ function renderMgrClock() {
 
 /** The two lists of hours corrections: of the clock ("נוכחות") and of the till's hours (in "משימות"). */
 function mgrGoClock() {
-  switchTab('tabManager');
+  var old = mgrClkState === 'loading';
+  switchTab('tabManager');   // it reads the list again
+  if (old) loadMgrClock(true);   // a read that left before this press may not hold the request that the button speaks of
   var f = document.getElementById('mgrDetClock'), q = f && f.querySelector('.mgr-clk-req');
   if (f) { f.open = true; if (q) q.scrollIntoView({ block: 'center' }); else f.scrollIntoView({ block: 'start' }); }   // the first request itself, under the bar of the phone
+  mgrClkGo = mgrClkState === 'loading';
 }
+/** The list that was asked for on the way came: to its first request, unless the manager moved the screen or began to answer meanwhile. */
+function mgrClkGoThere() {
+  var go = mgrClkGo, f = document.getElementById('mgrDetClock'), q = go && f && f.querySelector('.mgr-clk-req');
+  mgrClkGo = false;
+  if (q && !mgrClkInline && !mgrClkAll && !mgrClkCtx) q.scrollIntoView({ block: 'center' });
+}
+if (window.addEventListener) ['touchmove', 'wheel', 'keydown'].forEach(function (n) { window.addEventListener(n, function () { mgrClkGo = false; }, { passive: true }); });
 /** The approver's list of the month (41): the managers' tab with its fold open. */
 function mgrGoHoursOk() { switchTab('tabManager'); var f = document.getElementById('mgrDetHoursOk'); if (f) { f.open = true; f.scrollIntoView({ block: 'start' }); } }
 /** The team's list (43_AutoJoin.gs, the alert of a new worker who waits): the managers' tab with its fold open, "לטיפול" is its first part. */
@@ -6977,6 +7067,10 @@ function mgrClkRun(tag, action, body, okText) {
       mgrClkWriteErr = String(r && r.error ? r.error : 'לא נשמר.'); mgrClkSheetScroll = 0;
       showToast(mgrClkWriteErr, 'error');
       renderMgrClock(); renderMgrClockSheet();
+      if (/^mgrClockDecide/.test(action)) {   // 29/12 (A-165): refused because another manager answered it, or the worker took it back: the request leaves the list by itself, and the words stay
+        if (window.FreakMyMonth) window.FreakMyMonth.openManager();
+        loadMgrClock();
+      }
       return;
     }
     loadMgrClock();

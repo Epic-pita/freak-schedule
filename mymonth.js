@@ -52,11 +52,11 @@
 
   function fresh() {
     return {
-      tag: null, month: '', lmonth: '', mine: null, mineState: '', days: false, note: '', noting: false, busy: false, msg: null, last: null, fix: null, fixMsg: '', fixTap: null, rdyTap: null, logAll: false,
+      tag: null, month: '', lmonth: '', mine: null, mineState: '', asked: 0, got: 0, wrote: 0, wait: 0, days: false, note: '', noting: false, busy: false, msg: null, last: null, fix: null, fixMsg: '', fixTap: null, rdyTap: null, logAll: false,
       queue: null, queueState: '', qOpen: '', qNote: {}, qMsg: {}, qBusy: '', qTap: null, qAll: null,
       docs: null, docsState: '', docsAsked: false,
       year: null, yearState: '', yearAt: 0,
-      list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, mgrAsked: false
+      list: null, listState: '', listAt: 0, listMsg: null, rowNote: {}, rowOpen: '', bulkAsk: false, mbusy: false, lastM: null, rowMsg: {}, reread: '', atTop: false, mgrAsked: false
     };
   }
 
@@ -97,7 +97,7 @@
     if (/JSON|Unexpected|SyntaxError|<!DOCTYPE|<html/i.test(e)) return false;
     return /Failed to fetch|NetworkError|Load failed|Network request failed/i.test(e) || !online();
   }
-  var KNOWN = { CLOSED: 1, CHANGED: 1, DONE: 1, WAIT: 1, NOT_ALLOWED: 1, OWN: 1, BAD: 1, EARLY: 1, FIX: 1, READY: 1, TIME: 1, BUSY: 1, HEADER: 1, NONE: 1 };   // answers of the server that are not refusals
+  var KNOWN = { CLOSED: 1, CHANGED: 1, DONE: 1, WAIT: 1, NOT_ALLOWED: 1, OWN: 1, BAD: 1, EARLY: 1, FIX: 1, READY: 1, TIME: 1, BUSY: 1, HEADER: 1, NONE: 1, OTHER: 1 };   // answers of the server that are not refusals
   /** One request. Always resolves: the answer, {lost: true}, or {gone: true} (the answer is dropped: nobody drew it, nobody keeps it). */
   function ask(action, params, post, soft) {   // soft: a list beside the main ones; a refusal of it alone clears nothing
     var refuse = function () { if (soft) return { refused: true }; refuseAll(); return { gone: true }; };
@@ -112,6 +112,7 @@
       if (my !== gen) return { gone: true };                                          // the person signed out, or a refusal cleared the view, meanwhile
       if (tagNow() !== t) { clearAll(); return { gone: true }; }                      // another person meanwhile: nothing of this answer is drawn
       if (!r || typeof r !== 'object') return refuse();
+      if (post && !r.transport && /^hours/.test(action)) S.wrote = S.asked;           // whatever was read before this answer may be older than what it wrote
       if (r.transport) { return isLost(r) ? { lost: true } : refuse(); }
       if (r.success) return r;
       if (r.code && KNOWN[r.code]) return r;
@@ -448,10 +449,20 @@
   }
 
   /* ---------- screen 1: reading and answering ---------- */
+  /** The answers may come in another order than the questions (C-597, 29/12/2026): S.asked = the last read that was sent, S.got = the newest read that is on the screen,
+   *  S.wrote = the last read that was sent before a write was answered, S.wait = the reads that have no answer yet. An old answer takes nothing from the screen, and of the
+   *  reads that failed only the last one to come says so. */
   function loadMine(quiet) {
+    var my = ++S.asked, month = S.month;
+    S.wait++;
     if (!quiet) { S.mineState = 'load'; drawCard(); if (!S.mine) drawQueue(); }
     return ask('hoursOkMine', S.month ? { month: S.month } : {}).then(function (r) {
       if (dead(r)) return null;
+      S.wait--;
+      var ok = !r.lost && r.success;
+      if (ok && my > S.got && my <= S.wrote) return loadMine(quiet);                   // asked before something was written: read again
+      if (my < S.got || (ok ? month !== S.month : S.wait > 0)) { mineLeft(); return r; }
+      if (ok) S.got = my;
       if (r.lost) { if (!S.mine || !quiet) S.mineState = 'net'; }
       else if (!r.success) S.mineState = 'refused';
       else if ((S.noting || S.busy || S.fix) && S.mine && (r.month !== S.mine.month || !r.open || !r.shown)) S.mineState = 'ok';   // a person who is writing stays on the month the words are about
@@ -462,6 +473,8 @@
       return r;
     });
   }
+  /** Nothing is on its way any more and nothing came: the card says so, with its button. */
+  function mineLeft() { if (!S.wait && S.mineState === 'load') { S.mineState = 'net'; drawCard(); } }
   function say(ok, text) { S.msg = text ? { ok: ok, text: text } : null; }
   /** The note that was typed and not saved, given back in the message; the field is closed and emptied. */
   function kept() {
@@ -509,8 +522,12 @@
     if (!online()) { S.busy = false; say(false, 'אין חיבור. התשובה לא נשלחה. לנסות שוב.'); drawCard(); return; }
     say(true, 'לא התקבלה תשובה. בודקים אם התשובה נשמרה…'); drawCard();
     var want = S.last && S.last.verdict, flat = function (v) { return str(v).replace(/\s+/g, ' ').trim(); }, words = flat(S.last && S.last.note);
+    var my = ++S.asked;
+    S.wait++;
     return ask('hoursOkMine', { month: S.mine.month }).then(function (r) {
       if (dead(r)) return;
+      S.wait--;
+      if (r.success) S.got = my;
       S.busy = false;
       if (r.lost || !r.success) { say(false, 'אין חיבור. התשובה לא נשלחה. לנסות שוב.'); drawCard(); return; }
       S.mine = r; S.mineState = 'ok';
@@ -764,6 +781,7 @@
   function chip(p) {
     var st = p.state || {}, s = st.self || {}, g = st.guides || {}, f = st.final || {};
     if (st.overall === 'approved') return ['ok', 'אושר'];
+    if (f.v === 'no' && f.old) return ['no', 'לא אושר'];      // a refusal stands until an approver answers otherwise: other hours do not take it off (A-165)
     if ((s.v && s.old) || (g.v && g.old) || (f.v && f.old)) return ['warn', 'השעות השתנו'];
     if ((f.v === 'no' && !f.old) || (g.v === 'no' && !g.old)) return ['no', 'לא אושר'];
     if (s.v === 'no') return ['no', 'כתב שמשהו לא נכון'];
@@ -776,8 +794,38 @@
     var st = p.state || {}, x = (S.list && S.list.role === 'guides' ? st.guides : st.final) || {};
     return x.v && !x.old ? x.v : '';
   }
-  /** The button for many people takes only rows whose turn it is (the server says so) and that this approver did not answer yet. */
-  function ready(p) { return !p.wait && !myStep(p) && (p.state || {}).overall !== 'approved'; }
+  /** A refusal that stands in the step of this approver, whoever wrote it, also when the hours changed since. Only a press on that very row answers it. */
+  function refused(p) { var st = p.state || {}; return ((S.list && S.list.role === 'guides' ? st.guides : st.final) || {}).v === 'no' && st.overall !== 'approved'; }
+  /** The button for many people takes only rows whose turn it is (the server says so), that this approver did not answer yet and that nobody refused. */
+  function ready(p) { return !p.wait && !myStep(p) && !refused(p) && (p.state || {}).overall !== 'approved'; }
+  /** "31/12, 20:01" */
+  function onDay(at) { return dm(at) + ', ' + str(at).slice(11, 16); }
+  /** Who refused, when and why. x = the step's answer. */
+  function refusal(x, label) {
+    return '<div class="mm-own"><b>לא אושר</b>' + (x.by ? ' על ידי ' + esc(x.by) : '') + (x.at ? ' ב-' + esc(onDay(x.at)) : '') + '.' + (x.old ? ' השעות השתנו מאז.' : '') + (x.note ? '<br>' + label + esc(x.note) : '') + '</div>';
+  }
+  /**
+   * What the state of a month says under a name: who refused, when and why, what the worker wrote, and what the hours did since. The ONE place of these words:
+   * the row of an active person and the line of somebody who left (notListed) both call it, so a state gives the same reasons to both (A-165, repair 3).
+   */
+  function stateSays(st) {
+    var h = '', self = st.self || {};
+    if (st.final && st.final.v === 'no') h += refusal(st.final, 'הערה באישור האחרון: ');
+    if (st.guides && st.guides.v === 'no') h += refusal(st.guides, 'הערה של מנהל הפעילויות: ');
+    if (self.v === 'no') (self.notes || (self.note ? [{ at: self.at, note: self.note }] : [])).forEach(function (n) { h += '<div class="mm-own">העובד כתב ב-' + esc(dm(n.at)) + ': ' + esc(n.note) + '</div>'; });
+    if (self.moved) h += '<div class="mm-small">השעות השתנו מאז שהעובד כתב.</div>';
+    if (self.plus) h += '<div class="mm-small">השעות של ' + esc(dm(self.plus)) + ' נוספו אחרי שהעובד אישר.</div>';
+    return h;
+  }
+  /** An approval that was given without the worker's answer, with its reason. For both, as stateSays. */
+  function aloneSays(st) {
+    return st.final && st.final.alone && st.final.note ? '<div class="mm-small">אושר בלי תשובה של העובד. ' + esc(str(st.final.note).replace(/^[^:]*:\s*/, '')) + '</div>' : '';
+  }
+  /** What stands beside a row or under the list after a press that was not taken. again: the words of the way on, once the list was really read again (S.reread); a list that was not read says so, with a button. */
+  function said(m) { return !m ? '' : typeof m === 'string' ? m : str(m.text) + (m.again == null ? '' : S.reread === 'ok' ? ' הרשימה התעדכנה.' + m.again : S.reread === 'no' ? ' לא הצלחנו לקרוא את הרשימה שוב. על המסך הרשימה מ-' + clock(S.listAt) + '. קודם קוראים אותה שוב ואז עונים.' : ' הרשימה נקראת שוב.'); }
+  function saidBox(m) { return '<div class="mm-msg no">' + esc(said(m)) + (m.again != null && S.reread === 'no' ? '<div class="mm-acts"><button type="button" class="btn btn-secondary btn-sm" data-act="mgrReload"' + (S.mbusy ? ' disabled' : '') + '>לקרוא שוב</button></div>' : '') + '</div>'; }
+  /** Words that were typed for a press that was not taken, where the field itself is not on the screen any more. */
+  function unsent(key) { var t = str(S.rowNote[key]).replace(/^\s+|\s+$/g, ''); return S.rowOpen === key && t ? '<div class="mm-small">מה שנכתב כאן ועוד לא נשלח: ' + esc(t) + '</div>' : ''; }
   function bulkItems() { return ((S.list && S.list.people) || []).filter(ready); }
   function waitingCount() { return ((S.list && S.list.people) || []).filter(function (p) { return p.wait && !p.own; }).length; }
   function inApp(p) { return !!p.app && (p.app.open > 0 || p.app.off > 0 || p.app.once > 0 || p.app.lines.some(function (l) { return l.state === 'ok'; })); }
@@ -796,6 +844,19 @@
     A.log.forEach(function (g) { h += '<div class="mm-small">בחוגים, ' + esc(dayName(g.date)) + ', ' + esc(g.what) + ': ' + (g.fixed ? 'תוקן באפליקציה, ' + esc(hrs(g.hours)) + ' השעות שדווחו לא נספרות.' : g.dup ? 'נראה כפול, ' + esc(hrs(g.hours)) + ' שעות. ' : num(g.once) ? esc(hrs(g.hours)) + ' שעות, ' + onceSay(g) + '.' : '') + esc(g.out || g.why) + '</div>'; });
     return h;
   }
+  /** Somebody who is not active and has hours: what the till and the groups hold, what only the app holds, what has no exit and what nobody answered (A-165), and then the state of the month by the same word (chip) and the same lines (stateSays, aloneSays) as the row of an active person. A server of before sends no state: only the hours are said. */
+  function notListed(m) {
+    var st = m.state, f = (st && st.final) || {}, t = notDecided(m), ch = st ? chip(m) : null;
+    return (m.approved ? 'החודש אושר ב-' + esc(onDay(f.at)) + ': ' + long(m.counted) + '.' + (t ? ' נשאר פתוח: ' + t : '') : t + (f.v === 'ok' ? ' האישור מ-' + esc(onDay(f.at)) + ' כבר לא תקף.' : '')) +
+      (ch ? ' <i class="mm-chip ' + ch[0] + '">' + esc(ch[1]) + '</i>' : '') + (st ? stateSays(st) + aloneSays(st) : '');      // the reason is never written here: it is the state's own word and lines, the same as in the row of an active person
+  }
+  /** What nobody decided of these hours, in words; '' = nothing is left. Of a month that was approved only what the approval left open (`open` of the server), never the hours that it counts. */
+  function notDecided(m) {
+    var o = m.approved ? m.open || {} : m, app = num(o.app) > 0, a = [num(o.hours) > 0 ? long(o.hours) + (app || m.approved ? ' בקופה או בחוגים' : ' החודש') : '', app ? long(o.app) + ' רק באפליקציה' : '', num(o.blank) ? (num(o.blank) === 1 ? 'שורה אחת' : num(o.blank) + ' שורות') + ' בקופה או בחוגים בלי שעות' : '', num(m.noExit) ? (num(m.noExit) === 1 ? 'משמרת אחת' : num(m.noExit) + ' משמרות') + ' בשעון בלי יציאה' : '', num(m.asks) ? (num(m.asks) === 1 ? 'בקשת תיקון אחת' : num(m.asks) + ' בקשות תיקון') + ' בלי תשובה' : ''].filter(Boolean);
+    return !a.length ? '' : (a.length > 1 ? a.slice(0, -1).join(', ') + ' ו' + (/^[\d.]/.test(a[a.length - 1]) ? '-' : '') + a[a.length - 1] : a[0]) + '.';
+  }
+  /** Hours in words; under an hour, in minutes. */
+  function long(h) { var m = Math.round(num(h) * 60); return m > 0 && m < 60 ? (m === 1 ? 'דקה אחת' : m + ' דקות') : esc(hrs(h)) + ' שעות'; }
   /** What decides the hours (47): every line where the till and the app do not agree, by name, until a person decided it. Nobody's side is taken here. */
   function gaps(L, people) {
     var h = '', n = 0, sum = 0, on = false;
@@ -805,23 +866,36 @@
       p.decides.rows.forEach(function (r) {
         if (r.state !== 'counted' && r.state !== 'out') n++;
         h += '<div class="mm-own"><b>' + esc(p.name) + '</b>, ' + esc(dayName(r.date)) + (r.small && !r.same ? ' <i class="mm-mk">הפרש קטן</i>' : '') + '<br>' + (r.source === 'log' ? '' : 'בקופה: ' + (r.till ? hoursOf(r.till) : 'לא רשום') + '.<br>') + (r.source === 'log' ? 'בחוגים' + (r.what ? ', ' + esc(r.what) : '') : 'באפליקציה') + ': ' + (r.app ? (r.app.tin || r.app.tout ? hoursOf(r.app) : esc(hrs(r.app.hours)) + ' שעות') : 'לא רשום') +
-             '.<br>' + (r.source === 'log' ? '' : 'ההפרש: <b>' + signed(r.diff) + '</b>. ') + '<span class="mm-from">' + esc(r.why) + '</span>' + (r.line && r.waits && L.role === 'final' && !p.own && L.decide ? alone(p, r) : r.line && L.role === 'final' && !p.own ? '<div class="mm-acts">' + (r.source === 'log' ? [['app', r.part ? 'לספור רק ' + (r.part === 1 ? 'דקה אחת' : 'את ' + num(r.part) + ' הדקות') : r.beside ? 'נספר בנפרד' : 'לספור'], ['till', r.beside ? 'כבר כלול במשמרת' : 'לא לספור']] : r.same ? [['till', 'לספור לפי הקופה'], ['app', 'לא לספור']] : [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']]).map(function (b) {
-               return r.pick === b[0] || (r.source === 'log' && b[0] === 'app' && (r.part === 0 || !(r.app.hours > 0))) ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-act="pick" data-emp="' + esc(p.emp) + '" data-line="' + esc(r.line) + '" data-v="' + b[0] + '"' + (S.mbusy ? ' disabled' : '') + '>' + b[1] + '</button>'; }).join('') + '</div>' : '') + '</div>';
+             '.<br>' + (r.source === 'log' ? '' : 'ההפרש: <b>' + signed(r.diff) + '</b>. ') + '<span class="mm-from">' + esc(r.why) + '</span>' + (r.line && r.waits && L.role === 'final' && !p.own && L.decide ? alone(p, r) : r.line && L.role === 'final' && !p.own ? ownWhy(p, r) + '<div class="mm-acts">' + (r.source === 'log' ? [['app', r.part ? 'לספור רק ' + (r.part === 1 ? 'דקה אחת' : 'את ' + num(r.part) + ' הדקות') : r.beside ? 'נספר בנפרד' : 'לספור'], ['till', r.beside ? 'כבר כלול במשמרת' : 'לא לספור']] : r.same ? [['till', 'לספור לפי הקופה'], ['app', 'לא לספור']] : [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']]).map(function (b) {
+               return r.pick === b[0] || (r.source === 'log' && b[0] === 'app' && (r.part === 0 || !(r.app.hours > 0))) ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-act="pick" data-emp="' + esc(p.emp) + '" data-line="' + esc(r.line) + '" data-v="' + b[0] + '"' + (S.mbusy ? ' disabled' : '') + '>' + b[1] + '</button>'; }).join('') + (r.alone && S.rowOpen === lineKey(p, r) ? '<button type="button" class="btn btn-secondary btn-sm" data-act="rowCancel"' + (S.mbusy ? ' disabled' : '') + '>ביטול</button>' : '') + '</div>' + (r.alone ? '' : unsent(lineKey(p, r))) : '') + (S.rowMsg[lineKey(p, r)] && !(r.waits && S.rowOpen === lineKey(p, r)) ? saidBox(S.rowMsg[lineKey(p, r)]) : '') + '</div>';
       });
     });
-    (L.missing || []).forEach(function (m) { h += '<div class="mm-small">' + esc(m.name) + (m.hours == null ? ': שם בקופה שלא נמצא ברשימת העובדים.' : ': ' + esc(hrs(m.hours)) + ' שעות החודש, לא פעיל ברשימת העובדים.') + '</div>'; });
-    if (!on || !h) return '';
-    return '<div class="mm-rdy"><div class="mm-rh">אי התאמות בין הקופה לאפליקציה' + (n ? ' (' + n + ')' : '') + '</div>' + (n ? '<div class="mm-line">עד ' + esc(hrs(sum)) + ' שעות עוד לא הוכרעו.</div>' : '') +
+    var none = Array.isArray(L.missing) ? L.missing : [];
+    none.forEach(function (m) { h += '<div class="mm-small">' + (m.hours == null ? esc(m.name) + ': שם בקופה שלא נמצא ברשימת העובדים.' : '<b>' + esc(m.name) + '</b>, לא פעיל ברשימת העובדים: ' + notListed(m)) + '</div>'; });
+    var out = none.filter(function (m) { return !m.approved || notDecided(m); }), done = none.length - out.length;      // done: approved before the status changed, and nothing of it is left open
+    if (out.some(function (m) { return m.hours != null; })) h += '<div class="mm-small">שעות של מי שלא פעיל לא מופיעות באישור החודש. כדי לאשר אותן, הסטטוס שלו בגיליון העובדים צריך להיות "פעיל".</div>';
+    if (!h) return '';
+    return '<div class="mm-rdy"><div class="mm-rh">אי התאמות בין הקופה לאפליקציה' + (n ? ' (' + n + ')' : '') + '</div>' + (n ? '<div class="mm-line">עד ' + esc(hrs(sum)) + ' שעות עוד לא הוכרעו.</div>' : '') + (out.length ? '<div class="mm-line">' + (out.length === 1 ? 'לאדם אחד יש שעות החודש והוא לא מופיע באישור. השם' : 'ל-' + out.length + ' אנשים יש שעות החודש והם לא מופיעים באישור. השמות') + ' בסוף הרשימה.</div>' : '') +
+      (done ? '<div class="mm-small">' + (done === 1 ? 'אדם אחד לא פעיל והחודש שלו כבר אושר. השם' : done + ' אנשים לא פעילים והחודש שלהם כבר אושר. השמות') + ' בסוף הרשימה.</div>' : '') +
       '<button type="button" class="mm-link" data-act="gaps" aria-expanded="' + !!S.gaps + '">' + (S.gaps ? 'לסגור את הרשימה' : 'לרשימה') + '</button>' + (S.gaps ? h : '') + '</div>';
+  }
+  function lineKey(p, r) { return str(p.emp) + '|' + str(r.line); }
+  /** A line that was decided without the worker, and is turned: the reason that the worker will read is written by whoever turns it, never the words of the approver before (A-165). */
+  function ownWhy(p, r) {
+    var key = lineKey(p, r), id = 'mmRow_' + esc(key);
+    return !r.alone || S.rowOpen !== key ? '' : whyField(id, key);
+  }
+  function whyField(id, key) {
+    return '<label class="mm-lab" for="' + id + '">למה לא מחכים לתשובה? העובד יראה שמנהל החליט ואת מה שכתוב כאן.</label><textarea id="' + id + '" class="mm-note" rows="2" maxlength="200" data-emp="' + esc(key) + '"' + (S.mbusy ? ' disabled' : '') + '>' + esc(S.rowNote[key] || '') + '</textarea>';
   }
   /** The worker does not answer: the approver writes why, and decides. key = the person, or the person and the line. The words stay when the screen is drawn again (S.rowNote). */
   function alone(p, r) {
     var key = str(p.emp) + (r ? '|' + str(r.line) : ''), at = ' data-emp="' + esc(p.emp) + '" data-line="' + esc(r ? r.line : '') + '"', d = S.mbusy ? ' disabled' : '';
     if (S.rowOpen !== key) return '<div class="mm-acts"><button type="button" class="btn btn-secondary btn-sm" data-act="aloneOpen"' + at + d + '>' + (r ? 'העובד לא ענה, להחליט במקומו' : 'העובד לא ענה, לאשר במקומו') + '</button></div>';
     var id = 'mmRow_' + esc(key);
-    return '<label class="mm-lab" for="' + id + '">למה לא מחכים לתשובה? העובד יראה שמנהל החליט ואת מה שכתוב כאן.</label><textarea id="' + id + '" class="mm-note" rows="2" maxlength="200" data-emp="' + esc(key) + '"' + d + '>' + esc(S.rowNote[key] || '') + '</textarea>' +
+    return whyField(id, key) +
       '<div class="mm-acts">' + (r ? [['app', 'לפי האפליקציה'], ['till', r.till ? 'לפי הקופה' : 'לא לספור']] : [['ok', 'לאשר את החודש']]).map(function (b) { return '<button type="button" class="btn btn-sm" data-act="aloneSend"' + at + ' data-v="' + b[0] + '"' + d + '>' + b[1] + '</button>'; }).join('') +
-      '</div><div class="mm-acts"><button type="button" class="btn btn-secondary btn-sm" data-act="rowCancel"' + d + '>ביטול</button></div>' + (r && S.rowMsg[key] ? '<div class="mm-msg no">' + esc(S.rowMsg[key]) + '</div>' : '');
+      '</div><div class="mm-acts"><button type="button" class="btn btn-secondary btn-sm" data-act="rowCancel"' + d + '>ביטול</button></div>' + (r && S.rowMsg[key] ? saidBox(S.rowMsg[key]) : '');
   }
   /** Requests of the clock that nobody answered: the way to them, on the same screen. */
   function asked(p) { return Array.isArray(p.asks) && p.asks.length > 0 && (p.state || {}).overall !== 'approved'; }
@@ -834,51 +908,52 @@
     if (!L.open) return '<div class="mm-msg no">אישור השעות של ' + esc(mn) + ' נסגר.</div>';
     if (L.none) return '<div class="mm-msg no">' + esc(noHours(mn, L.why)) + '</div>' + swap(L, 'mgrMonth') + '<button type="button" class="btn btn-secondary btn-sm" data-act="mgrReload">↻</button>';
     var people = Array.isArray(L.people) ? L.people : [];
-    if (!people.length) return '<div class="mm-line">אין שעות לאישור ב' + esc(mn) + '.</div>' + swap(L, 'mgrMonth');
+    if (!people.length) return '<div class="mm-line">אין שעות לאישור ב' + esc(mn) + '.</div>' + swap(L, 'mgrMonth') + gaps(L, people);
     var early = L.decide === false, wrong = function (p) { return (p.state || {}).overall === 'disputed' ? 0 : 1; };
     people = people.map(function (p, i) { return [p, i]; }).sort(function (a, b) { return wrong(a[0]) - wrong(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });   // who wrote that something is wrong comes first
     if (early) h += '<div class="mm-line"><b>' + esc(mn) + ' עד עכשיו.</b> כתבו שמשהו לא נכון: ' + people.filter(function (p) { return !wrong(p); }).length + '.</div>' + (people.some(function (p) { return p.fixing; }) ? '<div class="mm-line">תיקוני שעות פתוחים: ' + people.filter(function (p) { return p.fixing; }).length + '. הם בלשונית "משימות".</div>' : '') + (people.some(asked) ? '<div class="mm-line">עובדים עם בקשת תיקון מהשעון שעוד לא נענתה: ' + people.filter(asked).length + '.</div>' + toClock() : '') + '<div class="mm-small">מאשרים מ-' + esc(dm(L.until)) + '.</div>';
     else h += '<div class="mm-line"><b>' + esc(mn) + ': אושרו ' + esc(num(c.done)) + ' מתוך ' + esc(num(c.all)) + '.</b> ' + esc(num(c.self)) + ' עובדים אישרו בעצמם.</div>';
     h += swap(L, 'mgrMonth') + gaps(L, people);
     var bulk = early ? [] : bulkItems();
-    var wait = early ? 0 : waitingCount();
+    var wait = early ? 0 : waitingCount(), no = early ? [] : people.filter(function (p) { return !p.wait && refused(p); });
+    if (S.listMsg && S.atTop) h += listBox(true);
+    if (no.length) h += '<div class="mm-line">' + (bulk.length ? 'נשארים מחוץ לאישור של כולם, כי כבר נלחץ "לא לאשר": ' : 'כבר נלחץ "לא לאשר": ') + no.map(function (p) { return '<b>' + esc(p.name) + '</b>'; }).join(', ') + '. הסיבה כתובה בשורה של כל אחד ומחליטים שם.</div>';
     if (bulk.length && !S.bulkAsk) h += '<button type="button" class="btn" data-act="bulkAsk"' + (S.mbusy ? ' disabled' : '') + '>לאשר את כל מי שאישר בעצמו (' + bulk.length + ')</button>';
     if (bulk.length && S.bulkAsk) h += '<div class="mm-ask">לאשר ' + bulk.length + ' עובדים?<div class="mm-acts"><button type="button" class="btn" data-act="bulkYes"' + (S.mbusy ? ' disabled' : '') + '>כן, לאשר</button><button type="button" class="btn btn-secondary" data-act="bulkNo"' + (S.mbusy ? ' disabled' : '') + '>ביטול</button></div></div>';
     if (wait && !S.bulkAsk) h += '<div class="mm-small">מחכים לשלב קודם: ' + wait + '</div>';
     people.forEach(function (p) {
-      var e = esc(p.emp), ch = chip(p), self = (p.state || {}).self || {}, d = S.mbusy ? ' disabled' : '';
+      var e = esc(p.emp), ch = chip(p), d = S.mbusy ? ' disabled' : '';
       h += '<div class="mm-p" data-emp="' + e + '"><div class="mm-pl"><b class="mm-pn">' + esc(p.name) + '</b>' + (inApp(p) ? '' : '<span>' + esc(hrs(p.hours)) + ' שעות' +
            (p.isGuide && p.dnd ? ' · ' + esc(hrs(p.dnd.hours != null ? p.dnd.hours : p.dnd)) + ' שעות חוגים' : '') + '</span>') + '<i class="mm-chip ' + ch[0] + '">' + esc(ch[1]) + '</i></div>';
-      var st2 = p.state || {}, mgrNo = st2.final && st2.final.v === 'no' && !st2.final.old ? st2.final : (st2.guides && st2.guides.v === 'no' && !st2.guides.old ? st2.guides : null);
-      if (mgrNo && mgrNo.note) h += '<div class="mm-own">' + (mgrNo === st2.final ? 'הערה באישור האחרון: ' : 'הערה של מנהל הפעילויות: ') + esc(mgrNo.note) + '</div>';
-      if (self.v === 'no') (self.notes || (self.note ? [{ at: self.at, note: self.note }] : [])).forEach(function (n) { h += '<div class="mm-own">העובד כתב ב-' + esc(dm(n.at)) + ': ' + esc(n.note) + '</div>'; });
-      if (self.moved) h += '<div class="mm-small">השעות השתנו מאז שהעובד כתב.</div>';
-      if (self.plus) h += '<div class="mm-small">השעות של ' + esc(dm(self.plus)) + ' נוספו אחרי שהעובד אישר.</div>';
-      h += appLines(p);
-      if (st2.final && st2.final.alone && st2.final.note) h += '<div class="mm-small">אושר בלי תשובה של העובד. ' + esc(str(st2.final.note).replace(/^[^:]*:\s*/, '')) + '</div>';
-      if (S.rowMsg[p.emp] && S.rowMsg[p.emp] !== p.wait) h += '<div class="mm-msg no">' + esc(S.rowMsg[p.emp]) + '</div>';
+      var st2 = p.state || {};
+      h += stateSays(st2) + appLines(p) + aloneSays(st2);
+      if (S.rowMsg[p.emp] && S.rowMsg[p.emp] !== p.wait) h += saidBox(S.rowMsg[p.emp]);
       var done = st2.overall === 'approved', back = done ? L.role === 'final' : myStep(p) === 'ok';   // back: my own approval stands and may be taken back
       if (early) {
         h += '';
       } else if (p.wait) {
-        h += '<div class="mm-small">' + esc(p.wait) + '</div>' + (asked(p) ? toClock() : p.instead ? alone(p) : '');
+        h += '<div class="mm-small">' + esc(p.wait) + '</div>' + (asked(p) ? toClock() : p.instead ? alone(p) : '') + (p.instead && !asked(p) ? '' : unsent(str(p.emp)));
       } else if (done && !back) {
-        h += '';
+        h += unsent(str(p.emp));
       } else if (S.rowOpen === str(p.emp)) {
         h += '<label class="mm-lab" for="mmRow_' + e + '">מה צריך לתקן?</label><textarea id="mmRow_' + e + '" class="mm-note" rows="2" maxlength="' + NOTE_MAX + '" data-emp="' + e + '"' + d + '>' + esc(S.rowNote[p.emp] || '') + '</textarea>' +
              '<div class="mm-acts"><button type="button" class="btn" data-act="rowSendNo" data-emp="' + e + '"' + d + '>לשלוח</button><button type="button" class="btn btn-secondary" data-act="rowCancel"' + d + '>ביטול</button></div>';
       } else {
-        h += '<div class="mm-acts">' + (back ? '' : '<button type="button" class="btn btn-sm" data-act="rowOk" data-emp="' + e + '"' + d + '>לאשר</button>') +
+        h += '<div class="mm-acts">' + (back ? '' : '<button type="button" class="btn btn-sm" data-act="rowOk" data-emp="' + e + '"' + d + '>' + (refused(p) ? 'לאשר בכל זאת' : 'לאשר') + '</button>') +
              '<button type="button" class="btn btn-secondary btn-sm" data-act="rowNo" data-emp="' + e + '"' + d + '>' + (back ? 'לבטל את האישור' : 'לא לאשר') + '</button></div>';
       }
       h += '</div>';
     });
     return h;
   }
+  /** The words about the whole press. After "approve everybody" and after a line of the differences they stand at the top, where the finger was (id mmTop); after one row, under the list. */
+  function listBox(top) {
+    return '<div class="mm-msg ' + (S.listMsg.ok ? 'ok' : 'no') + '" role="status"' + (top ? ' id="mmTop"' : '') + '>' + esc(said(S.listMsg)) + '</div>';
+  }
   function drawMgr() {
     if (!els.mgr) return;
     var h = mgrView();
-    if (S.listMsg) h += '<div class="mm-msg ' + (S.listMsg.ok ? 'ok' : 'no') + '" role="status">' + esc(S.listMsg.text) + '</div>';
+    if (S.listMsg && h.indexOf('id="mmTop"') === -1) h += listBox();
     var a = typeof document !== 'undefined' && document.activeElement, id = a && a.id && String(a.id).indexOf('mmRow_') === 0 ? a.id : '', at = id ? a.selectionStart : 0;
     els.mgr.innerHTML = h;
     var f = id && document.getElementById(id);     // a person who is typing stays in the field
@@ -889,29 +964,33 @@
     return ask('hoursOkList', S.lmonth ? { month: S.lmonth } : {}).then(function (r) {
       if (dead(r)) return;
       if (r.lost) {
-        S.listState = 'net';
+        S.listState = 'net'; S.reread = 'no';
         if (S.list && !fromAnswer) S.listMsg = { ok: false, text: 'אין חיבור. מוצג המצב מ-' + clock(S.listAt) + '.' };
         drawMgr(); return;
       }
       if (!r.success) {
         if (r.code === 'NOT_ALLOWED') { S.list = null; fold(false); if (els.mgr) els.mgr.innerHTML = ''; return; }
         if (r.code === 'NONE') { S.list = { month: r.month || (S.mine && S.mine.month) || '', open: true, none: true, why: r.why || '', people: [], counts: {}, months: r.months }; S.listState = 'ok'; S.listAt = Date.now(); drawMgr(); return; }
-        S.listState = 'refused'; drawMgr(); return;
+        S.listState = 'refused'; S.reread = 'no'; drawMgr(); return;
       }
       if (r.open === false && S.lmonth) { S.lmonth = ''; S.list = null; return loadList(fromAnswer); }   // the month that was chosen closed while the page was open
-      S.list = r; S.listState = 'ok'; S.listAt = Date.now();
+      S.list = r; S.listState = 'ok'; S.listAt = Date.now(); S.reread = 'ok';
       if (!fromAnswer) S.listMsg = null;
       drawMgr();     // always: an approval sends the print of S.list, so the screen must show the same list. The typed note is kept in S.rowNote
     });
   }
-  function decide(items) {
+  var AGAIN = ' כדי לענות אחרת לוחצים שוב.';
+  function decide(items, many) {      // many: the press on "approve everybody". Whoever was left out is said at the top, not only in the row
     if (S.mbusy || !items.length) return;
+    S.atTop = !!many;
     var key = JSON.stringify(items);
     var tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
     S.lastM = { key: key, tap: tap };
     S.mbusy = true; S.listMsg = null; S.rowMsg = {}; drawMgr();
     var month = S.list.month, my = gen;
-    ask('hoursOkDecide', { month: month, items: items, tap: tap }, true).then(function (r) {
+    var send = { month: month, items: items, tap: tap };
+    if (many) send.many = 1;
+    ask('hoursOkDecide', send, true).then(function (r) {
       if (dead(r)) return;
       if (r.lost) {
         if (!online()) { S.mbusy = false; S.listMsg = { ok: false, text: 'אין חיבור. מוצג המצב מ-' + clock(S.listAt) + '.' }; drawMgr(); return; }
@@ -930,28 +1009,43 @@
       S.lastM = null; S.bulkAsk = false;
       (r.results || []).forEach(function (x) { if (x.code !== 'OK' && x.code !== 'DONE') return; delete S.rowNote[x.emp]; if (S.rowOpen === str(x.emp)) S.rowOpen = ''; });      // only who was answered: what was typed about the others stays (C-576)
       (r.results || []).forEach(function (x) {
-        if (x.code === 'CHANGED') S.rowMsg[x.emp] = 'השעות של העובד השתנו. הרשימה התעדכנה.';
+        if (x.code === 'CHANGED') S.rowMsg[x.emp] = { text: 'השעות של העובד השתנו.' + (x.text ? ' ' + str(x.text) : ''), again: '' };
         else if (x.code === 'OWN') S.rowMsg[x.emp] = 'את השעות שלך מאשר מנהל אחר.';
         else if (x.code === 'WAIT') S.rowMsg[x.emp] = str(x.text);
+        else if (x.code === 'OTHER') S.rowMsg[x.emp] = { text: str(x.text), again: AGAIN };
       });
+      S.reread = 'wait';
+      if (many) {
+        var left = (r.results || []).filter(function (x) { return x.code !== 'OK' && x.code !== 'DONE'; }), n = (r.results || []).length - left.length;
+        if (left.length) S.listMsg = { ok: false, text: (n === 0 ? 'אף אחד לא אושר.' : n === 1 ? 'אושר עובד אחד.' : 'אושרו ' + n + ' עובדים.') + ' לא אושרו (' + left.length + '): ' + left.map(function (x) { var q = find(x.emp); return q ? q.name : x.emp; }).join(', ') + '. הסיבה כתובה בשורה של כל אחד.' };
+      }
       loadList(true);
     });
   }
   /** A final approver decides one line, by the app or by the till. */
   function pick(p, line, verdict, why) {
-    var r = p.decides.rows.filter(function (x) { return x.line === line; })[0], key = JSON.stringify([p.emp, line, verdict, why || '']), tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
+    var k = str(p.emp) + '|' + line, r = p.decides.rows.filter(function (x) { return x.line === line; })[0], key = JSON.stringify([p.emp, line, verdict, why || '']), tap = S.lastM && S.lastM.key === key ? S.lastM.tap : tapId();
     if (!r || S.mbusy) return;
-    S.lastM = { key: key, tap: tap }; S.mbusy = true; S.listMsg = null; S.rowMsg = {}; drawMgr();
+    S.lastM = { key: key, tap: tap }; S.mbusy = true; S.listMsg = null; S.rowMsg = {}; S.atTop = true; drawMgr();
     var send = { month: S.list.month, emp: p.emp, line: line, print: r.print, verdict: verdict, tap: tap };
     if (why) send.instead = why;
+    if (typeof r.last === 'string') { send.last = r.last; send.seen = str(p.last); }      // the answers that stood on this screen: another approver's newer one stops the press
     ask('hoursReadyPick', send, true).then(function (x) {
       if (dead(x)) return;
       S.mbusy = false;
       if (x.lost) S.listMsg = { ok: false, text: 'לא ידוע אם זה נשמר. ללחוץ שוב.' };
-      else if (!x.success) S.listMsg = { ok: false, text: x.code === 'CHANGED' ? 'השעות של העובד השתנו. הרשימה התעדכנה.' : x.code === 'CLOSED' ? 'אישור השעות של ' + monthName(S.list.month) + ' נסגר.' : x.code === 'BUSY' ? T.BUSY : T.FAIL };
-      else { S.lastM = null; if (why) { S.rowOpen = ''; delete S.rowNote[str(p.emp) + '|' + line]; } }
-      drawMgr();
-      if (x.success || x.code === 'CHANGED') loadList(true);
+      else if (x.code === 'OTHER') { S.lastM = null; S.rowMsg[k] = { text: str(x.text), again: ' כדי להחליט אחרת לוחצים שוב.' }; }
+      else if (x.code === 'CHANGED') S.rowMsg[k] = { text: 'השעות של העובד השתנו.', again: '' };
+      else if (!x.success) S.listMsg = { ok: false, text: x.code === 'CLOSED' ? 'אישור השעות של ' + monthName(S.list.month) + ' נסגר.' : x.code === 'BUSY' ? T.BUSY : T.FAIL };
+      else { S.lastM = null; if (why) { S.rowOpen = ''; delete S.rowNote[k]; } }
+      if (x.success) { drawMgr(); loadList(true); return; }
+      if (x.code !== 'OTHER' && x.code !== 'CHANGED') { drawMgr(); return; }
+      S.reread = 'wait'; drawMgr();
+      loadList(true).then(function () {                 // said beside the line; a line that is not in the list any more is said under it, with what was typed for it
+        var q = find(p.emp), there = q && q.decides && q.decides.rows.some(function (y) { return y.line === line; }), m = S.rowMsg[k];
+        if (there || !m) return;
+        S.listMsg = { ok: false, text: p.name + ': ' + m.text + (why ? ' מה שנכתב ועוד לא נשלח: ' + why + (/[.!?]$/.test(why) ? '' : '.') : ''), again: m.again === '' ? '' : null }; delete S.rowMsg[k]; drawMgr();
+      });
     });
   }
   function find(emp) {
@@ -959,7 +1053,7 @@
     for (var i = 0; i < ps.length; i++) if (str(ps[i].emp) === str(emp)) return ps[i];
     return null;
   }
-  function item(p, verdict, note, why) { var x = { emp: p.emp, verdict: verdict, note: note || '', print: p.print }; if (why) x.instead = why; if (p.app) x.app = str(p.app.print); return x; }
+  function item(p, verdict, note, why) { var x = { emp: p.emp, verdict: verdict, note: note || '', print: p.print }; if (why) x.instead = why; if (typeof p.last === 'string') x.last = p.last; if (p.app) x.app = str(p.app.print); return x; }
 
   /* ---------- events ---------- */
   /** True when the person on this phone is not the one this view was made for (any credential changed, also in another tab): the view is cleared. */
@@ -1013,10 +1107,16 @@
     else if (a === 'toClock') { if (host && typeof host.toClock === 'function') host.toClock(); }
     else if (a === 'mgrMonth') { S.lmonth = str(t.getAttribute('data-month')); S.list = null; S.listMsg = null; S.rowOpen = ''; S.rowNote = {}; S.rowMsg = {}; S.bulkAsk = false; loadList(); }
     else if (a === 'gaps') { S.gaps = !S.gaps; drawMgr(); }
-    else if (a === 'pick' && p) pick(p, str(t.getAttribute('data-line')), str(t.getAttribute('data-v')));
+    else if (a === 'pick' && p) {
+      var li = str(t.getAttribute('data-line')), lk = str(p.emp) + '|' + li, row = p.decides.rows.filter(function (x) { return x.line === li; })[0] || {}, own = str(S.rowNote[lk]).replace(/^\s+|\s+$/g, '');
+      if (!row.alone || (row.mine && S.rowOpen !== lk)) { pick(p, li, str(t.getAttribute('data-v'))); return; }      // turning one's own decision: one's own reason goes along
+      if (S.rowOpen !== lk) { S.rowOpen = lk; S.rowMsg = {}; S.rowMsg[lk] = 'ההחלטה הקודמת היא של מנהל אחר. כותבים למה ולוחצים שוב.'; drawMgr(); return; }
+      if (own.length < NOTE_MIN) { S.rowMsg = {}; S.rowMsg[lk] = 'צריך לכתוב למה.'; drawMgr(); return; }
+      pick(p, li, str(t.getAttribute('data-v')), own);
+    }
     else if (a === 'bulkAsk') { S.bulkAsk = true; drawMgr(); }
     else if (a === 'bulkNo') { S.bulkAsk = false; drawMgr(); }
-    else if (a === 'bulkYes') decide(bulkItems().map(function (x) { return item(x, 'ok'); }));
+    else if (a === 'bulkYes') decide(bulkItems().map(function (x) { return item(x, 'ok'); }), true);
     else if (a === 'rowOk' && p) decide([item(p, 'ok')]);
     else if (a === 'rowNo' && p) { S.rowOpen = str(p.emp); S.rowMsg = {}; drawMgr(); }
     else if (a === 'aloneOpen' && p) { S.rowOpen = str(p.emp) + (t.getAttribute('data-line') ? '|' + t.getAttribute('data-line') : ''); S.rowMsg = {}; drawMgr(); }
@@ -1063,8 +1163,14 @@
       if (!S.qBusy) loadQueue();
     };
     if (S.mine) { go(); return; }
+    var my = ++S.asked;
+    S.wait++;
     ask('hoursOkMine').then(function (r) {
-      if (dead(r) || r.lost || !r.success) return;      // dead = the person signed out meanwhile
+      if (dead(r)) return;      // dead = the person signed out meanwhile
+      S.wait--;
+      if (r.lost || !r.success) { mineLeft(); return; }
+      if (S.mine && my < S.got) { go(); return; }
+      S.got = my;
       S.mine = r; S.mineState = 'ok'; drawCard(); go();
     });
   }

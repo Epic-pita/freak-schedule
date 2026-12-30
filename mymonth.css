@@ -62,6 +62,7 @@ div.mm-day::after { content: none; }
 .mm-chip.ok { color: #86efac; border-color: #166534; }
 .mm-chip.no { color: #fca5a5; border-color: #7f1d1d; }
 .mm-chip.warn { color: var(--warning); border-color: #78350f; }
+.mm-small .mm-chip { display: inline-block; white-space: nowrap; }   /* the word of the state inside the line of somebody who left: it never breaks in two */
 .mm-p .mm-acts .btn { min-height: 44px; }
 /* the hours card alone; the documents, the approvers' lists and the tasks keep theirs */
 .mm-sum { font-size: 20px; white-space: nowrap; }
